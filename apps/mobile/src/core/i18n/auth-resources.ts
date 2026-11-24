@@ -143,6 +143,8 @@ export const authEn = {
   "Hệ thống SMS đang quá tải. Hãy thử lại sau hoặc đăng ký bằng email.":"SMS is busy right now. Try again later or sign up with email.",
   "Mã chưa đúng.":"Incorrect code.",
   "Thông báo":"Notice", "Đóng":"Close",
+  "Đang xác minh thiết bị trước khi gửi SMS…":"Verifying your device before sending the SMS…",
+  "Mạng đang chậm nên chưa gửi được mã. Hãy kiểm tra Wi-Fi hoặc 4G; PicKet vẫn đang tiếp tục gửi.":"Your connection is slow, so the code has not been sent yet. Check Wi-Fi or mobile data; PicKet keeps trying.",
   "Mã đã hết hạn. Hãy gửi lại mã.":"The code has expired. Request a new one.",
   "Đăng ký bằng số điện thoại chưa được bật. Hãy đăng ký bằng email.":"Phone sign-up is not enabled. Sign up with email instead.",
   "Không xác minh được ứng dụng để gửi SMS. Hãy cập nhật PicKet hoặc đăng ký bằng email.":"PicKet could not be verified for SMS. Update the app or sign up with email.",
