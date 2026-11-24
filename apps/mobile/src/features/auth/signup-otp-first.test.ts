@@ -104,7 +104,7 @@ test("Vietnamese phone input becomes E.164 for Firebase and the API", () => {
 });
 
 test("Firebase and API sign-up errors map to Vietnamese copy", () => {
-  assert.equal(firebasePhoneErrorMessage({ code: "auth/invalid-phone-number" }), "Số điện thoại chưa đúng. Kiểm tra lại 10 số.");
+  assert.equal(firebasePhoneErrorMessage({ code: "auth/invalid-phone-number" }), "Số điện thoại chưa đúng. Nhập 10 số bắt đầu bằng 0 hoặc 9 số sau +84.");
   assert.equal(firebasePhoneErrorMessage({ code: "auth/too-many-requests" }), "Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau.");
   assert.equal(firebasePhoneErrorMessage({ code: "auth/quota-exceeded" }), "Hệ thống SMS đang quá tải. Hãy thử lại sau hoặc đăng ký bằng email.");
   assert.equal(firebasePhoneErrorMessage({ code: "auth/session-expired" }), "Mã đã hết hạn. Hãy gửi lại mã.");

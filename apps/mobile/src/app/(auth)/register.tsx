@@ -13,7 +13,6 @@ import {
   AuthFieldRow,
   AuthFooterPrompt,
   AuthHero,
-  AuthNote,
   AuthPage,
   ConsentCheckbox,
   MethodChips,
@@ -196,7 +195,6 @@ export default function RegisterScreen() {
         onOpenTerms={() => void WebBrowser.openBrowserAsync(termsUrl).catch(() => undefined)}
       />
       <AuthButton busy={busy} disabled={busy || !configured} label="Gửi mã xác thực" onPress={() => void submit()} />
-      <AuthNote>{activeMethod === "phone" ? "PicKet sẽ gửi mã 6 số qua SMS." : "PicKet sẽ gửi mã 6 số qua email."}</AuthNote>
     </AuthPage>
   );
 }
