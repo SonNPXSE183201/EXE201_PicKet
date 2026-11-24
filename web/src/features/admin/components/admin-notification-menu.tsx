@@ -42,7 +42,9 @@ export function AdminNotificationMenu({ notices, storageKey }: { notices: AdminN
     };
   }, []);
 
-  const unread = notices.filter((notice) => !readIds.includes(notice.id)).length;
+  // Newest first whatever order the source returns; the list scrolls after six rows (CSS).
+  const sorted = [...notices].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+  const unread = sorted.filter((notice) => !readIds.includes(notice.id)).length;
   const visit = (notice: AdminNotice) => {
     let persisted: unknown;
     try { persisted = JSON.parse(localStorage.getItem(storageKey) ?? "[]"); } catch { persisted = []; }
@@ -63,7 +65,7 @@ export function AdminNotificationMenu({ notices, storageKey }: { notices: AdminN
       <section className="ap-notification-panel" aria-label="Thông báo hệ thống">
         <header><div><b>Thông báo</b><small>{unread ? `${unread} chưa đọc` : "Đã xem hết"}</small></div><span className="ap-notification-route">Sự cố</span></header>
         <div className="ap-notification-list">
-          {notices.length ? notices.map((notice) => {
+          {sorted.length ? sorted.map((notice) => {
             const read = readIds.includes(notice.id);
             return (
               <button type="button" className={`ap-notification-item${read ? " is-read" : ""}`} key={notice.id} onClick={() => visit(notice)}>
