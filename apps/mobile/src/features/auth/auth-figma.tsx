@@ -142,7 +142,7 @@ export function AuthError({ children, onDismiss }: { children: string | null; on
   const [dismissed, setDismissed] = useState<string | null>(null);
   const visible = !!children && dismissed !== children;
   const close = () => { if (onDismiss) onDismiss(); else setDismissed(children); };
-  return <AlertDialog visible={visible} title={t("Chưa thể tiếp tục")} body={children ? t(children) : ""} actionLabel={t("Đã hiểu")} onClose={close} />;
+  return <AlertDialog visible={visible} title={t("Thông báo")} body={children ? t(children) : ""} actionLabel={t("Đóng")} onClose={close} />;
 }
 
 export function AuthNote({ children }: { children: string }) {

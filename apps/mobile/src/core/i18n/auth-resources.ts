@@ -142,7 +142,7 @@ export const authEn = {
   "Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau.":"Too many code requests. Try again later.",
   "Hệ thống SMS đang quá tải. Hãy thử lại sau hoặc đăng ký bằng email.":"SMS is busy right now. Try again later or sign up with email.",
   "Mã chưa đúng.":"Incorrect code.",
-  "Chưa thể tiếp tục":"Can't continue yet", "Đã hiểu":"Got it",
+  "Thông báo":"Notice", "Đóng":"Close",
   "Mã đã hết hạn. Hãy gửi lại mã.":"The code has expired. Request a new one.",
   "Đăng ký bằng số điện thoại chưa được bật. Hãy đăng ký bằng email.":"Phone sign-up is not enabled. Sign up with email instead.",
   "Không xác minh được ứng dụng để gửi SMS. Hãy cập nhật PicKet hoặc đăng ký bằng email.":"PicKet could not be verified for SMS. Update the app or sign up with email.",

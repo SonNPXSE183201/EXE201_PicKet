@@ -112,23 +112,21 @@ export function ConfirmDialog({ visible, title, body, cancelLabel, confirmLabel,
   </Modal>;
 }
 
-/** One-button alert popup (errors, notices) in the same paper card as ConfirmDialog, so messages never push the form around. */
-export function AlertDialog({ visible, tone = "warning", title, body, actionLabel, onClose }: {
-  visible: boolean; tone?: "warning" | "info"; title: string; body: string; actionLabel: string; onClose(): void;
+/**
+ * One-button notice popup: centred title in the accent colour, centred message and a compact
+ * "Đóng" button, on the same paper card as ConfirmDialog. Errors open here so the form never moves.
+ */
+export function AlertDialog({ visible, title, body, actionLabel, onClose }: {
+  visible: boolean; title: string; body: string; actionLabel: string; onClose(): void;
 }) {
-  const { colors, styles } = useMobileStyles(createStyles);
-  const tileBg = tone === "warning" ? colors.warningSurface : colors.elevated;
-  const iconFg = tone === "warning" ? colors.warning : colors.primary;
+  const { styles } = useMobileStyles(createStyles);
   return <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
     <View style={styles.dialogOverlay}>
       <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View accessibilityViewIsModal accessibilityLiveRegion="assertive" role="alert" style={[styles.dialogCard, figmaShadow("paper")]}>
-        <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.alertTile, { backgroundColor: tileBg }]}>
-          <AppIcon name={tone === "warning" ? "alert-circle-outline" : "information-outline"} size={24} color={iconFg} />
-        </View>
-        <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
-        <Text style={styles.dialogBody}>{body}</Text>
-        <FigmaButton variant="primary" size="large" fullWidth label={actionLabel} onPress={onClose} />
+      <View accessibilityViewIsModal accessibilityLiveRegion="assertive" role="alert" style={[styles.dialogCard, styles.alertCard, figmaShadow("paper")]}>
+        <Text accessibilityRole="header" style={styles.alertTitle}>{title}</Text>
+        <Text style={styles.alertBody}>{body}</Text>
+        <FigmaButton variant="primary" size="medium" label={actionLabel} onPress={onClose} style={styles.alertAction} />
       </View>
     </View>
   </Modal>;
@@ -221,6 +219,9 @@ const createStyles = (colors: MobileThemeColors) => StyleSheet.create({
   dialogCard: { width: "100%", maxWidth: 300, backgroundColor: colors.paper, borderRadius: 28, padding: 24, gap: 16 },
   dialogTitle: { ...figmaType.titleSection, color: colors.text, flexShrink: 1 },
   dialogBody: { ...figmaType.bodySmall, color: colors.muted, flexShrink: 1 },
-  alertTile: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  alertCard: { alignItems: "center", gap: 12, paddingVertical: 20 },
+  alertTitle: { ...figmaType.titleSection, color: colors.primary, textAlign: "center" },
+  alertBody: { ...figmaType.bodySmall, color: colors.text, textAlign: "center", flexShrink: 1 },
+  alertAction: { minWidth: 132, marginTop: 4 },
   dialogActions: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 },
 });
