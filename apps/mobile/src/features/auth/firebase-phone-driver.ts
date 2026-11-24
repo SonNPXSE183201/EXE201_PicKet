@@ -52,6 +52,9 @@ export function firebasePhoneDriver(): PhoneAuthDriver | null {
   driver = {
     verifyPhoneNumber(phone, timeoutSeconds, forceResend, onEvent, onError) {
       try {
+        // SMS goes only to +84 numbers (Firebase region policy: Vietnam), so ask Firebase for its
+        // Vietnamese template instead of the default English "Your Firebase App verification code".
+        void firebase.setLanguageCode(firebase.getAuth(), "vi").catch(() => undefined);
         firebase
           .verifyPhoneNumber(firebase.getAuth(), phone, timeoutSeconds, forceResend)
           .on(
