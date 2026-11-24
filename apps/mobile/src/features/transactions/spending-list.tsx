@@ -33,7 +33,7 @@ export function groupByDay(rows: Transaction[], timeZone: string, language: stri
   const todayKey = dayKeyAt(new Date().toISOString(), timeZone);
   const groups = new Map<string, Transaction[]>();
   for (const row of rows) { const key = dayKeyAt(row.occurredAt, timeZone); groups.set(key, [...(groups.get(key) ?? []), row]); }
-  return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, items]) => ({ key, rows: items, today: key === todayKey, label: dayLabel(key, language, key === todayKey) }));
+  return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, items]) => ({ key, rows: items.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime() || b.id.localeCompare(a.id)), today: key === todayKey, label: dayLabel(key, language, key === todayKey) }));
 }
 
 export function signedAmount(kind: string, amount: number, currency: string | undefined, language: "vi" | "en") {

@@ -136,6 +136,8 @@ export async function loadNotificationFeed(): Promise<{
     }
   }
 
+  rows.sort((left, right) => right.date.localeCompare(left.date));
+
   return {
     owner: String(claims.sub),
     rows,

@@ -110,7 +110,7 @@ export function collectReminders(input: { bills: Bill[]; subscriptions: FinanceS
   for (const budget of budgetWarnings({ ...input, month })) {
     notices.push({ id:`budget:${budget.id}:${month}`, label:reminderLabel("budget",budget.name,at.toISOString(),language), dueAt:at.toISOString(), notifyAt:null });
   }
-  return notices;
+  return notices.sort((a, b) => new Date(b.dueAt).getTime() - new Date(a.dueAt).getTime());
 }
 
 export async function cancelUserReminders(userId: string, dismissPresented = false) {
