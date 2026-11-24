@@ -196,13 +196,14 @@ export function VerificationSettingsCard(p: ViewProps) {
         {v.usage && <SmsOtpUsage usage={v.usage} />}
         {!!v.history.length && (
           <>
+            <h3 className="av-log-title">Lịch sử thay đổi cấu hình</h3>
             <ol className="av-log" aria-label="Lịch sử thay đổi cấu hình">
               {v.history.map((h, i) => (
                 <li key={i}><b>{channelSummary(h.before ?? {})} → {channelSummary(h.after ?? {})}</b><small>{formatDateTime(h.createdAt)} · {h.reason}</small></li>
               ))}
             </ol>
             {/* Server-side pages (?vlog=), so a long history never renders in one list. */}
-            {typeof v.historyTotal === "number" && v.historyTotal > (v.historyPageSize ?? VERIFICATION_LOG_PAGE_SIZE) && (
+            {typeof v.historyTotal === "number" && (
               <AdminPager base="/admin/settings" query={p.query} page={v.historyPage ?? 0} total={v.historyTotal}
                 pageSize={v.historyPageSize ?? VERIFICATION_LOG_PAGE_SIZE} pageParam="vlog" clear={["verificationSaved", "verificationError"]} />
             )}
