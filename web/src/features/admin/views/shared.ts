@@ -6,9 +6,17 @@ export type Row = Record<string, unknown>;
 export type Query = Record<string, string | undefined>;
 export type Document = Record<string, unknown>;
 
+/** Settings-history rows per page on the verification card (`?vlog=` page). */
+export const VERIFICATION_LOG_PAGE_SIZE = 5;
+
 export type VerificationSettingsView = {
   settings: { emailEnabled: boolean; smsEnabled: boolean; smsProvider: string; smsDailyLimit: number; revision: number; updatedAt: string };
   history: { before: Record<string, unknown>; after: Record<string, unknown>; reason: string; createdAt: string }[];
+  /** Today's SMS OTP numbers (Vietnam day); missing on an older API. */
+  usage?: { day: string; limit: number; counted: number; requested: number; verified: number; quotaReached: number; rateLimited: number; phoneTaken: number; smsDisabled: number };
+  historyTotal?: number;
+  historyPage?: number;
+  historyPageSize?: number;
 };
 
 export type ForecastSettingsView = {

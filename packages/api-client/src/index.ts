@@ -91,7 +91,9 @@ export interface PicketApiClientOptions {
 type PicketRequestInit = RequestInit & { timeoutMs?: number };
 
 export type SignupVerification={email:boolean;sms:boolean;smsProvider:'firebase'};
-export type AdminVerificationSettings={settings:{emailEnabled:boolean;smsEnabled:boolean;smsProvider:'firebase';smsDailyLimit:number;revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
+export type AdminVerificationSettings={settings:{emailEnabled:boolean;smsEnabled:boolean;smsProvider:'firebase';smsDailyLimit:number;revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[];usage?:SmsOtpUsage;historyTotal?:number;historyPage?:number;historyPageSize?:number};
+/** Today's SMS OTP requests (Vietnam day). `counted` is what the daily limit compares against; requested/verified/blocked come from the event log. */
+export type SmsOtpUsage={day:string;limit:number;counted:number;requested:number;verified:number;quotaReached:number;rateLimited:number;phoneTaken:number;smsDisabled:number};
 /** `allowed`: this caller (signed in, on an access plan) may see the forecast; `scenario`: their plan has the purchase scenario. Older API builds omit `allowed`/`signedIn`. */
 export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMonths:number;signedIn?:boolean;allowed?:boolean;scenario:boolean;revision:number};
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
@@ -904,8 +906,11 @@ export class PicketApiClient {
   phoneReset(phone:string,idToken:string,password:string):Promise<{ok:true}> {
     return this.request('/v1/auth/phone-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'reset',phone,idToken,password})});
   }
-  adminVerificationSettings<T=AdminVerificationSettings>(accessToken:string):Promise<T> {
-    return this.request('/v1/admin/verification-settings',{headers:this.authHeaders(accessToken)});
+  adminVerificationSettings<T=AdminVerificationSettings>(accessToken:string,options:{historyPage?:number;pageSize?:number}={}):Promise<T> {
+    const query=new URLSearchParams();
+    if(options.historyPage)query.set('historyPage',String(options.historyPage));
+    if(options.pageSize)query.set('pageSize',String(options.pageSize));
+    return this.request(`/v1/admin/verification-settings${query.size?`?${query}`:''}`,{headers:this.authHeaders(accessToken)});
   }
   saveVerificationSettings(accessToken:string,body:{emailEnabled:boolean;smsEnabled:boolean;smsDailyLimit:number;revision:number;reason:string}):Promise<AdminVerificationSettings['settings']> {
     return this.request('/v1/admin/verification-settings',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});

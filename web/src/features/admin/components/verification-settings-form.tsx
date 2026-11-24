@@ -15,6 +15,8 @@ export function VerificationSettingsForm({ settings, disabled, action }: {
 }) {
   const [email, setEmail] = useState(settings.emailEnabled);
   const [sms, setSms] = useState(settings.smsEnabled);
+  // Digits only, 0–100000: a number input still accepts "-", "e" and pasted text in most browsers.
+  const [limit, setLimit] = useState(String(settings.smsDailyLimit));
   const noChannel = !email && !sms;
   return (
     <form action={action} className="av-form">
@@ -35,7 +37,9 @@ export function VerificationSettingsForm({ settings, disabled, action }: {
         )}
         {noChannel && <p className="av-error" role="alert">Cần bật ít nhất một kênh xác thực.</p>}
         <div className="av-fields">
-          <Field label="Giới hạn SMS mỗi ngày"><input name="smsDailyLimit" type="number" min={0} max={100000} step={1} required defaultValue={settings.smsDailyLimit} /></Field>
+          <Field label="Giới hạn SMS mỗi ngày"><input name="smsDailyLimit" type="text" inputMode="numeric" pattern="[0-9]{1,6}" maxLength={6} required value={limit}
+            onChange={(e) => { const digits = e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, ""); setLimit(digits === "" ? "" : String(Math.min(Number(digits), 100000))); }}
+            title="Chỉ nhập số nguyên từ 0 đến 100.000" /></Field>
           <Field label="Lý do thay đổi" grow><input name="reason" minLength={5} maxLength={500} required placeholder="Ví dụ: mở SMS cho đợt ra mắt" /></Field>
         </div>
         <SubmitButton className="ap-btn" disabled={noChannel}>Lưu cấu hình xác thực</SubmitButton>

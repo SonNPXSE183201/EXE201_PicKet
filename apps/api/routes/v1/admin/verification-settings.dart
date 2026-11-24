@@ -10,11 +10,17 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
   methods: {HttpMethod.get, HttpMethod.post},
   action: (gateway, token, request) async {
     if (request.method == HttpMethod.get) {
+      final query = request.uri.queryParameters;
+      final page = int.tryParse(query['historyPage'] ?? '') ?? 0;
+      final size = int.tryParse(query['pageSize'] ?? '') ?? 5;
       return Response.json(
         body: await gateway.paymentRpc(
           token,
           'auth_verification_settings_get',
-          {},
+          {
+            'p_history_page': page.clamp(0, 100000),
+            'p_page_size': size.clamp(1, 50),
+          },
         ),
         headers: {'cache-control': 'no-store'},
       );
