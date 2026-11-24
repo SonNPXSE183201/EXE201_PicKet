@@ -4,12 +4,15 @@ import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { routes } from "@/core/navigation/routes";
 import { authErrorMessage, validateEmail } from "@/features/auth/auth-errors";
-import { MethodChips } from "@/features/auth/auth-figma";
+import { AuthError, MethodChips } from "@/features/auth/auth-figma";
 import { AuthField, AuthMessage, AuthScreen, PrimaryButton, TextLink } from "@/features/auth/auth-screen";
 import { invalidLocalPhoneMessage, sanitizeLocalPhoneInput, vietnamPhoneToE164 } from "@/features/auth/phone-input";
 import { phoneReset } from "@/features/auth/phone-signup-store";
 import { phoneResetSendErrorMessage } from "@/features/auth/signup-errors";
 import { useSignupMethods } from "@/features/auth/signup-verification-store";
+
+// The only non-error message on this screen; everything else opens as an error popup.
+const resetSentMessage = "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.";
 
 type RecoveryMethod = "email" | "phone";
 const methodLabels: Record<RecoveryMethod, string> = { email: "Email", phone: "Số điện thoại" };
@@ -43,7 +46,7 @@ export default function ForgotPasswordScreen() {
     setMessage(null);
     try {
       await requestPasswordReset(email);
-      setMessage("Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.");
+      setMessage(resetSentMessage);
     } catch (error) {
       setMessage(authErrorMessage(error));
     } finally {
@@ -105,7 +108,8 @@ export default function ForgotPasswordScreen() {
       ) : (
         <AuthField autoCapitalize="none" autoComplete="email" editable={!busy} keyboardType="email-address" onChangeText={setEmail} onSubmitEditing={submit} placeholder="Email" value={email} />
       )}
-      {message && <AuthMessage>{message}</AuthMessage>}
+      {message === resetSentMessage ? <AuthMessage>{message}</AuthMessage> : null}
+      <AuthError onDismiss={() => setMessage(null)}>{message === resetSentMessage ? null : message}</AuthError>
       <PrimaryButton busy={busy} label={phoneMode ? "Gửi mã xác thực" : "Gửi hướng dẫn"} onPress={submit} />
       <TextLink label="Quay lại đăng nhập" onPress={() => router.replace(routes.login)} />
     </AuthScreen>

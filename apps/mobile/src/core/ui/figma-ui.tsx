@@ -112,6 +112,28 @@ export function ConfirmDialog({ visible, title, body, cancelLabel, confirmLabel,
   </Modal>;
 }
 
+/** One-button alert popup (errors, notices) in the same paper card as ConfirmDialog, so messages never push the form around. */
+export function AlertDialog({ visible, tone = "warning", title, body, actionLabel, onClose }: {
+  visible: boolean; tone?: "warning" | "info"; title: string; body: string; actionLabel: string; onClose(): void;
+}) {
+  const { colors, styles } = useMobileStyles(createStyles);
+  const tileBg = tone === "warning" ? colors.warningSurface : colors.elevated;
+  const iconFg = tone === "warning" ? colors.warning : colors.primary;
+  return <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <View style={styles.dialogOverlay}>
+      <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} onPress={onClose} style={StyleSheet.absoluteFill} />
+      <View accessibilityViewIsModal accessibilityLiveRegion="assertive" role="alert" style={[styles.dialogCard, figmaShadow("paper")]}>
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.alertTile, { backgroundColor: tileBg }]}>
+          <AppIcon name={tone === "warning" ? "alert-circle-outline" : "information-outline"} size={24} color={iconFg} />
+        </View>
+        <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
+        <Text style={styles.dialogBody}>{body}</Text>
+        <FigmaButton variant="primary" size="large" fullWidth label={actionLabel} onPress={onClose} />
+      </View>
+    </View>
+  </Modal>;
+}
+
 /**
  * Figma Receipt/Edge: 10 wide x 8 deep teeth in the paper colour, hanging off the paper (absolute, so the paper's own shadow stays on the
  * rectangular body only). A shadow-tinted tooth row sits 2px behind it so the drop shadow reads along the zig-zag.
@@ -199,5 +221,6 @@ const createStyles = (colors: MobileThemeColors) => StyleSheet.create({
   dialogCard: { width: "100%", maxWidth: 300, backgroundColor: colors.paper, borderRadius: 28, padding: 24, gap: 16 },
   dialogTitle: { ...figmaType.titleSection, color: colors.text, flexShrink: 1 },
   dialogBody: { ...figmaType.bodySmall, color: colors.muted, flexShrink: 1 },
+  alertTile: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   dialogActions: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 },
 });

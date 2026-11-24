@@ -174,7 +174,7 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
           value={confirmation}
         />
       </AuthCard>
-      <AuthError>{message}</AuthError>
+      <AuthError onDismiss={() => setMessage(null)}>{message}</AuthError>
       {busy === "save" ? (
         <AuthNote>{resetting ? "Đang đặt lại mật khẩu…" : mode === "phone" ? "Đang tạo tài khoản…" : "Đang lưu mật khẩu…"}</AuthNote>
       ) : null}

@@ -15,7 +15,7 @@ import type { MobileThemeColors } from "@/core/theme/mobile-theme-adapter";
 import { useMobileStyles } from "@/core/theme/use-mobile-styles";
 import { AccessiblePressable as Pressable } from "@/core/ui/accessible-pressable";
 import { AppIcon, type IconName } from "@/core/ui/app-icon";
-import { FigmaButton, ReceiptDivider, ReceiptEdge, figmaShadow } from "@/core/ui/figma-ui";
+import { AlertDialog, FigmaButton, ReceiptDivider, ReceiptEdge, figmaShadow } from "@/core/ui/figma-ui";
 import { PaperArt } from "@/core/ui/paper-art";
 import { PicketScrollView as ScrollView } from "@/core/ui/picket-scroll-view";
 import { PicketText as Text } from "@/core/ui/picket-text";
@@ -132,11 +132,17 @@ export function PasswordVisibilityToggle({ visible, onToggle }: { visible: boole
   );
 }
 
-export function AuthError({ children }: { children: string | null }) {
+/**
+ * Auth errors open as a popup instead of a line under the form, so the layout never jumps.
+ * Pass onDismiss to clear the screen's message (the same error can then reappear on the next try);
+ * without it the popup remembers which message was dismissed and shows again only for a new one.
+ */
+export function AuthError({ children, onDismiss }: { children: string | null; onDismiss?: () => void }) {
   const { t } = useTranslation("auth");
-  const { styles } = useMobileStyles(createStyles);
-  if (!children) return null;
-  return <Text accessibilityLiveRegion="polite" role="alert" style={styles.error}>{t(children)}</Text>;
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const visible = !!children && dismissed !== children;
+  const close = () => { if (onDismiss) onDismiss(); else setDismissed(children); };
+  return <AlertDialog visible={visible} title={t("Chưa thể tiếp tục")} body={children ? t(children) : ""} actionLabel={t("Đã hiểu")} onClose={close} />;
 }
 
 export function AuthNote({ children }: { children: string }) {

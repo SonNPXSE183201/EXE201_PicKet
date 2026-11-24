@@ -183,7 +183,7 @@ export default function RegisterScreen() {
           />
         )}
       </AuthCard>
-      <AuthError>{message}</AuthError>
+      <AuthError onDismiss={() => setMessage(null)}>{message}</AuthError>
       <ConsentCheckbox
         checked={consent}
         disabled={busy}
