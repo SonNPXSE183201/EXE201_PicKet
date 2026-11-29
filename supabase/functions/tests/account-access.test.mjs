@@ -3,7 +3,7 @@ import test from 'node:test';
 import{readFileSync}from'node:fs';
 import{createRequire}from'node:module';
 import vm from'node:vm';
-const ts=createRequire(new URL('../../../apps/mobile/package.json',import.meta.url))('typescript');
+const ts=createRequire(new URL('../../tests/package.json',import.meta.url))('typescript');
 function harness(policy,error=null){
  const exports={};const calls=[];
  const createClient=(url,key,options)=>options.global?{rpc:async name=>{calls.push({name,bearer:options.global.headers.Authorization,key});return{data:policy,error};}}:{auth:{getUser:async()=>({data:{user:{id:'fixture-owner'}},error:null})}};
