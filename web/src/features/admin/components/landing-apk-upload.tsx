@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AdminDialog } from "./admin-dialog";
 import { AdminIcon } from "../ui/admin-icon";
 import { Field, Progress } from "../ui/paper";
 import { LANDING_APK_PART_MIME, LANDING_NOTES_MAX, LANDING_PART_ATTEMPTS, formatMegabytes, planUploadParts, uploadedBytes, validateApkFile, validateNotes, type UploadPart } from "../landing-release";
@@ -26,13 +27,31 @@ function putWithProgress(url: string, body: Blob, onProgress: (sent: number) => 
   });
 }
 
-export function LandingApkUpload({ disabled }: { disabled: boolean }) {
+/* "Phát hành APK" button beside the "Lịch sử phát hành" heading: the upload form in a modal that
+   cannot be closed mid-upload, and closes itself (list refreshed) once the upload is submitted. */
+export function LandingUploadDialog({ disabled }: { disabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <AdminDialog title="Phát hành APK lên landing" trigger={<><AdminIcon name="download" size={18} />Phát hành APK</>} triggerClassName="ap-btn"
+      triggerLabel="Phát hành APK: chọn tệp APK và ghi chú" preventClose={busy} sheet>
+      {(close) => (
+        <>
+          <p className="ap-card-note">Tải APK đã ký; máy chủ kiểm tra gói com.picket.mobile, chữ ký phát hành, versionCode lớn hơn bản đang phát hành, dung lượng và SHA-256 rồi mới cho Phát hành. Bản cũ được giữ để Khôi phục.</p>
+          <LandingApkUpload disabled={disabled} onBusyChange={setBusy} onDone={close} />
+        </>
+      )}
+    </AdminDialog>
+  );
+}
+
+export function LandingApkUpload({ disabled, onDone, onBusyChange }: { disabled: boolean; onDone?: () => void; onBusyChange?: (busy: boolean) => void }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const busy = phase.kind === "uploading" || phase.kind === "submitting";
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const fileError = file ? validateApkFile(file) : null;
   const notesError = validateNotes(notes);
 
@@ -72,6 +91,7 @@ export function LandingApkUpload({ disabled }: { disabled: boolean }) {
     setNotes("");
     if (input.current) input.current.value = "";
     router.refresh();
+    onDone?.();
   }
 
   // Same form classes as the "Ghi nhận mới" card on this page (ap-form, Field, am-error, ap-btn).

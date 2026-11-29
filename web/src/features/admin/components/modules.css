@@ -245,20 +245,27 @@
 .plan-limit-form fieldset { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--ap-line); border-radius: 16px; }
 .plan-limit-form fieldset:disabled { opacity: .6; }
 
-/* Phiên bản: landing APK publishing (list card + upload card, same split as the registry). */
+/* Phiên bản: one history table (registry + landing uploads), edit / upload modals. */
+.am-row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.am-history .ap-card-head > .ap-row { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .am-apk-ver, .am-apk-status { display: grid; gap: 4px; justify-items: start; min-width: 0; }
 .am-apk-ver code { font: 700 11px/16px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ap-muted); overflow-wrap: anywhere; }
 .am-apk-status small { font-size: 11px; line-height: 16px; font-weight: 700; color: var(--ap-muted); overflow-wrap: anywhere; }
 .am-apk-notes, .am-apk-name { overflow-wrap: anywhere; }
 .am-apk-file { width: 100%; max-width: 100%; min-width: 0; }
 .am-apk-progress { display: grid; gap: 8px; }
-.am-apk form.am-actions { justify-content: flex-end; }
 @media (max-width: 720px) {
   /* Stacked table rows (ap-table.is-stack): values wrap instead of widening the page. */
-  .am-apk .ap-table.is-stack td > span, .am-apk .ap-table.is-stack td > form { min-width: 0; max-width: 62%; justify-items: end; text-align: right; }
-  .am-apk .ap-table.is-stack td:first-child > span { max-width: 100%; justify-items: start; text-align: left; }
+  .am-history .ap-table.is-stack td > span, .am-history .ap-table.is-stack td > form { min-width: 0; max-width: 62%; justify-items: end; text-align: right; }
+  .am-history .ap-table.is-stack td:first-child > span { max-width: 100%; justify-items: start; text-align: left; }
 }
 @media (max-width: 480px) {
   .am-apk-form .am-actions .ap-btn { width: 100%; justify-content: center; }
-  .am-apk .ap-table.is-stack td > span, .am-apk .ap-table.is-stack td > form { max-width: 58%; }
+  /* Heading buttons drop under the title and share the row. */
+  .am-history .ap-card-head > .ap-row { width: 100%; justify-content: stretch; }
+  .am-history .ap-card-head > .ap-row > .ap-btn { flex: 1 1 140px; justify-content: center; }
+  /* Modals become a full-width bottom sheet that scrolls inside. */
+  .ap-dialog-layer.is-sheet { place-items: end stretch; padding: 0; }
+  .ap-dialog-layer.is-sheet .ap-dialog { width: 100%; max-height: calc(100dvh - max(24px, env(safe-area-inset-top))); border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .am-history .ap-table.is-stack td > span, .am-history .ap-table.is-stack td > form { max-width: 58%; }
 }
