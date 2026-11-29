@@ -1,7 +1,14 @@
 export const otpLength = 6;
-export const otpResendCooldownMs = 45_000;
-/** Local guard; Supabase and Firebase also limit attempts on their side. */
+/**
+ * A sign-up / SMS recovery code is valid for 5 minutes from the moment it was sent,
+ * and "Gửi lại mã" opens only once it has expired (a new code replaces the old one).
+ * The API enforces the SMS window (plus delivery grace) on the Firebase proof;
+ * Supabase Auth's "Email OTP expiration" setting enforces the email one.
+ */
+export const otpLifetimeMs = 300_000;
+/** Local guard per code; Supabase and Firebase also limit attempts on their side. */
 export const otpMaxAttempts = 5;
+export const otpExpiredMessage = "Mã đã hết hạn. Hãy gửi lại mã.";
 
 export type OtpState = {
   code: string;
@@ -9,7 +16,6 @@ export type OtpState = {
   status: "editing" | "verifying" | "verified" | "locked";
   error: "wrong" | "expired" | "other" | null;
   message: string | null;
-  resendAvailableAt: number;
 };
 
 export type OtpAction =
@@ -19,10 +25,11 @@ export type OtpAction =
   | { type: "expired"; message: string }
   | { type: "failed"; message: string }
   | { type: "verified" }
-  | { type: "resent"; now: number };
+  /** A new code was sent: fresh boxes and attempts for that code. */
+  | { type: "resent" };
 
-export function initialOtpState(now: number): OtpState {
-  return { code: "", attemptsLeft: otpMaxAttempts, status: "editing", error: null, message: null, resendAvailableAt: now + otpResendCooldownMs };
+export function initialOtpState(): OtpState {
+  return { code: "", attemptsLeft: otpMaxAttempts, status: "editing", error: null, message: null };
 }
 
 export function sanitizeOtpInput(value: string): string {
@@ -61,13 +68,28 @@ export function otpReducer(state: OtpState, action: OtpAction): OtpState {
     case "verified":
       return { ...state, status: "verified", error: null, message: null };
     case "resent":
-      return state.status === "verified" ? state : { ...initialOtpState(action.now) };
+      return state.status === "verified" ? state : initialOtpState();
   }
 }
 
-/** Seconds until "Gửi lại mã" is available again (0 = available). */
-export function resendSecondsLeft(state: Pick<OtpState, "resendAvailableAt">, now: number): number {
-  return Math.max(0, Math.ceil((state.resendAvailableAt - now) / 1000));
+/** Seconds until the code sent at `sentAt` expires (0 = expired); null before any code was sent. */
+export function otpSecondsLeft(sentAt: number | null, now: number): number | null {
+  if (sentAt === null) return null;
+  return Math.max(0, Math.ceil((sentAt + otpLifetimeMs - now) / 1000));
+}
+
+export function isOtpExpired(sentAt: number | null, now: number): boolean {
+  return otpSecondsLeft(sentAt, now) === 0;
+}
+
+/**
+ * "Gửi lại mã" is available when no send is running and either the last send failed
+ * (nothing went out), the current code expired, or the send time is unknown.
+ */
+export function canResendOtp(input: { delivery: "sending" | "ready" | "failed"; resending: boolean; sentAt: number | null; now: number }): boolean {
+  if (input.resending || input.delivery === "sending") return false;
+  if (input.delivery === "failed" || input.sentAt === null) return true;
+  return isOtpExpired(input.sentAt, input.now);
 }
 
 export function formatCountdown(seconds: number): string {

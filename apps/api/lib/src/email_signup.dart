@@ -48,4 +48,18 @@ class EmailSignupService {
     }
     throw const GatewayException(502, 'Email verification unavailable.');
   }
+
+  /// The caller left the create-password step: deletes their account if it is
+  /// still a pending email sign-up (no password, email only, created in the
+  /// last 24 hours). [userId] must come from a verified access token. A
+  /// finished account is never deleted (`deleted: false`).
+  Future<Map<String, Object>> cancel(String userId) async {
+    final deleted = await store.authRpc('auth_email_signup_cancel', {
+      'p_user': userId,
+    });
+    if (deleted is! bool) {
+      throw const GatewayException(502, 'Email verification unavailable.');
+    }
+    return {'deleted': deleted};
+  }
 }

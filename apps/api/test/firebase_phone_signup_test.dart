@@ -416,6 +416,22 @@ void main() {
       expect(calls.contains('/auth/v1/admin/users'), false);
     });
 
+    test('a code confirmed after its window asks for a new code', () async {
+      await expectLater(
+        complete(build(gateStatus: 'code_expired')),
+        throwsA(
+          isA<GatewayException>()
+              .having((e) => e.statusCode, 'status', 403)
+              .having(
+                (e) => e.message,
+                'message',
+                contains('Request a new code'),
+              ),
+        ),
+      );
+      expect(calls.contains('/auth/v1/admin/users'), false);
+    });
+
     test('a lost create response cleans up the pending account', () async {
       final service = build(createTimesOut: true, pending: 'orphan');
       await expectLater(
@@ -431,6 +447,7 @@ void main() {
         'rate_limited': 429,
         'phone_taken': 409,
         'no_reservation': 403,
+        'code_expired': 403,
       }.entries) {
         await expectLater(
           complete(build(gateStatus: entry.key)),

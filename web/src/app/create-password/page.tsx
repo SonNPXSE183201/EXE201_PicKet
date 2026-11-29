@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { canOpenPasswordSetup } from "@/core/auth/password-setup";
+import { canOpenPasswordSetup, passwordSetupRequired } from "@/core/auth/password-setup";
 import { createClient } from "@/core/supabase/server";
 import { PaperAuthShell } from "@/features/auth/components/paper-auth-shell";
 import { CreatePasswordPageForm } from "./create-password-page-form";
@@ -14,7 +14,7 @@ export default async function CreatePasswordPage({ searchParams }: { searchParam
   if (!canOpenPasswordSetup(data.claims, (await searchParams).required)) redirect("/dashboard");
   return (
     <PaperAuthShell story="verify">
-      <CreatePasswordPageForm />
+      <CreatePasswordPageForm pendingSignup={passwordSetupRequired(data.claims)} />
     </PaperAuthShell>
   );
 }

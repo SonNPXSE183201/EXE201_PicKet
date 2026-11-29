@@ -72,6 +72,10 @@ class PhoneSignupService {
         throw const GatewayException(403, 'Request a new code first.');
       case 'proof_used':
         throw const GatewayException(401, 'Invalid phone verification.');
+      case 'code_expired':
+        // Firebase confirmed the code after its 5-minute window (plus
+        // grace): the reservation is kept, the app asks for a new code.
+        throw const GatewayException(403, 'Code expired. Request a new code.');
       case 'no_account':
         throw const GatewayException(404, 'No account uses this phone.');
       case 'weak_password':

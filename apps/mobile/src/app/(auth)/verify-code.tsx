@@ -14,8 +14,8 @@ import { useAuth } from "@/features/auth/auth-context";
 import { authErrorMessage } from "@/features/auth/auth-errors";
 import { AlertDialog } from "@/core/ui/figma-ui";
 import { AuthButton, AuthError, AuthHint, AuthLink, AuthOverline, AuthPage, CodeCard, CodeDigits } from "@/features/auth/auth-figma";
-import { emailCodeDelivery, emailCodeErrorFor, emailCodeStateFor, useEmailCodeDelivery } from "@/features/auth/email-code-delivery";
-import { canSubmitOtp, formatCountdown, initialOtpState, otpLength, otpReducer, resendSecondsLeft, shouldAutoSubmitOtp } from "@/features/auth/otp-state";
+import { emailCodeDelivery, emailCodeErrorFor, emailCodeSentAtFor, emailCodeStateFor, useEmailCodeDelivery } from "@/features/auth/email-code-delivery";
+import { canResendOtp, canSubmitOtp, formatCountdown, initialOtpState, otpExpiredMessage, otpLength, otpReducer, otpSecondsLeft, shouldAutoSubmitOtp } from "@/features/auth/otp-state";
 import { perfLog, perfStart } from "@/features/auth/perf-log";
 import { formatVietnamPhone } from "@/features/auth/phone-input";
 import { phoneFlow, usePhoneFlow, type PhoneFlowPurpose } from "@/features/auth/phone-signup-store";
@@ -51,16 +51,19 @@ export default function VerifyCodeScreen() {
   return <VerifyCode channel={channel} purpose={purpose} destination={destination}
     autoCode={channel === "phone" ? phoneState.autoCode : null}
     delivery={delivery}
+    sentAt={channel === "phone" ? phoneState.sentAt : emailCodeSentAtFor(emailState, destination)}
     sendError={delivery === "sending" ? null : sendError}
     phoneVerified={channel === "phone" && phoneState.step === "verified"} />;
 }
 
-function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendError, phoneVerified }: {
+function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt, sendError, phoneVerified }: {
   channel: Channel;
   purpose: PhoneFlowPurpose;
   destination: string;
   autoCode: string | null;
   delivery: Delivery;
+  /** When the current code was sent: it expires 5 minutes later and only then can be resent. */
+  sentAt: number | null;
   sendError: unknown;
   /** Android instant verification can finish without any code. */
   phoneVerified: boolean;
@@ -68,7 +71,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
   const { t } = useTranslation("auth");
   const { colors, styles } = useMobileStyles(createStyles);
   const { sendEmailCode, verifyEmailCode } = useAuth();
-  const [state, dispatch] = useReducer(otpReducer, undefined, () => initialOtpState(Date.now()));
+  const [state, dispatch] = useReducer(otpReducer, undefined, initialOtpState);
   const [now, setNow] = useState(() => Date.now());
   const [resending, setResending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,13 +83,16 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
   const passwordRoute = purpose === "reset" ? routes.resetPasswordByPhone : routes.createPassword;
   const startRoute = purpose === "reset" ? routes.forgotPassword : routes.register;
   const sendErrorMessage = purpose === "reset" ? phoneResetSendErrorMessage : phoneSendErrorMessage;
-  const secondsLeft = resendSecondsLeft(state, now);
+  // A code sent after the last tick counts from its own send time (no stale clock).
+  const secondsLeft = otpSecondsLeft(sentAt, Math.max(now, sentAt ?? now));
   const shownDestination = channel === "phone" ? formatVietnamPhone(destination) : destination;
   const ready = delivery === "ready";
   const sending = delivery === "sending";
   const failed = delivery === "failed";
-  // No SMS/email went out after a failed send, so the resend cooldown does not apply.
-  const canResend = !resending && !sending && (failed || secondsLeft <= 0);
+  // A code can be resent once it expired (5 minutes after it was sent), or at once when no
+  // SMS/email went out.
+  const canResend = canResendOtp({ delivery, resending, sentAt, now });
+  const counting = secondsLeft !== null && secondsLeft > 0 && state.status !== "verified";
 
   // Before Firebase sends the SMS it verifies the device (Play Integrity, else a reCAPTCHA page in
   // the browser). On a slow network that can take a minute or more, so say what is happening
@@ -101,10 +107,29 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
   }, [sending]);
 
   useEffect(() => {
-    if (secondsLeft <= 0) return;
+    if (!counting) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [secondsLeft]);
+  }, [counting, sentAt]);
+
+  // The code expired: lock the boxes until a new one is sent (an ongoing check finishes first;
+  // a lock for too many wrong tries keeps its own message).
+  const expired = secondsLeft === 0;
+  useEffect(() => {
+    if (expired && state.status === "editing") dispatch({ type: "expired", message: otpExpiredMessage });
+  }, [expired, state.status]);
+
+  // A new code arrived (resend): fresh boxes, attempts and auto-submit for it. The first
+  // code keeps what was typed while it was being sent.
+  const shownSentAt = useRef(sentAt);
+  useEffect(() => {
+    const previous = shownSentAt.current;
+    shownSentAt.current = sentAt;
+    if (previous === null || sentAt === null || previous === sentAt) return;
+    lastAutoSubmitted.current = null;
+    appliedAutoCode.current = null;
+    dispatch({ type: "resent" });
+  }, [sentAt]);
 
   const verify = useCallback(async (code: string) => {
     if (verifying.current || code.length !== otpLength) return;
@@ -180,16 +205,14 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
       } else {
         emailCodeDelivery.start(destination, sendEmailCode);
       }
-      lastAutoSubmitted.current = null;
-      appliedAutoCode.current = null;
-      dispatch({ type: "resent", now: Date.now() });
-      setNow(Date.now());
       await (channel === "phone" ? flow.delivered() : emailCodeDelivery.delivered());
-      // A failed resend keeps the earlier code usable ("code-sent"/"sent") with an error.
+      // A failed resend leaves the expired code locked; say why the new one did not go out.
+      const resendError = channel === "phone" ? flow.snapshot().sendError : emailCodeDelivery.snapshot().error;
       const delivered = channel === "phone"
-        ? flow.snapshot().step === "code-sent" && !flow.snapshot().sendError
-        : emailCodeDelivery.snapshot().status === "sent" && !emailCodeDelivery.snapshot().error;
+        ? flow.snapshot().step === "code-sent" && !resendError
+        : emailCodeDelivery.snapshot().status === "sent" && !resendError;
       if (delivered) setNotice("Mã mới đã được gửi.");
+      else if (resendError) dispatch({ type: "failed", message: channel === "phone" ? sendErrorMessage(resendError) : authErrorMessage(resendError) });
     } catch (error) {
       dispatch({ type: "failed", message: channel === "phone" ? sendErrorMessage(error) : authErrorMessage(error) });
     } finally {
@@ -252,10 +275,10 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
           </View>
         ) : (
           <Pressable accessibilityRole="button" disabled={!canResend} onPress={() => void resend()} style={styles.resend}>
-            <Text style={styles.resendMuted}>{t("Chưa nhận được?")}</Text>
-            <Text style={[styles.resendAction, !canResend && styles.resendWaiting]}>
-              {canResend || resending ? t("Gửi lại mã") : t("Gửi lại mã sau {{time}}", { time: formatCountdown(secondsLeft) })}
+            <Text style={styles.resendMuted}>
+              {counting && !canResend ? t("Mã hết hạn sau {{time}}", { time: formatCountdown(secondsLeft ?? 0) }) : t("Chưa nhận được?")}
             </Text>
+            <Text style={[styles.resendAction, !canResend && styles.resendWaiting]}>{t("Gửi lại mã")}</Text>
           </Pressable>
         )}
       </CodeCard>

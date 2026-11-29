@@ -111,9 +111,13 @@ test('SMS errors: an expired server start restarts from the phone step; recovery
   const disabled = { status: 403, message: 'SMS verification is disabled.' };
   assert.equal(isPhoneCodeRestartError(restart), true);
   assert.equal(isPhoneCodeRestartError(disabled), false);
-  assert.equal(phoneSignupCompleteErrorMessage(restart), 'Mã đã hết hạn, hãy gửi lại mã.');
+  assert.equal(phoneSignupCompleteErrorMessage(restart), 'Mã đã hết hạn. Hãy gửi lại mã.');
+  // A code confirmed after its 5-minute window is answered the same way by the API.
+  const expired = { status: 403, message: 'Code expired. Request a new code.' };
+  assert.equal(isPhoneCodeRestartError(expired), true);
+  assert.equal(phoneSignupCompleteErrorMessage(expired), 'Mã đã hết hạn. Hãy gửi lại mã.');
   assert.match(phoneSignupCompleteErrorMessage(disabled), /tạm tắt/);
-  assert.equal(phoneResetErrorMessage(restart), 'Mã đã hết hạn, hãy gửi lại mã.');
+  assert.equal(phoneResetErrorMessage(restart), 'Mã đã hết hạn. Hãy gửi lại mã.');
   assert.equal(phoneResetErrorMessage({ status: 404, message: 'No account uses this phone.' }), 'Không tìm thấy tài khoản dùng số này.');
   assert.match(phoneResetErrorMessage({ status: 401, message: 'Invalid phone verification.' }), /hết hạn/);
   assert.match(phoneResetErrorMessage({ status: 403, message: 'SMS verification is disabled.' }), /tạm tắt/);

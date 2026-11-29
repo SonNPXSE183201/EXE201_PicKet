@@ -74,33 +74,34 @@ export function LandingApkUpload({ disabled }: { disabled: boolean }) {
     router.refresh();
   }
 
+  // Same form classes as the "Ghi nhận mới" card on this page (ap-form, Field, am-error, ap-btn).
   return (
-    <form className="av-form" onSubmit={upload} aria-label="Tải APK mới lên landing">
+    <form className="ap-form am-apk-form" onSubmit={upload} aria-label="Tải APK mới lên landing">
       <fieldset disabled={disabled || busy}>
-        <div className="av-fields">
-          <Field label="Tệp APK (tối đa 150 MB)" grow>
-            <input ref={input} type="file" accept=".apk,application/vnd.android.package-archive" required
-              onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPhase({ kind: "idle" }); }} />
-          </Field>
-        </div>
-        <Field label="Ghi chú phát hành">
-          <textarea rows={3} maxLength={LANDING_NOTES_MAX} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ví dụ: sửa lỗi gửi SMS, cải thiện quét hoá đơn" />
+        <Field label="Tệp APK (tối đa 150 MB)">
+          <input ref={input} className="am-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" required
+            onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPhase({ kind: "idle" }); }} />
         </Field>
-        {file && !fileError && <p className="ap-card-note">{file.name} · {formatMegabytes(file.size)}</p>}
-        {(fileError || notesError) && <p className="av-error" role="alert">{fileError ?? notesError}</p>}
-        <button className="ap-btn" type="submit" disabled={!file || !!fileError || !!notesError}>
-          <AdminIcon name="download" size={18} />{busy ? "Đang tải lên…" : "Tải lên và kiểm tra"}
-        </button>
+        {file && !fileError && <p className="ap-card-note am-apk-name">{file.name} · {formatMegabytes(file.size)}</p>}
+        <Field label="Ghi chú phát hành (VI)">
+          <textarea maxLength={LANDING_NOTES_MAX} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ví dụ: sửa lỗi gửi SMS, cải thiện quét hoá đơn" />
+        </Field>
+        {(fileError || notesError) && <p className="am-error" role="alert">{fileError ?? notesError}</p>}
+        <div className="am-actions">
+          <button className="ap-btn" type="submit" disabled={!file || !!fileError || !!notesError}>
+            <AdminIcon name="download" size={18} />{busy ? "Đang tải lên…" : "Tải lên và kiểm tra (cần MFA)"}
+          </button>
+        </div>
       </fieldset>
       {phase.kind === "uploading" && (
-        <div aria-live="polite">
+        <div className="am-apk-progress" aria-live="polite">
           <Progress value={phase.sent} max={phase.total} />
           <p className="ap-card-note">Đã tải {formatMegabytes(phase.sent)} / {formatMegabytes(phase.total)}{phase.parts > 1 ? ` · phần ${phase.part + 1}/${phase.parts}` : ""}{phase.attempt > 1 ? ` · thử lại lần ${phase.attempt}` : ""}. Giữ trang này mở cho tới khi xong.</p>
         </div>
       )}
       {phase.kind === "submitting" && <p className="ap-card-note" role="status">Đang gửi yêu cầu kiểm tra…</p>}
-      {phase.kind === "done" && <p className="av-ok" role="status">Đã tải lên. Máy chủ sẽ kiểm tra chữ ký, gói và phiên bản trong vài phút; tải lại trang để xem kết quả.</p>}
-      {phase.kind === "error" && <p className="av-error" role="alert">{phase.message}</p>}
+      {phase.kind === "done" && <p className="am-message" role="status">Đã tải lên. Máy chủ sẽ kiểm tra chữ ký, gói và phiên bản trong vài phút; tải lại trang để xem kết quả.</p>}
+      {phase.kind === "error" && <p className="am-error" role="alert">{phase.message}</p>}
     </form>
   );
 }

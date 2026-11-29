@@ -898,6 +898,10 @@ export class PicketApiClient {
   emailSignupStart(email:string):Promise<{ok:true}> {
     return this.request('/v1/auth/email-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'start',email})});
   }
+  /** Leaves an unfinished email sign-up: deletes the caller's account only while it is still pending (no password yet). */
+  emailSignupCancel(accessToken:string):Promise<{deleted:boolean}> {
+    return this.request('/v1/auth/email-signup/cancel',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:'{}'});
+  }
   phoneSignupStart(phone:string):Promise<{ok:true}> {
     return this.request('/v1/auth/phone-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'start',phone})});
   }
