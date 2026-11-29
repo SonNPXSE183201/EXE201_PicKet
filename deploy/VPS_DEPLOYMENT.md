@@ -123,6 +123,29 @@ Giữ image/tag ổn định trước mỗi lần nâng cấp để rollback. D�
 Supabase nên rollback container không rollback database migration; migration
 production phải luôn backward-compatible trong cửa sổ rollback.
 
+### Phát hành APK landing từ trang quản trị
+
+Admin có quyền `release.landing.publish` (và MFA) tải APK ở **Cấu hình ứng dụng ›
+Phát hành APK landing**. File đi thẳng vào bucket riêng `landing-apk-uploads`;
+`admin-worker` (profile `admin`) kiểm tra gói, versionCode, chữ ký v2/v3 với
+chứng chỉ phát hành đã ghim (`LANDING_RELEASE_CERT_SHA256`), kích thước và
+SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào `downloads/`, đổi
+link trong 4 trang HTML và ghi `release.json` cuối cùng (temp file + rename).
+
+Bật một lần trên VPS:
+
+```bash
+# worker chạy uid 10001: chỉ cấp quyền ghi thư mục landing, giữ chủ sở hữu hiện tại
+sudo setfacl -R -m u:10001:rwX -m d:u:10001:rwX /opt/picket/apps/landing/dist
+echo 'LANDING_PUBLISH_ENABLED=true' >> deploy/.env.production
+docker compose --env-file deploy/.env.production -f compose.production.yml   --profile admin up -d --build admin-worker
+```
+
+Worker nhận việc mỗi ~60 giây; file tạm nằm trong volume `admin_worker_scratch`,
+không dùng tmpfs `/tmp`. APK cũ được giữ để khôi phục. Lưu ý: chạy lại
+`apps/landing/scripts/deploy.ps1` sẽ ghi đè `release.json`/HTML bằng bản build từ
+repo, nên trước đó cập nhật `apps/landing/release.json` (`npm run sync:release`).
+
 ### Triển khai bằng image từ GHCR
 
 Workflow `Publish production images` chạy thủ công hoặc khi push tag `v*` và

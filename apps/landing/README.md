@@ -70,6 +70,10 @@ Script tự chạy test → build với APK được kiểm hash → đóng gói
 
 Sau deploy, kiểm tra `https://picketfinance.com`, `/privacy.html`, `/account-deletion.html`, `/release.json`, tải APK và đối chiếu SHA-256. Mở bảng hỗ trợ, xem footer trên điện thoại và xác nhận `/login` vẫn chuyển tới web. Không coi thông báo upload thành công là nghiệm thu trình duyệt.
 
+## Phát hành APK từ trang quản trị (không cần build lại landing)
+
+Admin có quyền **Phát hành APK trên landing** tải APK đã ký ở `app.picketfinance.com/admin/settings` (thẻ *Phát hành APK landing*). `deploy/admin-worker` tự kiểm tra (gói `com.picket.mobile`, versionCode lớn hơn bản đang phát hành, chữ ký v2/v3 đúng khóa phát hành, kích thước, SHA-256), sau đó khi admin bấm **Phát hành** sẽ chép APK + `.sha256` vào `dist/downloads/` (không bao giờ ghi đè tên tệp đã có bằng nội dung khác), đổi link `/downloads/<tệp>` trong `index.html`, `privacy.html`, `account-deletion.html`, `terms.html` rồi ghi `release.json`. **Khôi phục** trỏ lại một bản đã phát hành trước đó (APK cũ được giữ). Cấu hình VPS: xem `deploy/VPS_DEPLOYMENT.md`. Sau khi phát hành qua trang quản trị, chạy `npm run sync:release` trước khi deploy landing bằng script để không ghi đè về bản cũ.
+
 ## Phát hành APK mới khác với cập nhật landing
 
 ### Đồng bộ `release.json` từ trang Phiên bản (admin)
