@@ -114,7 +114,7 @@ export default function LoginScreen() {
           value={password}
         />
       </AuthCard>
-      <AuthError>{message}</AuthError>
+      <AuthError onDismiss={() => setMessage(null)}>{message}</AuthError>
       <AuthButton busy={pending === "password"} disabled={busy} label="Đăng nhập" onPress={submit} />
       <AuthLink disabled={busy} label="Quên mật khẩu?" onPress={() => router.push(routes.forgotPassword)} />
       <AuthButton

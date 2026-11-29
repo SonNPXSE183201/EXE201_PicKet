@@ -6,6 +6,7 @@ import {
   createPhoneSignupSession,
   PhoneSignupStepError,
   requestPhoneCode,
+  startAndAwaitDelivery,
   type PhoneAuthDriver,
   type PhoneAuthEvent,
 } from "./phone-signup-session";
@@ -428,4 +429,60 @@ test("a failed resend keeps the code that was already sent usable", async () => 
   assert.deepEqual(session.snapshot(), { step: "code-sent", phone: "+84912345678", autoCode: null, sendError: tooMany });
   assert.equal(await session.confirm("123456"), "token:v1:123456", "the first SMS code still signs in");
   assert.equal(session.snapshot().sendError, null);
+});
+function signupSessionWith(fake: ReturnType<typeof fakeDriver>) {
+  return createPhoneSignupSession({
+    driver: () => fake.driver,
+    api: () => ({
+      async phoneSignupStart() {
+        return { ok: true };
+      },
+      async phoneSignupComplete() {
+        return { access_token: "a", refresh_token: "r" };
+      },
+    }),
+    async setSession() {},
+  });
+}
+
+/** Lets the API start resolve so Firebase has been asked to send. */
+async function untilFirebaseCalled(fake: ReturnType<typeof fakeDriver>, count: number) {
+  while (fake.calls.length < count) await new Promise((resolve) => setImmediate(resolve));
+}
+
+test("startAndAwaitDelivery opens the code screen only after the SMS went out", async () => {
+  const fake = fakeDriver();
+  const session = signupSessionWith(fake);
+  const pending = startAndAwaitDelivery(session, "+84912345678");
+  await untilFirebaseCalled(fake, 1);
+  fake.calls[0].emit({ state: "sent", verificationId: "v1", code: null });
+  assert.deepEqual(await pending, { status: "sent" });
+  assert.equal(session.snapshot().step, "code-sent");
+});
+
+test("startAndAwaitDelivery keeps the user on the form when Firebase refuses the send", async () => {
+  const fake = fakeDriver();
+  const session = signupSessionWith(fake);
+  const error = { code: "auth/invalid-app-credential" };
+  const pending = startAndAwaitDelivery(session, "+84912345678");
+  await untilFirebaseCalled(fake, 1);
+  fake.calls[0].emit({ state: "error", verificationId: null, code: null, error });
+  assert.deepEqual(await pending, { status: "failed", error });
+  // Reset, so the code screen would redirect back and a new tap starts cleanly.
+  assert.deepEqual(session.snapshot(), { step: "idle", phone: null, autoCode: null, sendError: null });
+
+  const retry = startAndAwaitDelivery(session, "+84912345678");
+  await untilFirebaseCalled(fake, 2);
+  fake.calls[1].emit({ state: "sent", verificationId: "v2", code: null });
+  assert.deepEqual(await retry, { status: "sent" });
+});
+
+test("startAndAwaitDelivery reports a send abandoned by leaving the form as superseded", async () => {
+  const fake = fakeDriver();
+  const session = signupSessionWith(fake);
+  const pending = startAndAwaitDelivery(session, "+84912345678");
+  await untilFirebaseCalled(fake, 1);
+  session.reset();
+  fake.calls[0].emit({ state: "sent", verificationId: "v1", code: null });
+  assert.deepEqual(await pending, { status: "superseded" });
 });

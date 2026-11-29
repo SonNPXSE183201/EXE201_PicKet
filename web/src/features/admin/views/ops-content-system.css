@@ -143,6 +143,7 @@
 .av-error, .av-ok { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 12px; line-height: 18px; font-weight: 700; }
 .av-error { background: var(--ap-danger-bg); color: var(--ap-danger); }
 .av-ok { background: var(--ap-success-bg); color: var(--ap-success); }
+.av-log-title { margin: 8px 0 0; font-size: 13px; font-weight: 800; }
 .av-log { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .av-log b { display: block; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
 .av-log small { display: block; font-size: 11px; font-weight: 700; color: var(--ap-muted); }

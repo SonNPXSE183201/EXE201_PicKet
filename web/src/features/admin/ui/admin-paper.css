@@ -113,8 +113,10 @@
 .ap-notification-panel > header b { font-size: 16px; font-weight: 800; }
 .ap-notification-panel > header small { margin-top: 2px; color: var(--ap-muted); font-size: 11px; font-weight: 700; }
 .ap-notification-route { color: var(--ap-mauve); font-size: 11px; font-weight: 800; }
-.ap-notification-list { max-height: min(440px, 60vh); overflow-y: auto; scrollbar-width: none; }
-.ap-notification-list::-webkit-scrollbar { display: none; }
+/* Six rows visible (about 82px each); from the seventh the list scrolls with a thin visible bar. */
+.ap-notification-list { max-height: min(492px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ap-mauve) transparent; }
+.ap-notification-list::-webkit-scrollbar { width: 6px; }
+.ap-notification-list::-webkit-scrollbar-thumb { background: var(--ap-mauve); border-radius: 3px; }
 .ap-notification-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--ap-line); background: transparent; color: var(--ap-ink); cursor: pointer; text-align: left; }
 .ap-notification-item:hover, .ap-notification-item:focus-visible { background: var(--ap-cream); outline: 0; }
 .ap-notification-item > svg { margin-top: 3px; flex: none; color: var(--ap-muted); }

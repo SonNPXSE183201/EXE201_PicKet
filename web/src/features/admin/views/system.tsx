@@ -7,8 +7,8 @@ import { VerificationSettingsForm } from "../components/verification-settings-fo
 import { ForecastSettingsCard } from "./forecast-settings-card";
 import { AdminIcon } from "../ui/admin-icon";
 import { AdminPager } from "../ui/admin-pager";
-import { Button, Card, Chip, Field, Person, Table, Tile, display, formatDateTime, formatNumber, relativeTime, toneFor, type ChipTone, type Column } from "../ui/paper";
-import { can, componentInfo, label, num, object, rows, str, statusTone, type Row, type ViewProps } from "./shared";
+import { Button, Card, Chip, Field, Kpi, Person, Progress, Table, Tile, display, formatDateTime, formatNumber, relativeTime, toneFor, type ChipTone, type Column } from "../ui/paper";
+import { VERIFICATION_LOG_PAGE_SIZE, can, componentInfo, label, num, object, rows, str, statusTone, type Row, type ViewProps } from "./shared";
 import { AsOf, Pager } from "./operations";
 import "./ops-content-system.css";
 
@@ -193,15 +193,45 @@ export function VerificationSettingsCard(p: ViewProps) {
             : "Chưa lưu được. Kiểm tra quyền, MFA, ít nhất một kênh bật, giới hạn SMS (0–100000) và lý do (5–500 ký tự)."}</p>
         )}
         <VerificationSettingsForm key={v.settings.revision} settings={v.settings} disabled={!p.mfaVerified} action={saveVerificationSettingsAction} />
+        {v.usage && <SmsOtpUsage usage={v.usage} />}
         {!!v.history.length && (
-          <ol className="av-log" aria-label="Lịch sử thay đổi gần đây">
-            {v.history.slice(0, 5).map((h, i) => (
-              <li key={i}><b>{channelSummary(h.before ?? {})} → {channelSummary(h.after ?? {})}</b><small>{formatDateTime(h.createdAt)} · {h.reason}</small></li>
-            ))}
-          </ol>
+          <>
+            <h3 className="av-log-title">Lịch sử thay đổi cấu hình</h3>
+            <ol className="av-log" aria-label="Lịch sử thay đổi cấu hình">
+              {v.history.map((h, i) => (
+                <li key={i}><b>{channelSummary(h.before ?? {})} → {channelSummary(h.after ?? {})}</b><small>{formatDateTime(h.createdAt)} · {h.reason}</small></li>
+              ))}
+            </ol>
+            {/* Server-side pages (?vlog=), so a long history never renders in one list. */}
+            {typeof v.historyTotal === "number" && (
+              <AdminPager base="/admin/settings" query={p.query} page={v.historyPage ?? 0} total={v.historyTotal}
+                pageSize={v.historyPageSize ?? VERIFICATION_LOG_PAGE_SIZE} pageParam="vlog" clear={["verificationSaved", "verificationError"]} />
+            )}
+          </>
         )}
       </div>
     </Card>
+  );
+}
+
+/* Today's SMS OTP numbers. "Đã tính vào giới hạn" is what the daily limit counts: each request the
+   server lets through, counted before Firebase sends, so a request that then fails at Firebase
+   (device check, network) still counts. Firebase's own "SMS sent" count is in its Usage page. */
+function SmsOtpUsage({ usage }: { usage: NonNullable<ViewProps["verificationSettings"]>["usage"] & object }) {
+  const blocked = usage.quotaReached + usage.rateLimited + usage.phoneTaken + usage.smsDisabled;
+  const used = Math.min(usage.counted, usage.limit);
+  return (
+    <section className="av-usage" aria-label={`OTP qua SMS ngày ${usage.day}`}>
+      <div className="ap-grid ap-grid-4">
+        <Kpi icon="message" tone="lilac" label="Đã tính vào giới hạn hôm nay" value={`${formatNumber(used)} / ${formatNumber(usage.limit)}`}
+          note={usage.counted > usage.limit ? `${formatNumber(usage.counted - usage.limit)} yêu cầu bị chặn vì hết lượt` : "Tính khi bấm gửi mã, trước khi Firebase gửi SMS"} />
+        <Kpi icon="arrow-up-right" tone="blue" label="Yêu cầu gửi mã được chấp nhận" value={formatNumber(usage.requested)} note="Server cho phép, app gọi Firebase gửi SMS" />
+        <Kpi icon="check" tone="mint" label="Xác thực thành công" value={formatNumber(usage.verified)} note="Nhập đúng mã và hoàn tất đăng ký/khôi phục" />
+        <Kpi icon="alert" tone="coral" label="Bị chặn trước khi gửi" value={formatNumber(blocked)}
+          note={`Hết lượt ${formatNumber(usage.quotaReached)} · Gửi quá nhanh ${formatNumber(usage.rateLimited)} · Số đã có tài khoản ${formatNumber(usage.phoneTaken)} · SMS tắt ${formatNumber(usage.smsDisabled)}`} />
+      </div>
+      <Progress value={used} max={Math.max(1, usage.limit)} />
+    </section>
   );
 }
 

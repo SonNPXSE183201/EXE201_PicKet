@@ -10,7 +10,7 @@ import { PromotionAdmin } from "./promotion-admin";
 import { AnnouncementAdmin } from "./announcement-admin";
 import { ReleaseAdmin } from "./release-admin";
 import { Banner, Button, EmptyState } from "../ui/paper";
-import { billingWindow, firstName, type Document, type Query, type VerificationSettingsView, type ViewProps } from "../views/shared";
+import { billingWindow, firstName, VERIFICATION_LOG_PAGE_SIZE, type Document, type Query, type VerificationSettingsView, type ViewProps } from "../views/shared";
 import { renderSection } from "../views";
 
 /* Loads one admin section and renders it in the Paper design (Figma › Admin Web).
@@ -34,8 +34,9 @@ export async function AdminModule({ section, searchParams }: { section: AdminSec
   let verificationSettings: VerificationSettingsView | undefined;
   if (section === "settings" && canManageSignupVerification(role, permissions)) {
     try {
-      const loaded = await api.adminVerificationSettings<VerificationSettingsView>(accessToken);
-      if (typeof loaded?.settings?.emailEnabled === "boolean") verificationSettings = { settings: loaded.settings, history: loaded.history ?? [] };
+      const historyPage = Math.max(0, Math.floor(Number(query.vlog) || 0));
+      const loaded = await api.adminVerificationSettings<VerificationSettingsView>(accessToken, { historyPage, pageSize: VERIFICATION_LOG_PAGE_SIZE });
+      if (typeof loaded?.settings?.emailEnabled === "boolean") verificationSettings = { ...loaded, history: loaded.history ?? [] };
     } catch {
       verificationSettings = undefined; // Older API/database: the card is simply not shown.
     }

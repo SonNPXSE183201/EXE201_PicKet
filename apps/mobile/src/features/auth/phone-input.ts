@@ -1,7 +1,7 @@
 import { normalizePhoneNumber } from "@picket/domain";
 
 export const vietnamPhonePrefix = "+84";
-export const invalidLocalPhoneMessage = "Số điện thoại chưa đúng. Kiểm tra lại 10 số.";
+export const invalidLocalPhoneMessage = "Số điện thoại chưa đúng. Nhập 10 số bắt đầu bằng 0 hoặc 9 số sau +84.";
 
 /** Keeps digits only and drops a leading 84/0 the user may type after the fixed +84 box. */
 export function sanitizeLocalPhoneInput(value: string): string {

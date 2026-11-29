@@ -3,13 +3,13 @@
     "name": "PicKet",
     "slug": "picket",
     "scheme": "com.picket.mobile",
-    "version": "1.3.3",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/picket-logo.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.picket.mobile",
-      "versionCode": 38,
+      "versionCode": 40,
       "adaptiveIcon": {
         "backgroundColor": "#FFF8ED",
         "foregroundImage": "./assets/picket-logo.png"
@@ -25,6 +25,7 @@
       "./plugins/with-current-activity-intent",
       "./plugins/with-release-shrinking",
       "./plugins/with-play-device-reach",
+      "./plugins/with-recaptcha-enterprise",
       [
         "expo-font",
         {

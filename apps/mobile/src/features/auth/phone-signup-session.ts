@@ -387,6 +387,35 @@ function createPhoneVerificationSession(deps: {
   };
 }
 
+export type PhoneSendOutcome =
+  /** Code sent (or Android verified the number instantly): open the code screen. */
+  | { status: "sent" }
+  /** Firebase refused: stay on the form and show `error`; the session is reset. */
+  | { status: "failed"; error: unknown }
+  /** A newer start or a reset (user left the form) took over: do nothing. */
+  | { status: "superseded" };
+
+/**
+ * Start a send and wait until Firebase has finished it, so the form only opens the
+ * code screen once an SMS actually went out. API errors reject (as `start` does).
+ */
+export async function startAndAwaitDelivery(
+  session: Pick<PhoneVerificationSession, "start" | "delivered" | "snapshot" | "reset">,
+  phone: string,
+): Promise<PhoneSendOutcome> {
+  if (!(await session.start(phone))) return { status: "superseded" };
+  await session.delivered();
+  const state = session.snapshot();
+  if (state.phone !== phone) return { status: "superseded" };
+  if (state.step === "code-sent" || state.step === "verified") return { status: "sent" };
+  if (state.step === "send-failed") {
+    const error = state.sendError;
+    session.reset();
+    return { status: "failed", error };
+  }
+  return { status: "superseded" };
+}
+
 export type PhoneVerificationSession = ReturnType<typeof createPhoneVerificationSession>;
 export type PhoneSignupSession = PhoneVerificationSession;
 

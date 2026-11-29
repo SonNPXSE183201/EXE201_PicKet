@@ -12,6 +12,7 @@ import { IconButton } from "@/core/ui/picket-ui";
 import { PicketText as Text } from "@/core/ui/picket-text";
 import { useAuth } from "@/features/auth/auth-context";
 import { authErrorMessage } from "@/features/auth/auth-errors";
+import { AlertDialog } from "@/core/ui/figma-ui";
 import { AuthButton, AuthError, AuthHint, AuthLink, AuthOverline, AuthPage, CodeCard, CodeDigits } from "@/features/auth/auth-figma";
 import { emailCodeDelivery, emailCodeErrorFor, emailCodeStateFor, useEmailCodeDelivery } from "@/features/auth/email-code-delivery";
 import { canSubmitOtp, formatCountdown, initialOtpState, otpLength, otpReducer, resendSecondsLeft, shouldAutoSubmitOtp } from "@/features/auth/otp-state";
@@ -87,6 +88,18 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
   // No SMS/email went out after a failed send, so the resend cooldown does not apply.
   const canResend = !resending && !sending && (failed || secondsLeft <= 0);
 
+  // Before Firebase sends the SMS it verifies the device (Play Integrity, else a reCAPTCHA page in
+  // the browser). On a slow network that can take a minute or more, so say what is happening
+  // instead of leaving a bare spinner: a hint after 15 s, a popup after 60 s.
+  const [slowSend, setSlowSend] = useState<0 | 1 | 2>(0);
+  const [slowNoticeClosed, setSlowNoticeClosed] = useState(false);
+  useEffect(() => {
+    if (!sending) return;
+    const hint = setTimeout(() => setSlowSend(stage => (stage < 1 ? 1 : stage)), 15_000);
+    const warn = setTimeout(() => setSlowSend(2), 60_000);
+    return () => { clearTimeout(hint); clearTimeout(warn); };
+  }, [sending]);
+
   useEffect(() => {
     if (secondsLeft <= 0) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -159,6 +172,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
   async function resend() {
     if (!canResend) return;
     setResending(true);
+    setSlowSend(0); setSlowNoticeClosed(false);
     setNotice(null);
     try {
       if (channel === "phone") {
@@ -234,7 +248,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
         {sending ? (
           <View accessibilityLiveRegion="polite" style={styles.resend}>
             <ActivityIndicator accessibilityLabel={t("Đang gửi mã…")} color={colors.primary} size="small" />
-            <Text style={styles.resendMuted}>{t("Đang gửi mã…")}</Text>
+            <Text style={[styles.resendMuted, { flexShrink: 1 }]}>{t(slowSend > 0 ? "Đang xác minh thiết bị trước khi gửi SMS…" : "Đang gửi mã…")}</Text>
           </View>
         ) : (
           <Pressable accessibilityRole="button" disabled={!canResend} onPress={() => void resend()} style={styles.resend}>
@@ -246,6 +260,13 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sendErr
         )}
       </CodeCard>
       <AuthError>{error}</AuthError>
+      <AlertDialog
+        visible={sending && slowSend === 2 && !slowNoticeClosed}
+        title={t("Thông báo")}
+        body={t("Mạng đang chậm nên chưa gửi được mã. Hãy kiểm tra Wi-Fi hoặc 4G; PicKet vẫn đang tiếp tục gửi.")}
+        actionLabel={t("Đóng")}
+        onClose={() => setSlowNoticeClosed(true)}
+      />
       {notice && !error ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{t(notice)}</Text> : null}
       <AuthHint icon="message-text-outline">
         {channel === "phone" ? "Chưa thấy SMS? Kiểm tra lại số điện thoại hoặc sóng di động." : "Chưa thấy email? Kiểm tra thư mục Spam."}
