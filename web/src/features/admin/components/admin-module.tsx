@@ -1,6 +1,5 @@
 import { ApiError } from "@picket/api-client";
 import { canManageForecast } from "../forecast-settings-form";
-import { canPublishLanding, landingPage, LANDING_RELEASE_PAGE_SIZE, type LandingReleasePageView } from "../landing-release";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { adminSections, canManageSignupVerification, canViewAdminSection, type AdminSection } from "../admin-permissions";
 import { MfaPanel } from "./mfa-panel";
@@ -41,22 +40,13 @@ export async function AdminModule({ section, searchParams }: { section: AdminSec
     } catch {
       verificationSettings = undefined; // Older API/database: the card is simply not shown.
     }
-  }
-  let landingReleases: LandingReleasePageView | undefined;
-  if (section === "settings" && canPublishLanding(role, permissions)) {
-    try {
-      const loaded = await api.adminLandingReleases(accessToken, { page: landingPage(query.apkPage), pageSize: LANDING_RELEASE_PAGE_SIZE });
-      if (Array.isArray(loaded?.rows)) landingReleases = loaded;
-    } catch {
-      landingReleases = undefined; // Older API/database: the card is simply not shown.
+    // Staff with only auth.verification.manage see just this card.
+    if (permissions && !permissions.includes("settings.read")) {
+      const props = { section, data: {}, query, role, permissions, mfaVerified, days: 30, page: 0, verificationSettings, verificationOnly: true } satisfies ViewProps;
+      return verificationSettings
+        ? <>{notices}{renderSection(props)}</>
+        : <>{notices}<LoadErrorState href={adminSections.settings.href} canSeeIncidents={canViewAdminSection(role, "incidents", permissions)} /></>;
     }
-  }
-  // Staff without settings.read see only the cards their own permissions open.
-  if (section === "settings" && permissions && !permissions.includes("settings.read")) {
-    const props = { section, data: {}, query, role, permissions, mfaVerified, days: 30, page: 0, verificationSettings, landingReleases, verificationOnly: true } satisfies ViewProps;
-    return verificationSettings || landingReleases
-      ? <>{notices}{renderSection(props)}</>
-      : <>{notices}<LoadErrorState href={adminSections.settings.href} canSeeIncidents={canViewAdminSection(role, "incidents", permissions)} /></>;
   }
 
   const days = ["7", "30", "90"].includes(query.days ?? "") ? Number(query.days) : 30;
@@ -108,7 +98,7 @@ export async function AdminModule({ section, searchParams }: { section: AdminSec
       forecastSettings = undefined; // Older API/database: the card is simply not shown.
     }
   }
-  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, landingReleases, forecastSettings, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
+  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, forecastSettings, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
   return <>{notices}{renderSection(props)}</>;
 }
 

@@ -30,7 +30,7 @@ export async function submitLandingUploadAction(id: string): Promise<{ ok: true 
   } catch {
     return { error: "Máy chủ chưa nhận đủ các phần của tệp. Hãy tải lên lại." };
   }
-  revalidatePath("/admin/settings");
+  revalidatePath("/admin/releases");
   return { ok: true };
 }
 
@@ -48,6 +48,6 @@ export async function landingReleaseFormAction(form: FormData) {
       outcome = (error as { status?: unknown })?.status === 409 ? "apkError=state" : "apkError=1";
     }
   }
-  revalidatePath("/admin", "layout");
-  redirect(`/admin/settings?${outcome}`);
+  revalidatePath("/admin/releases");
+  redirect(`/admin/releases?${outcome}`);
 }

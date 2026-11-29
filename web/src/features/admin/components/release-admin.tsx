@@ -3,6 +3,8 @@ import { requireApiSession } from "@/core/auth/require-api-session";
 import { SubmitButton } from "@/core/ui/submit-button";
 import { saveReleaseAction } from "../payment-actions";
 import { MIN_SUPPORTED_WARNINGS } from "../release-min-guard";
+import { canPublishLanding, canReadReleaseRegistry, landingPage, LANDING_RELEASE_PAGE_SIZE, type LandingReleasePageView } from "../landing-release";
+import { LandingApkCard } from "./landing-apk-card";
 import { AdminPager } from "../ui/admin-pager";
 import { Banner, Card, Chip, Field, Table, formatDateTime, relativeTime, type ChipTone, type Column } from "../ui/paper";
 import "./modules.css";
@@ -66,7 +68,22 @@ const editable = (channel: string) => !channel.startsWith("play_");
 
 /* Figma › Admin Web › 16 · Phiên bản (152:7753): channel cards, history table, editor side card. */
 export async function ReleaseAdmin({ query }: { query: Query }) {
-  const { api, accessToken, mfaVerified } = await requireApiSession("admin");
+  const { api, accessToken, mfaVerified, role, permissions } = await requireApiSession("admin");
+  // "Phát hành APK landing" (release.landing.publish): its own paged list (?apkPage=), newest first.
+  let landing: LandingReleasePageView | undefined;
+  if (canPublishLanding(role, permissions)) {
+    try {
+      const loaded = await api.adminLandingReleases(accessToken, { page: landingPage(query.apkPage), pageSize: LANDING_RELEASE_PAGE_SIZE });
+      if (Array.isArray(loaded?.rows)) landing = loaded;
+    } catch {
+      landing = undefined; // Older API/database: the card is simply not shown.
+    }
+  }
+  const landingCard = landing ? <LandingApkCard landing={landing} query={query} mfaVerified={mfaVerified} /> : null;
+  // Staff with only release.landing.publish (no releases.read) see just the landing card.
+  if (!canReadReleaseRegistry(role, permissions)) {
+    return landingCard ?? <Banner tone="danger" icon="alert" title="Chưa tải được danh sách APK landing" text="Kiểm tra kết nối API và migration rồi thử lại." />;
+  }
   const data = await api.adminReleases<{
     live: Record<string, { versionName: string; versionCode: number; verifiedAt: string | null }>;
     releases: Release[];
@@ -191,6 +208,7 @@ export async function ReleaseAdmin({ query }: { query: Query }) {
           )}
         </Card>
       </div>
+      {landingCard}
     </>
   );
 }

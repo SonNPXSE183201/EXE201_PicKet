@@ -42,6 +42,11 @@ export function canPublishLanding(role: string | null, permissions?: readonly st
   return permissions ? permissions.includes(LANDING_RELEASE_PERMISSION) : role === "owner";
 }
 
+/** The release registry (channel cards, history, editor) still needs releases.read. */
+export function canReadReleaseRegistry(role: string | null, permissions?: readonly string[]) {
+  return permissions ? permissions.includes("releases.read") : role === "owner";
+}
+
 /** Returns a Vietnamese error, or null when the file may be uploaded. */
 export function validateApkFile(file: { name: string; size: number }): string | null {
   if (!/\.apk$/i.test(file.name)) return "Chỉ nhận tệp .apk.";
