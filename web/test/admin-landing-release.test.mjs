@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LANDING_APK_MAX_BYTES, LANDING_APK_PART_BYTES, LANDING_RELEASE_PAGE_SIZE, planUploadParts, uploadedBytes, LANDING_RELEASE_PERMISSION, canPublishLanding, formatMegabytes,
+  LANDING_APK_MAX_BYTES, LANDING_APK_PART_BYTES, LANDING_RELEASE_PAGE_SIZE, planUploadParts, uploadedBytes, LANDING_RELEASE_PERMISSION, canPublishLanding, canReadReleaseRegistry, formatMegabytes,
   landingHasPendingJob, landingPage, landingRowAction, landingStatusView, validateApkFile, validateNotes,
 } from '../src/features/admin/landing-release.ts';
 import {LANDING_PUBLISH_PERMISSION, canViewAdminSection} from '../src/features/admin/admin-permissions.ts';
@@ -12,9 +12,33 @@ test('only release.landing.publish (or the bootstrap owner) sees the landing car
   assert.equal(canPublishLanding('owner', ['settings.read', 'releases.write']), false);
   assert.equal(canPublishLanding('owner'), true);
   assert.equal(canPublishLanding('support'), false);
-  // The permission alone opens the settings page (which then shows only this card).
-  assert.equal(canViewAdminSection('support', 'settings', ['release.landing.publish']), true);
-  assert.equal(canViewAdminSection('support', 'settings', ['releases.read']), false);
+  // The card lives on the Phiên bản page: the permission alone opens it, not the settings page.
+  assert.equal(canViewAdminSection('support', 'releases', ['release.landing.publish']), true);
+  assert.equal(canViewAdminSection('support', 'settings', ['release.landing.publish']), false);
+  assert.equal(canViewAdminSection('support', 'releases', ['releases.read']), true);
+  assert.equal(canViewAdminSection('support', 'releases', ['users.read']), false);
+  // Without releases.read only the landing card renders (the registry RPC would be refused).
+  assert.equal(canReadReleaseRegistry('support', ['release.landing.publish']), false);
+  assert.equal(canReadReleaseRegistry('support', ['releases.read']), true);
+  assert.equal(canReadReleaseRegistry('owner'), true);
+  assert.equal(canPublishLanding('support', ['releases.read']), false);
+});
+
+test('the landing card and its actions point at the Phiên bản page, not settings', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  const [card, actions, system, release] = await Promise.all([
+    read('../src/features/admin/components/landing-apk-card.tsx'),
+    read('../src/features/admin/landing-release-actions.ts'),
+    read('../src/features/admin/views/system.tsx'),
+    read('../src/features/admin/components/release-admin.tsx'),
+  ]);
+  assert.match(card, /LANDING_RELEASES_PATH = "\/admin\/releases"/);
+  assert.match(card, /pageParam="apkPage"/);
+  assert.doesNotMatch(card + actions, /\/admin\/settings/);
+  assert.match(actions, /redirect\(`\/admin\/releases\?/);
+  assert.doesNotMatch(system, /LandingApkCard/);
+  assert.match(release, /<LandingApkCard /);
 });
 
 test('files are checked before a large upload starts', () => {
