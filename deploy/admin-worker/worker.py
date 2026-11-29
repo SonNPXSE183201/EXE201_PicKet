@@ -355,19 +355,41 @@ def landing_tick():
         print('Landing APK job unavailable; it will be retried', flush=True)
 
 
+class Schedule:
+    """Due times for the three loops sharing one process: the ingestion cycle (default 300 s),
+    PayOS reconciliation (60 s) and the cheap landing-job claim (10 s, so an admin upload or
+    Phát hành starts within seconds). Only the landing claim runs more often than before."""
+
+    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, now=0.0):
+        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds}
+        self.due = {name: now for name in self.periods}
+
+    def take(self, now):
+        """Names due at `now` (in a stable order); their next due time is scheduled."""
+        ready = [name for name in ('payos', 'landing', 'cycle') if now >= self.due[name]]
+        for name in ready:
+            self.due[name] = now + self.periods[name]
+        return ready
+
+    def sleep_for(self, now):
+        return max(1.0, min(self.due.values()) - now)
+
+
 if __name__ == '__main__':
-    interval = max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300')))
-    payos_interval = max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60')))
-    next_cycle = 0.0
+    schedule = Schedule(max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300'))),
+                        max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60'))),
+                        max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))), time.monotonic())
     landing_publish.clean_scratch()
     while True:
-        payos_tick()
-        landing_tick()
-        if time.monotonic() >= next_cycle:
-            try:
-                cycle()
-                print('Admin ingestion cycle completed', flush=True)
-            except Exception:
-                print('Admin ingestion unavailable; retrying without exposing upstream details', flush=True)
-            next_cycle = time.monotonic() + interval
-        time.sleep(payos_interval)
+        for task in schedule.take(time.monotonic()):
+            if task == 'payos':
+                payos_tick()
+            elif task == 'landing':
+                landing_tick()
+            else:
+                try:
+                    cycle()
+                    print('Admin ingestion cycle completed', flush=True)
+                except Exception:
+                    print('Admin ingestion unavailable; retrying without exposing upstream details', flush=True)
+        time.sleep(schedule.sleep_for(time.monotonic()))

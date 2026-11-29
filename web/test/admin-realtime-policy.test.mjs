@@ -9,6 +9,9 @@ test('feed events refresh only the screens that show that data', () => {
   assert.equal(realtimeAffects('payments', 'revenue'), true);
   assert.equal(realtimeAffects('records', 'incidents'), true);
   assert.equal(realtimeAffects('analytics', 'engagement'), true);
+  // Landing APK checks / publish jobs refresh the Phiên bản screen only.
+  assert.equal(realtimeAffects('landing_releases', 'releases'), true);
+  assert.equal(realtimeAffects('landing_releases', 'settings'), false);
   assert.equal(realtimeAffects('unknown', 'overview'), false);
   assert.equal(realtimeAffects(undefined, 'overview'), false);
 });

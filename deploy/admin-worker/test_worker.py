@@ -132,3 +132,16 @@ class ReleaseReadbackTests(unittest.TestCase):
         with patch.dict(worker.os.environ, {'PLAY_TRACK_READBACK': 'false'}),                 patch.object(worker.urllib.request, 'urlopen', return_value=response) as send,                 patch.object(worker, 'call_rpc'):
             worker.release_readback()
             self.assertEqual(send.call_args.args[0].get_header('User-agent'), worker.WORKER_UA)
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_landing_claims_every_10_seconds_without_more_ingestion(self):
+        schedule = worker.Schedule(300, 60, 10, now=0)
+        runs = {'cycle': 0, 'payos': 0, 'landing': 0}
+        now = 0.0
+        while now < 600:
+            for task in schedule.take(now):
+                runs[task] += 1
+            now += schedule.sleep_for(now)
+        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
+        self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)

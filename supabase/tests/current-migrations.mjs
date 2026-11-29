@@ -33,6 +33,7 @@ const suites = [
   "cashflow-schedule-wallet-scope",
   "internal-trigger-execution",
   "admin-realtime-feed",
+  "landing-release-realtime",
   "restore-transfer-category",
   "restore-round-trip",
   "pending-signup-cleanup",
