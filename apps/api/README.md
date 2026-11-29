@@ -21,6 +21,21 @@ Get-Content .env | ForEach-Object {
 dart pub global run dart_frog_cli:dart_frog dev
 ```
 
+## Concurrency and shared-read cache
+
+`main.dart` is a custom Dart Frog entrypoint that serves on `API_ISOLATES`
+isolates sharing one port (default: every processor in production, 1 in
+development because hot reload only reloads the main isolate; clamped 1..8).
+SIGINT/SIGTERM close all listeners and wait up to 10 s for in-flight requests.
+
+Data that is identical for every caller is cached briefly per isolate
+(`lib/src/shared_read_cache.dart`): guest forecast settings and
+`auth_verification_public` (30 s), the guest announcement feed (30 s, keyed by
+channel/version/locale) and the release policy / landing manifest (60 s).
+Signed-in answers are never cached. Admin saves invalidate the cache on the
+isolate that handled them; other isolates and instances can serve the previous
+value until their TTL expires.
+
 Endpoints:
 
 - `GET /health`

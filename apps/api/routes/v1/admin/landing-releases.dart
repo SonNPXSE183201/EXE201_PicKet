@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dart_frog/dart_frog.dart';
 import 'package:picket_api/src/authenticated_route.dart';
 import 'package:picket_api/src/landing_release_contract.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 
 /// Landing APK publishing. GET pages the releases (newest first); POST
 /// `create` returns one signed upload URL per 45 MiB part (Free-plan object
@@ -34,6 +35,8 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
       command.arguments,
     );
     if (command.action != 'create') {
+      // Publishing finishes in the admin worker; the TTL covers that delay.
+      SharedReadCache.invalidateReleases();
       return Response.json(
         body: result,
         headers: {'cache-control': 'no-store'},

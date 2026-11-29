@@ -4,13 +4,22 @@ import 'package:dart_frog/dart_frog.dart';
 import 'package:http/http.dart' as http;
 import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// Update policy for the in-app updater:
 /// `GET /v1/releases/policy?channel=play|apk[&versionCode=N]`.
 /// `play` reads the live Play production release, `apk` the live landing
 /// release. `versionCode` is validated but the decision stays on the client.
-Future<Response> onRequest(RequestContext context) async {
+Future<Response> onRequest(RequestContext context) =>
+    releasePolicyResponse(context);
+
+/// [loadConfig] is injectable for tests; the policy is shared by every caller
+/// and cached per channel for a short time ([SharedReadCache.releasePolicy]).
+Future<Response> releasePolicyResponse(
+  RequestContext context, {
+  ApiConfig Function() loadConfig = ApiConfig.fromEnvironment,
+}) async {
   if (context.request.method != HttpMethod.get) {
     return apiError(HttpStatus.methodNotAllowed, 'Method not allowed');
   }
@@ -28,10 +37,15 @@ Future<Response> onRequest(RequestContext context) async {
       return apiError(HttpStatus.badRequest, 'versionCode is invalid');
     }
   }
-  SupabaseGateway? gateway;
   try {
-    gateway = SupabaseGateway(ApiConfig.fromEnvironment());
-    final policy = await gateway.releasePolicy(channel!);
+    final policy = await SharedReadCache.releasePolicy.get(channel!, () async {
+      final gateway = SupabaseGateway(loadConfig());
+      try {
+        return await gateway.releasePolicy(channel);
+      } finally {
+        gateway.close();
+      }
+    });
     return Response.json(
       body: {
         'channel': channel,
@@ -50,7 +64,5 @@ Future<Response> onRequest(RequestContext context) async {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
   } on http.ClientException {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
-  } finally {
-    gateway?.close();
   }
 }

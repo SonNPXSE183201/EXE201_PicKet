@@ -4,6 +4,7 @@ import 'package:dart_frog/dart_frog.dart';
 import 'package:http/http.dart' as http;
 import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// Announcements for app and web clients: promotions, incidents, maintenance.
@@ -25,14 +26,27 @@ Future<Response> onRequest(RequestContext context) async {
     return apiError(HttpStatus.badRequest, 'Invalid announcement query.');
   }
   final token = bearerToken(request.headers['authorization']);
-  SupabaseGateway? gateway;
+  Future<Map<String, dynamic>> load() async {
+    final gateway = SupabaseGateway(ApiConfig.fromEnvironment());
+    try {
+      return await gateway.announcementsFeed(token, {
+        'p_channel': channel,
+        'p_version_code': version,
+        'p_locale': locale,
+      });
+    } finally {
+      gateway.close();
+    }
+  }
+
   try {
-    gateway = SupabaseGateway(ApiConfig.fromEnvironment());
-    final feed = await gateway.announcementsFeed(token, {
-      'p_channel': channel,
-      'p_version_code': version,
-      'p_locale': locale,
-    });
+    // Only the guest feed is shared; a signed-in feed is targeted by plan.
+    final feed = token == null
+        ? await SharedReadCache.announcementsGuest.get(
+            '$channel|${version ?? ''}|$locale',
+            load,
+          )
+        : await load();
     return Response.json(
       body: feed,
       headers: {
@@ -51,7 +65,5 @@ Future<Response> onRequest(RequestContext context) async {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
   } on http.ClientException {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
-  } finally {
-    gateway?.close();
   }
 }

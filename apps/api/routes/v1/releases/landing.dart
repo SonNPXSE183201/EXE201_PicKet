@@ -4,6 +4,7 @@ import 'package:dart_frog/dart_frog.dart';
 import 'package:http/http.dart' as http;
 import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// release.json for the landing page, generated from the release registry.
@@ -11,10 +12,18 @@ Future<Response> onRequest(RequestContext context) async {
   if (context.request.method != HttpMethod.get) {
     return apiError(HttpStatus.methodNotAllowed, 'Method not allowed');
   }
-  SupabaseGateway? gateway;
   try {
-    gateway = SupabaseGateway(ApiConfig.fromEnvironment());
-    final release = await gateway.landingRelease();
+    final release = await SharedReadCache.landingRelease.get(
+      SharedReadCache.singleKey,
+      () async {
+        final gateway = SupabaseGateway(ApiConfig.fromEnvironment());
+        try {
+          return await gateway.landingRelease();
+        } finally {
+          gateway.close();
+        }
+      },
+    );
     if (release == null) return apiError(404, 'No live landing release.');
     return Response.json(
       body: release,
@@ -30,7 +39,5 @@ Future<Response> onRequest(RequestContext context) async {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
   } on http.ClientException {
     return apiError(HttpStatus.serviceUnavailable, 'Upstream unavailable');
-  } finally {
-    gateway?.close();
   }
 }
