@@ -97,6 +97,10 @@ export type SmsOtpUsage={day:string;limit:number;counted:number;requested:number
 /** `allowed`: this caller (signed in, on an access plan) may see the forecast; `scenario`: their plan has the purchase scenario. Older API builds omit `allowed`/`signedIn`. */
 export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMonths:number;signedIn?:boolean;allowed?:boolean;scenario:boolean;revision:number};
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
+/** Landing APK release as recorded by the admin worker (hash/version are never browser-supplied). */
+export type LandingApkReleaseStatus='uploaded'|'verifying'|'verified'|'publishing'|'rejected'|'published'|'superseded';
+export type LandingApkRelease={id:string;version:string|null;versionCode:number|null;filename:string|null;sha256:string|null;bytes:number|null;minSdk:number|null;declaredBytes:number;notes:string;status:LandingApkReleaseStatus;pendingAction:'verify'|'publish'|null;isRollback:boolean;rejectReason:string|null;publishError:string|null;createdBy:string|null;createdAt:string;verifiedAt:string|null;publishedAt:string|null};
+export type LandingApkReleasePage={total:number;page:number;pageSize:number;current:LandingApkRelease|null;rows:LandingApkRelease[]};
 export class ApiError extends Error {
   readonly status: number;
   readonly details?: unknown;
@@ -943,6 +947,20 @@ export class PicketApiClient {
   }
   saveRelease(accessToken:string,release:Record<string,unknown>,reason:string):Promise<Record<string,unknown>> {
     return this.request('/v1/admin/releases',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({release,reason})});
+  }
+  /** Landing APK releases, newest first. */
+  adminLandingReleases(accessToken:string,options:{page?:number;pageSize?:number}={}):Promise<LandingApkReleasePage> {
+    const query=new URLSearchParams();
+    if(options.page)query.set('page',String(options.page));
+    if(options.pageSize)query.set('pageSize',String(options.pageSize));
+    return this.request(`/v1/admin/landing-releases${query.size?`?${query}`:''}`,{headers:this.authHeaders(accessToken)});
+  }
+  /** Creates the upload record and returns a one-time signed URL; the browser PUTs the APK there, then calls `landingReleaseAction('submit')`. */
+  createLandingUpload(accessToken:string,body:{bytes:number;notes:string}):Promise<{id:string;uploadUrl:string}> {
+    return this.request('/v1/admin/landing-releases',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({action:'create',...body})});
+  }
+  landingReleaseAction(accessToken:string,action:'submit'|'publish'|'rollback',id:string):Promise<LandingApkRelease> {
+    return this.request('/v1/admin/landing-releases',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({action,id})});
   }
   adminPlanLimits<T=Record<string,unknown>>(accessToken:string):Promise<T> {
     return this.request('/v1/admin/plan-limits',{headers:this.authHeaders(accessToken)});
