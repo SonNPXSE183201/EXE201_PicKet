@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 import socket
 import ssl
+import landing_publish
 from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip, newest_database_backup
 
 STATE = Path(os.getenv('ADMIN_WORKER_STATE', '/state/state.json'))
@@ -332,12 +333,22 @@ def payos_tick():
         print('PayOS reconciliation unavailable; durable orders will be retried', flush=True)
 
 
+def landing_tick():
+    """Landing APK jobs from the admin portal; failures are retried after the claim expires."""
+    try:
+        landing_publish.run_jobs(call_rpc)
+    except Exception:
+        print('Landing APK job unavailable; it will be retried', flush=True)
+
+
 if __name__ == '__main__':
     interval = max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300')))
     payos_interval = max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60')))
     next_cycle = 0.0
+    landing_publish.clean_scratch()
     while True:
         payos_tick()
+        landing_tick()
         if time.monotonic() >= next_cycle:
             try:
                 cycle()

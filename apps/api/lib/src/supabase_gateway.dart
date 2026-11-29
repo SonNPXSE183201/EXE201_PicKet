@@ -15,6 +15,7 @@ import 'package:picket_api/src/category_contract.dart';
 import 'package:picket_api/src/entitlement_contract.dart';
 import 'package:picket_api/src/finance_contract.dart';
 import 'package:picket_api/src/keepsake_contract.dart';
+import 'package:picket_api/src/landing_release_contract.dart';
 import 'package:picket_api/src/learning_activity.dart';
 import 'package:picket_api/src/learning_ai_consent.dart';
 import 'package:picket_api/src/learning_ai_jobs.dart';
@@ -463,6 +464,11 @@ class SupabaseGateway {
       'permission_list',
       'permission_update',
       'permission_group_update',
+      'landing_release_list',
+      'landing_release_create',
+      'landing_release_submit',
+      'landing_release_publish',
+      'landing_release_rollback',
     }.contains(name)) {
       throw const FormatException('Invalid payment operation.');
     }
@@ -480,6 +486,24 @@ class SupabaseGateway {
       throw const GatewayException(502, 'Invalid payment response.');
     }
     return value;
+  }
+
+  /// Signed upload URL for a pending landing APK, created with the admin's own
+  /// token: the storage policy only accepts that admin's pending record path.
+  Future<String> signLandingUpload(String token, String path) async {
+    final response = await _client
+        .post(
+          _uri('/storage/v1/object/upload/sign/$landingApkBucket/$path'),
+          headers: {..._headers(token), 'x-upsert': 'false'},
+          body: '{}',
+        )
+        .timeout(const Duration(seconds: 15));
+    _ensureSuccess(response);
+    return landingSignedUploadUrl(
+      config.supabaseUrl,
+      path,
+      jsonDecode(response.body),
+    );
   }
 
   /// Public, read-only manifest of the live landing APK.

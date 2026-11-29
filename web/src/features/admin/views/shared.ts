@@ -1,6 +1,7 @@
 import type { AdminSection } from "../admin-permissions";
 import { canViewAdminSection } from "../admin-permissions";
 import { adminLabel } from "../admin-labels";
+import type { LandingReleasePageView } from "../landing-release";
 
 export type Row = Record<string, unknown>;
 export type Query = Record<string, string | undefined>;
@@ -55,7 +56,9 @@ export type ViewProps = {
   verificationSettings?: VerificationSettingsView;
   /** End-of-month forecast settings, shown with forecast.manage. */
   forecastSettings?: ForecastSettingsView;
-  /** The settings page shows only the verification card (no settings.read). */
+  /** Landing APK releases (newest first), shown with release.landing.publish. */
+  landingReleases?: LandingReleasePageView;
+  /** The settings page shows only the permission-scoped cards (verification, landing APK) without settings.read. */
   verificationOnly?: boolean;
   /** First name for greetings, derived from the staff email. */
   greetingName?: string;

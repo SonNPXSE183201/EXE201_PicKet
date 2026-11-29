@@ -5,6 +5,7 @@ import { mutateAdmin } from "../actions";
 import { saveVerificationSettingsAction } from "../payment-actions";
 import { VerificationSettingsForm } from "../components/verification-settings-form";
 import { ForecastSettingsCard } from "./forecast-settings-card";
+import { LandingApkCard } from "./landing-apk-card";
 import { AdminIcon } from "../ui/admin-icon";
 import { AdminPager } from "../ui/admin-pager";
 import { Button, Card, Chip, Field, Kpi, Person, Progress, Table, Tile, display, formatDateTime, formatNumber, relativeTime, toneFor, type ChipTone, type Column } from "../ui/paper";
@@ -236,7 +237,7 @@ function SmsOtpUsage({ usage }: { usage: NonNullable<ViewProps["verificationSett
 }
 
 export function SettingsView(p: ViewProps) {
-  if (p.verificationOnly) return <VerificationSettingsCard {...p} />;
+  if (p.verificationOnly) return <><VerificationSettingsCard {...p} /><LandingApkCard {...p} /></>;
   const { data, mfaVerified, role } = p;
   const s = object(data.settings);
   const owner = role === "owner";
@@ -282,6 +283,7 @@ export function SettingsView(p: ViewProps) {
       </form>
       <VerificationSettingsCard {...p} />
       <ForecastSettingsCard {...p} />
+      <LandingApkCard {...p} />
       <AsOf data={data} />
     </>
   );

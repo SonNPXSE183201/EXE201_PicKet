@@ -55,11 +55,14 @@ export function canViewAdminSection(
   const managed: Partial<Record<AdminSection, string>> = { finance: 'revenue.read', permissions: 'permissions.manage', promotions: 'promotions.manage', announcements: 'announcements.manage' };
   if (permissions) {
     // Sign-up verification channels live on the settings page; that permission alone opens it.
-    if (section === 'settings' && permissions.includes(SIGNUP_VERIFICATION_PERMISSION)) return true;
+    if (section === 'settings' && (permissions.includes(SIGNUP_VERIFICATION_PERMISSION) || permissions.includes(LANDING_PUBLISH_PERMISSION))) return true;
     return permissions.includes(managed[section] ?? `${section}.read`);
   }
   return role === 'owner'; // Bootstrap compatibility only; normal calls pass database permissions.
 }
+
+/** Database permission for the "Phát hành APK landing" card (same value as landing-release.ts). */
+export const LANDING_PUBLISH_PERMISSION = 'release.landing.publish';
 
 /** Database permission for the "Xác thực đăng ký" card (email / SMS OTP channels). */
 export const SIGNUP_VERIFICATION_PERMISSION = 'auth.verification.manage';
