@@ -93,6 +93,8 @@ services:
       QUICK_LOGIN_ENCRYPTION_KEY: ${QUICK_LOGIN_ENCRYPTION_KEY:-}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
       ADMIN_TELEMETRY_ENABLED: ${ADMIN_TELEMETRY_ENABLED:-false}
+      # HTTP isolates sharing port 8080 (1..8). Keep a core for web/caddy.
+      API_ISOLATES: ${API_ISOLATES:-3}
     expose:
       - "8080"
     networks:
@@ -100,8 +102,11 @@ services:
     read_only: true
     cap_drop:
       - ALL
-    cpus: 0.50
-    mem_limit: 256m
+    # Isolates only help if the CPU quota allows them to run in parallel.
+    cpus: ${API_CPUS:-3.0}
+    # One isolate group: ~55-60 MB RSS for 1 or 3 isolates under load locally;
+    # headroom for in-flight upstream responses and per-isolate caches.
+    mem_limit: 384m
 
   ocr-provider:
     <<: *service-defaults
