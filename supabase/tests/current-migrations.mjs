@@ -34,6 +34,7 @@ const suites = [
   "admin-realtime-feed",
   "restore-transfer-category",
   "restore-round-trip",
+  "pending-signup-cleanup",
 ];
 
 // Keep the legacy contract checks on their original schema, then validate every

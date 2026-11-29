@@ -13,11 +13,11 @@ import { AdminIcon } from "@/features/admin/ui/admin-icon";
 import { CreatePasswordForm } from "@/features/auth/components/create-password-form";
 import { StackedField } from "@/features/auth/components/paper-fields";
 import { VerifyCodeForm } from "@/features/auth/components/verify-code-form";
+import { OTP_LIFETIME_SECONDS } from "@/features/auth/otp-window";
 import { confirmPhoneCode, discardFirebaseUser, sendPhoneCode } from "@/features/auth/firebase-phone";
 import { firebasePhoneErrorMessage, phoneResetErrorMessage, phoneResetRestartsFromPhone, phoneResetStartErrorMessage } from "@/features/auth/phone-signup-errors";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-const RESEND_SECONDS = 45;
 type Mode = "email" | "phone";
 type PhoneStep = "details" | "code" | "password" | "done";
 type Notice = { text: string; info?: boolean } | null;
@@ -100,7 +100,7 @@ export function ForgotPasswordForm({ siteKey, firebase }: { siteKey?: string; fi
     }
     try {
       confirmation.current = await sendPhoneCode(firebase!, target, recaptchaRef.current!);
-      setSmsCooldown(RESEND_SECONDS);
+      setSmsCooldown(OTP_LIFETIME_SECONDS);
       return true;
     } catch (error) {
       setPhoneMessage({ text: firebasePhoneErrorMessage(error) });

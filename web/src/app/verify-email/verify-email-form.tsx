@@ -7,8 +7,7 @@ import { PASSWORD_SETUP_PATH } from "@/core/auth/password-setup";
 import { createClient } from "@/core/supabase/client";
 import { useTurnstileGate } from "@/core/security/turnstile-widget";
 import { VerifyCodeForm } from "@/features/auth/components/verify-code-form";
-
-const RESEND_SECONDS = 45;
+import { OTP_LIFETIME_SECONDS } from "@/features/auth/otp-window";
 
 /* Figma › Web › 29 Xác minh email. OTP-first: the email code signs the user in, then
    /create-password asks for the password (the proxy keeps them there until it is set). */
@@ -18,7 +17,8 @@ export function VerifyEmailForm({ email, siteKey }: { email: string; siteKey?: s
   const gate = useTurnstileGate(siteKey);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; info?: boolean } | null>(null);
-  const [cooldown, setCooldown] = useState(RESEND_SECONDS);
+  // The code was sent right before this page opened: it expires 5 minutes later.
+  const [cooldown, setCooldown] = useState(OTP_LIFETIME_SECONDS);
   useEffect(() => {
     if (!cooldown) return;
     const timer = setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
@@ -74,7 +74,7 @@ export function VerifyEmailForm({ email, siteKey }: { email: string; siteKey?: s
       setMessage(error
         ? { text: "Chưa gửi lại được mã. Hãy chờ rồi thử lại." }
         : { text: "Đã gửi mã mới. Kiểm tra hộp thư (cả thư mục spam).", info: true });
-      if (!error) setCooldown(RESEND_SECONDS);
+      if (!error) setCooldown(OTP_LIFETIME_SECONDS);
     } catch {
       setMessage({ text: "Không thể kết nối. Kiểm tra mạng rồi thử lại." });
     } finally {
