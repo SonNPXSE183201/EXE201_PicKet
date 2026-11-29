@@ -13,6 +13,7 @@ const suites = [
   "app-announcements",
   "app-releases",
   "release-policy",
+  "release-play-version-names",
   "contact-methods-otp",
   "auth-verification-settings",
   "phone-signup-fast-paths",

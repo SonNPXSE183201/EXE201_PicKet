@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import time
 import urllib.error
@@ -257,6 +258,15 @@ def cycle():
 PLAY_TRACKS = {'internal': 'play_internal', 'alpha': 'play_alpha', 'beta': 'play_beta', 'production': 'play_production'}
 
 
+VERSION_NAME = re.compile(r'(?<![\d.])(\d{1,4}\.\d{1,4}\.\d{1,4})(?![\d.])')
+
+
+def release_version_name(name):
+    """x.y.z from a Play release name: testing tracks use "1.4.2 (41)", production "41 (1.4.2)"."""
+    match = VERSION_NAME.search(str(name or ''))
+    return match.group(1) if match else None
+
+
 def play_track_rows(tracks):
     """Map Publisher API tracks to registry rows. Unknown/custom tracks are ignored."""
     rows = []
@@ -267,8 +277,12 @@ def play_track_rows(tracks):
         for release in track.get('releases', []):
             for code in release.get('versionCodes', []):
                 if str(code).isdigit():
-                    rows.append({'channel': channel, 'versionCode': int(code), 'status': release.get('status'),
-                                 'name': release.get('name'), 'userFraction': release.get('userFraction')})
+                    row = {'channel': channel, 'versionCode': int(code), 'status': release.get('status'),
+                           'name': release.get('name'), 'userFraction': release.get('userFraction')}
+                    version_name = release_version_name(release.get('name'))
+                    if version_name:
+                        row['versionName'] = version_name  # else the database reuses the name known for that code
+                    rows.append(row)
     return rows
 
 

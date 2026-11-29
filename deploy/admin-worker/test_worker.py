@@ -88,6 +88,18 @@ class ReleaseReadbackTests(unittest.TestCase):
         self.assertEqual([r['channel'] for r in rows], ['play_alpha', 'play_internal'])
         self.assertEqual(rows[1]['userFraction'], 0.5)
 
+    def test_version_name_is_read_from_both_play_name_formats(self):
+        rows = worker.play_track_rows([
+            {'track': 'production', 'releases': [{'status': 'completed', 'versionCodes': ['41'], 'name': '41 (1.4.2)'},
+                                                 {'status': 'completed', 'versionCodes': ['38'], 'name': '38 (1.3.3)'}]},
+            {'track': 'alpha', 'releases': [{'status': 'completed', 'versionCodes': ['41'], 'name': '1.4.2 (41)'}]},
+            {'track': 'internal', 'releases': [{'status': 'completed', 'versionCodes': ['42'], 'name': '42'}]},
+        ])
+        self.assertEqual([r.get('versionName') for r in rows], ['1.4.2', '1.3.3', '1.4.2', None])
+        self.assertEqual(worker.release_version_name('1.4.2'), '1.4.2')
+        self.assertIsNone(worker.release_version_name('1.4.2.7'))
+        self.assertIsNone(worker.release_version_name(None))
+
     def test_play_readback_is_opt_in_and_landing_is_always_checked(self):
         from unittest.mock import MagicMock
         response = MagicMock()
