@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {createHash} from "node:crypto";
 import vm from "node:vm";
-const require=createRequire(new URL("../../../apps/mobile/package.json",import.meta.url));
+const require=createRequire(new URL("../../tests/package.json",import.meta.url));
 const ts=require("typescript");
 const digest=value=>createHash("sha256").update(value).digest("hex");
 function harness(state="SUBSCRIPTION_STATE_ACTIVE"){
