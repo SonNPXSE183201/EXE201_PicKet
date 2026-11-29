@@ -151,7 +151,10 @@ class LandingPublishTests(unittest.TestCase):
         self.assertEqual(manifest, {'version': '1.4.3', 'versionCode': 42, 'publishedAt': '2026-11-30', 'filename': new,
                                     'abi': 'arm64-v8a', 'minSdk': 24, 'packageName': 'com.picket.mobile', 'bytes': len(self.apk),
                                     'sha256': self.sha, 'minSupportedVersionCode': 30})
-        self.assertTrue(self.reports[-1][1]['p_ok'])
+        report = next(body for name, body in self.reports if name == 'landing_release_report')
+        self.assertTrue(report['p_ok'])
+        # The registry gets the new manifest at once (Landing card refreshes without waiting for the probe).
+        self.assertEqual(self.reports[-1], ('release_readback', {'p_source': 'landing_probe', 'p_rows': [manifest]}))
         self.assertEqual(self.deleted, [(job['storagePath'], 3)])
         self.assertEqual([p.name for p in self.root.rglob('*.landing-new')], [])
 

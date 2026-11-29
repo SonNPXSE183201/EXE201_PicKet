@@ -88,6 +88,18 @@ class ReleaseReadbackTests(unittest.TestCase):
         self.assertEqual([r['channel'] for r in rows], ['play_alpha', 'play_internal'])
         self.assertEqual(rows[1]['userFraction'], 0.5)
 
+    def test_version_name_is_read_from_both_play_name_formats(self):
+        rows = worker.play_track_rows([
+            {'track': 'production', 'releases': [{'status': 'completed', 'versionCodes': ['41'], 'name': '41 (1.4.2)'},
+                                                 {'status': 'completed', 'versionCodes': ['38'], 'name': '38 (1.3.3)'}]},
+            {'track': 'alpha', 'releases': [{'status': 'completed', 'versionCodes': ['41'], 'name': '1.4.2 (41)'}]},
+            {'track': 'internal', 'releases': [{'status': 'completed', 'versionCodes': ['42'], 'name': '42'}]},
+        ])
+        self.assertEqual([r.get('versionName') for r in rows], ['1.4.2', '1.3.3', '1.4.2', None])
+        self.assertEqual(worker.release_version_name('1.4.2'), '1.4.2')
+        self.assertIsNone(worker.release_version_name('1.4.2.7'))
+        self.assertIsNone(worker.release_version_name(None))
+
     def test_play_readback_is_opt_in_and_landing_is_always_checked(self):
         from unittest.mock import MagicMock
         response = MagicMock()
@@ -120,3 +132,16 @@ class ReleaseReadbackTests(unittest.TestCase):
         with patch.dict(worker.os.environ, {'PLAY_TRACK_READBACK': 'false'}),                 patch.object(worker.urllib.request, 'urlopen', return_value=response) as send,                 patch.object(worker, 'call_rpc'):
             worker.release_readback()
             self.assertEqual(send.call_args.args[0].get_header('User-agent'), worker.WORKER_UA)
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_landing_claims_every_10_seconds_without_more_ingestion(self):
+        schedule = worker.Schedule(300, 60, 10, now=0)
+        runs = {'cycle': 0, 'payos': 0, 'landing': 0}
+        now = 0.0
+        while now < 600:
+            for task in schedule.take(now):
+                runs[task] += 1
+            now += schedule.sleep_for(now)
+        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
+        self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)

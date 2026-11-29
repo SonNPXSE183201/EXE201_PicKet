@@ -311,6 +311,13 @@ def publish_job(job, call_rpc, now=None):
                                                 'p_result': {'reason': str(failure), 'reject': failure.reject}})
             return False
         call_rpc('landing_release_report', {'p_id': job['id'], 'p_action': 'publish', 'p_ok': True, 'p_result': manifest})
+        # Record the new manifest in the release registry right away (same RPC as the landing probe),
+        # so the Phiên bản "Landing" card does not wait for the next 5-minute readback. An older
+        # manifest (rollback) is reported as a mismatch there and never overwrites the registry.
+        try:
+            call_rpc('release_readback', {'p_source': 'landing_probe', 'p_rows': [manifest]})
+        except Exception:
+            print('Landing registry readback unavailable; the next probe will record it', flush=True)
         if not job.get('isRollback'):
             delete_upload(job['storagePath'], job.get('partCount'))
         return True

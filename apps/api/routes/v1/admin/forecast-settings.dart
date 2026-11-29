@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dart_frog/dart_frog.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 
 const _plans = {'free', 'plus', 'pro'};
 
@@ -42,17 +43,16 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
         input['reason'] is! String) {
       throw const FormatException('Invalid forecast settings.');
     }
-    return Response.json(
-      body: await gateway.paymentRpc(token, 'forecast_settings_save', {
-        'p_enabled': input['enabled'],
-        'p_min_history_days': input['minHistoryDays'],
-        'p_lookback_months': input['lookbackMonths'],
-        'p_scenario_plans': plans,
-        'p_revision': input['revision'],
-        'p_reason': input['reason'],
-        if (access != null) 'p_access_plans': access,
-      }),
-      headers: {'cache-control': 'no-store'},
-    );
+    final saved = await gateway.paymentRpc(token, 'forecast_settings_save', {
+      'p_enabled': input['enabled'],
+      'p_min_history_days': input['minHistoryDays'],
+      'p_lookback_months': input['lookbackMonths'],
+      'p_scenario_plans': plans,
+      'p_revision': input['revision'],
+      'p_reason': input['reason'],
+      if (access != null) 'p_access_plans': access,
+    });
+    SharedReadCache.invalidateForecast();
+    return Response.json(body: saved, headers: {'cache-control': 'no-store'});
   },
 );

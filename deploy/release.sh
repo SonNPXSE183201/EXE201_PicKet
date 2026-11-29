@@ -1,58 +1,299 @@
 #!/usr/bin/env bash
-# Build and switch api+web to a new release on the VPS, rolling back on a failed health check.
+# Deploy a release on the VPS from a source archive.
+#
+#   1. Back up the live compose.production.yml, deploy/Caddyfile, deploy/admin-worker/ and env file.
+#   2. Validate the new compose (and the new Caddyfile inside the running caddy container).
+#   3. Build picket-api, picket-web and picket-admin-worker images tagged <tag>.
+#   4. Sync compose.production.yml, deploy/Caddyfile and deploy/admin-worker/ into the live tree.
+#   5. Switch: pin the three image tags in the env file, recreate api, web and admin-worker,
+#      and gracefully `caddy reload` when the Caddyfile changed (caddy is never restarted).
+#   6. Health-check; on any failure after the switch, restore every backed-up file, re-up the
+#      old images, reload caddy if needed and exit non-zero.
+#
+# Never touched: secrets in deploy/.env.production (only the PICKET_*_IMAGE lines),
+# deploy/secrets, deploy/backups, apps/landing/dist, volumes and the OCR services.
+#
 # Usage (on the server): deploy/release.sh <tag> <path-to-source.tar.gz>
 # Used by .github/workflows/deploy-production.yml; safe to run by hand with the same arguments.
+# PICKET_PRUNE=0 skips the old-image/build-cache cleanup after a successful deploy.
 set -euo pipefail
+
 TAG=${1:?release tag required}
 ARCHIVE=${2:?source archive required}
-[[ $TAG =~ ^[a-z0-9][a-z0-9.-]{2,80}$ ]] || { echo "bad tag: $TAG"; exit 2; }
-BASE=/opt/picket
-RELEASE=$BASE/releases/$TAG
-ENV_FILE=$BASE/deploy/.env.production
-[[ -e $RELEASE/source ]] && { echo "release $TAG already exists"; exit 3; }
-mkdir -p "$RELEASE/source"
-install -m 600 "$ARCHIVE" "$RELEASE/source.tar.gz"
-tar -xzf "$RELEASE/source.tar.gz" -C "$RELEASE/source"
+[[ $TAG =~ ^[a-z0-9][a-z0-9.-]{2,80}$ ]] || { echo "bad tag: $TAG" >&2; exit 2; }
 
+BASE=${PICKET_BASE:-/opt/picket}
+RELEASE=$BASE/releases/$TAG
+SRC=$RELEASE/source
+BACKUP=$RELEASE/backup
+ENV_FILE=$BASE/deploy/.env.production
+LIVE_COMPOSE=$BASE/compose.production.yml
+LIVE_CADDY=$BASE/deploy/Caddyfile
+LIVE_WORKER=$BASE/deploy/admin-worker
+HEALTH_ATTEMPTS=${PICKET_HEALTH_ATTEMPTS:-60}
+WORKER_SETTLE_SECONDS=${PICKET_WORKER_SETTLE_SECONDS:-20}
+KEEP_IMAGES=${PICKET_KEEP_IMAGES:-5}
+PRUNE=${PICKET_PRUNE:-1}
+
+API_IMAGE=picket-api:$TAG
+WEB_IMAGE=picket-web:$TAG
+WORKER_IMAGE=picket-admin-worker:$TAG
+
+[[ -f $ARCHIVE ]] || { echo "source archive not found: $ARCHIVE" >&2; exit 2; }
+for f in "$ENV_FILE" "$LIVE_COMPOSE" "$LIVE_CADDY"; do
+  [[ -f $f ]] || { echo "live file missing: $f" >&2; exit 2; }
+done
+
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$BASE/.release.lock"
+  flock -n 9 || { echo "another release.sh is running" >&2; exit 3; }
+fi
+
+[[ -e $RELEASE/source ]] && { echo "release $TAG already exists" >&2; exit 3; }
+mkdir -p "$SRC" "$BACKUP"
+install -m 600 "$ARCHIVE" "$RELEASE/source.tar.gz"
+tar -xzf "$RELEASE/source.tar.gz" -C "$SRC"
+for f in compose.production.yml deploy/Caddyfile deploy/admin-worker/Dockerfile web/Dockerfile apps/api/Dockerfile; do
+  [[ -f $SRC/$f ]] || { echo "source archive lacks $f" >&2; exit 2; }
+done
+
+# Directory sync: rsync when available, otherwise copy into a fresh sibling and swap it in.
+# --checksum: rsync's default quick check skips files whose size and mtime match, which would
+# keep stale worker code when a changed file happens to have the same size and timestamp.
+sync_dir() {
+  local from=$1 to=$2
+  if command -v rsync >/dev/null 2>&1; then
+    mkdir -p "$to"
+    rsync -a --checksum --delete --exclude '__pycache__/' "$from/" "$to/"
+  else
+    local tmp="$to.sync.$$"
+    rm -rf "$tmp"
+    mkdir -p "$tmp"
+    cp -a "$from/." "$tmp/"
+    find "$tmp" -type d -name __pycache__ -prune -exec rm -rf {} +
+    rm -rf "$to"
+    mv "$tmp" "$to"
+  fi
+}
+# Overwrite in place: `cp` onto an existing file keeps its inode, so the single-file bind mount
+# ./deploy/Caddyfile:/etc/caddy/Caddyfile sees the new content (a rename would not).
+copy_in_place() { cp -- "$1" "$2"; }
+files_differ() { ! cmp -s "$1" "$2"; }
+dirs_differ() { ! diff -rq -x __pycache__ "$1" "$2" >/dev/null 2>&1; }
+env_get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+env_set() {
+  if grep -q "^$1=" "$ENV_FILE"; then
+    sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
+  else
+    if [[ -s $ENV_FILE && -n $(tail -c 1 "$ENV_FILE") ]]; then echo >> "$ENV_FILE"; fi
+    printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"
+  fi
+}
+
+# 1. Back up the live configuration.
+cp -p "$LIVE_COMPOSE" "$BACKUP/compose.production.yml"
+cp -p "$LIVE_CADDY" "$BACKUP/Caddyfile"
+WORKER_DIR_EXISTED=0
+if [[ -d $LIVE_WORKER ]]; then
+  WORKER_DIR_EXISTED=1
+  sync_dir "$LIVE_WORKER" "$BACKUP/admin-worker"
+fi
+install -m 600 "$ENV_FILE" "$RELEASE/env.before"
+
+OLD_API=$(env_get PICKET_API_IMAGE)
+OLD_WEB=$(env_get PICKET_WEB_IMAGE)
+OLD_WORKER=$(env_get PICKET_ADMIN_WORKER_IMAGE)
+
+COMPOSE_CHANGED=0
+CADDY_CHANGED=0
+WORKER_CHANGED=0
+files_differ "$SRC/compose.production.yml" "$LIVE_COMPOSE" && COMPOSE_CHANGED=1
+files_differ "$SRC/deploy/Caddyfile" "$LIVE_CADDY" && CADDY_CHANGED=1
+if (( ! WORKER_DIR_EXISTED )) || dirs_differ "$SRC/deploy/admin-worker" "$LIVE_WORKER"; then WORKER_CHANGED=1; fi
+
+# The live tree is the project directory, so relative paths in either compose file resolve there.
+NEW=(docker compose -p picket --project-directory "$BASE" --env-file "$ENV_FILE" -f "$SRC/compose.production.yml")
+LIVE=(docker compose -p picket --project-directory "$BASE" --env-file "$ENV_FILE" -f "$LIVE_COMPOSE")
+
+STATE=prepare   # prepare -> synced (live files changed) -> switched (containers changed) -> done
+WORKER_WAS_RUNNING=0
+WARNINGS=()
+
+restore_files() {
+  copy_in_place "$BACKUP/compose.production.yml" "$LIVE_COMPOSE" && echo "  restored compose.production.yml"
+  copy_in_place "$BACKUP/Caddyfile" "$LIVE_CADDY" && echo "  restored deploy/Caddyfile"
+  if (( WORKER_DIR_EXISTED )); then
+    sync_dir "$BACKUP/admin-worker" "$LIVE_WORKER" && echo "  restored deploy/admin-worker/"
+  else
+    rm -rf "$LIVE_WORKER" && echo "  removed deploy/admin-worker/ (did not exist before)"
+  fi
+}
+
+rollback() {
+  set +e
+  echo "ROLLBACK $TAG:"
+  cp -- "$RELEASE/env.before" "$ENV_FILE" && echo "  restored env image tags api=${OLD_API:-default} web=${OLD_WEB:-default} admin-worker=${OLD_WORKER:-default}"
+  restore_files
+  "${LIVE[@]}" up -d --no-deps --no-build api web >/dev/null && echo "  re-upped api web with the old images"
+  if (( WORKER_WAS_RUNNING )); then
+    "${LIVE[@]}" --profile admin up -d --no-deps --no-build admin-worker >/dev/null && echo "  re-upped admin-worker with the old image"
+  else
+    "${LIVE[@]}" --profile admin stop admin-worker >/dev/null && echo "  stopped admin-worker (was not running before)"
+  fi
+  if (( CADDY_CHANGED )); then
+    "${LIVE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && echo "  reloaded caddy with the old Caddyfile"
+  fi
+  set -e
+}
+
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if (( rc != 0 )); then
+    case $STATE in
+      synced) set +e; echo "RESTORE $TAG (containers untouched):"; restore_files ;;
+      switched) rollback ;;
+    esac
+    echo "DEPLOY_FAILED $TAG (exit $rc)" >&2
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
+
+fail() { local code=$1; shift; echo "$*" >&2; exit "$code"; }
+
+# 2. Validate before anything live changes.
+"${NEW[@]}" --profile admin config --quiet || fail 4 "new compose.production.yml does not validate with $ENV_FILE"
+for svc in caddy ocr-provider ocr-worker; do
+  old_hash=$("${LIVE[@]}" config --hash "$svc" 2>/dev/null || true)
+  new_hash=$("${NEW[@]}" config --hash "$svc" 2>/dev/null || true)
+  if [[ $old_hash != "$new_hash" ]]; then
+    WARNINGS+=("$svc definition changed in compose; it is NOT recreated by release.sh (run 'up -d $svc' by hand)")
+  fi
+done
+if (( CADDY_CHANGED )); then
+  "${LIVE[@]}" exec -T caddy sh -c 'cat > /tmp/Caddyfile.candidate' < "$SRC/deploy/Caddyfile" \
+    || fail 4 "cannot copy the new Caddyfile into the caddy container (is caddy running?)"
+  "${LIVE[@]}" exec -T caddy caddy validate --config /tmp/Caddyfile.candidate --adapter caddyfile \
+    > "$RELEASE/caddy-validate.log" 2>&1 || { tail -n 30 "$RELEASE/caddy-validate.log"; fail 4 "new Caddyfile is invalid"; }
+fi
+
+# 3. Build the three images from the release source.
 cat > "$RELEASE/candidate.compose.yml" <<EOF
 services:
   web:
-    image: picket-web:$TAG
+    image: $WEB_IMAGE
     build:
-      context: $RELEASE/source
+      context: $SRC
       dockerfile: web/Dockerfile
   api:
-    image: picket-api:$TAG
+    image: $API_IMAGE
     build:
-      context: $RELEASE/source/apps/api
+      context: $SRC/apps/api
+      dockerfile: Dockerfile
+  admin-worker:
+    image: $WORKER_IMAGE
+    build:
+      context: $SRC/deploy/admin-worker
       dockerfile: Dockerfile
 EOF
+BUILD=("${NEW[@]}" -f "$RELEASE/candidate.compose.yml" --profile admin)
+build_image() {
+  local svc=$1 code=$2 log="$RELEASE/build-$1.log"
+  echo "building $svc ..."
+  "${BUILD[@]}" build "$svc" > "$log" 2>&1 || { tail -n 60 "$log"; fail "$code" "build of $svc failed (log: $log)"; }
+}
+build_image api 5
+build_image web 6
+build_image admin-worker 6
 
-BUILD=(docker compose -p picket --env-file "$ENV_FILE" -f "$BASE/compose.production.yml" -f "$RELEASE/candidate.compose.yml")
-"${BUILD[@]}" config --quiet
-"${BUILD[@]}" build api > "$RELEASE/build-api.log" 2>&1 || { tail -n 60 "$RELEASE/build-api.log"; exit 5; }
-"${BUILD[@]}" build web > "$RELEASE/build-web.log" 2>&1 || { tail -n 60 "$RELEASE/build-web.log"; exit 6; }
+if [[ -n $("${LIVE[@]}" --profile admin ps --status running -q admin-worker 2>/dev/null || true) ]]; then
+  WORKER_WAS_RUNNING=1
+fi
 
-C=(docker compose -p picket --env-file "$ENV_FILE" -f "$BASE/compose.production.yml")
-install -m 600 "$ENV_FILE" "$RELEASE/env.before"
-OLD_API=$(sed -n 's/^PICKET_API_IMAGE=//p' "$ENV_FILE")
-OLD_WEB=$(sed -n 's/^PICKET_WEB_IMAGE=//p' "$ENV_FILE")
-rollback() { install -m 600 "$RELEASE/env.before" "$ENV_FILE"; "${C[@]}" up -d --no-deps --no-build api web >/dev/null; echo "Rolled back to $OLD_API $OLD_WEB"; }
-sed -i "s|^PICKET_API_IMAGE=.*|PICKET_API_IMAGE=picket-api:$TAG|; s|^PICKET_WEB_IMAGE=.*|PICKET_WEB_IMAGE=picket-web:$TAG|" "$ENV_FILE"
-"${C[@]}" up -d --no-deps --no-build api web || { rollback; exit 7; }
+# 4. Sync the live configuration from the release source.
+STATE=synced
+(( COMPOSE_CHANGED )) && copy_in_place "$SRC/compose.production.yml" "$LIVE_COMPOSE"
+(( CADDY_CHANGED )) && copy_in_place "$SRC/deploy/Caddyfile" "$LIVE_CADDY"
+(( WORKER_CHANGED )) && sync_dir "$SRC/deploy/admin-worker" "$LIVE_WORKER"
+"${LIVE[@]}" --profile admin config --quiet || fail 4 "synced compose.production.yml does not validate"
+if (( CADDY_CHANGED )); then
+  cmp -s "$LIVE_CADDY" <("${LIVE[@]}" exec -T caddy cat /etc/caddy/Caddyfile) \
+    || fail 4 "caddy does not see the synced Caddyfile (stale bind mount?); restart caddy by hand"
+  "${LIVE[@]}" exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+    >> "$RELEASE/caddy-validate.log" 2>&1 || fail 4 "synced Caddyfile is invalid"
+fi
 
-code() { curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$@" || echo 000; }
-for _ in {1..60}; do
-  p=$(code 'https://api.picketfinance.com/v1/releases/policy?channel=apk')
-  f=$(code 'https://api.picketfinance.com/v1/forecast/settings')
-  w=$(code 'https://app.picketfinance.com/register')
-  if [[ $p == 200 && $f == 200 && $w == 200 ]]; then
-    docker inspect --format '{{.Name}} {{.Config.Image}} {{.State.Status}}' picket-api-1 picket-web-1
-    echo "DEPLOY_OK $TAG (was $OLD_API $OLD_WEB)"
-    exit 0
-  fi
+# 5. Switch.
+STATE=switched
+env_set PICKET_API_IMAGE "$API_IMAGE"
+env_set PICKET_WEB_IMAGE "$WEB_IMAGE"
+env_set PICKET_ADMIN_WORKER_IMAGE "$WORKER_IMAGE"
+SWITCHED_AT=$SECONDS
+"${LIVE[@]}" up -d --no-deps --no-build api web || fail 7 "up api web failed"
+"${LIVE[@]}" --profile admin up -d --no-deps --no-build admin-worker || fail 7 "up admin-worker failed"
+if (( CADDY_CHANGED )); then
+  "${LIVE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || fail 7 "caddy reload failed"
+fi
+
+# 6. Health.
+http_code() {
+  local c
+  c=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$1" 2>/dev/null) || c=000
+  echo "$c"
+}
+healthy=0
+p= f= w=
+for ((i = 0; i < HEALTH_ATTEMPTS; i++)); do
+  p=$(http_code 'https://api.picketfinance.com/v1/releases/policy?channel=apk')
+  f=$(http_code 'https://api.picketfinance.com/v1/forecast/settings')
+  w=$(http_code 'https://app.picketfinance.com/register')
+  if [[ $p == 200 && $f == 200 && $w == 200 ]]; then healthy=1; break; fi
   sleep 2
 done
-echo "health failed policy=$p forecast=$f web=$w"
-rollback
-exit 8
+(( healthy )) || fail 8 "health failed policy=$p forecast=$f web=$w"
+
+remaining=$((WORKER_SETTLE_SECONDS - (SECONDS - SWITCHED_AT)))
+if (( remaining > 0 )); then sleep "$remaining"; fi
+worker_id=$("${LIVE[@]}" --profile admin ps -q admin-worker || true)
+[[ -n $worker_id ]] || fail 9 "admin-worker container not found"
+worker_state=$(docker inspect --format '{{.State.Status}} {{.State.Restarting}} {{.RestartCount}}' "$worker_id" || true)
+[[ $worker_state == "running false 0" ]] || fail 9 "admin-worker unhealthy (status/restarting/restart-count: ${worker_state:-unknown})"
+
+STATE=done
+docker inspect --format '{{.Name}} {{.Config.Image}} {{.State.Status}}' picket-api-1 picket-web-1 "$worker_id" || true
+
+changed() { if (( $1 )); then echo "changed${2:-}"; else echo unchanged; fi; }
+echo "DEPLOY_OK $TAG"
+echo "  api:          ${OLD_API:-default} -> $API_IMAGE"
+echo "  web:          ${OLD_WEB:-default} -> $WEB_IMAGE"
+echo "  admin-worker: ${OLD_WORKER:-default} -> $WORKER_IMAGE"
+echo "  compose.production.yml: $(changed "$COMPOSE_CHANGED")"
+echo "  deploy/admin-worker/:   $(changed "$WORKER_CHANGED")"
+echo "  deploy/Caddyfile:       $(changed "$CADDY_CHANGED" ' (caddy reloaded)')"
+for warning in ${WARNINGS[@]+"${WARNINGS[@]}"}; do echo "  WARNING: $warning"; done
+
+# 7. Optional cleanup: keep the newest $KEEP_IMAGES tags per repo plus anything referenced.
+prune_images() {
+  set +e
+  local in_use repo ref
+  in_use=$(
+    sed -n 's/^PICKET_[A-Z_]*_IMAGE=//p' "$ENV_FILE" "$RELEASE/env.before"
+    docker ps -a --format '{{.Image}}'
+  )
+  for repo in picket-api picket-web picket-admin-worker; do
+    docker image ls --format '{{.Repository}}:{{.Tag}}' "$repo" | grep -v ':<none>$' \
+      | tail -n +"$((KEEP_IMAGES + 1))" | while read -r ref; do
+        [[ -z $ref || $ref == *:local || $ref == *:latest ]] && continue
+        grep -qxF -- "$ref" <<< "$in_use" && continue
+        docker image rm "$ref" >/dev/null 2>&1 && echo "  pruned image $ref"
+      done
+  done
+  docker builder prune -f --filter until=168h >/dev/null 2>&1 && echo "  pruned build cache older than 7 days"
+  set -e
+}
+if [[ $PRUNE == 1 ]]; then
+  echo "cleanup:"
+  prune_images
+fi
+exit 0
