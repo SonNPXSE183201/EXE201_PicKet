@@ -1,11 +1,11 @@
 export const otpLength = 6;
 /**
- * A sign-up / SMS recovery code is valid for 60 s from the moment it was sent, and
- * "Gửi lại mã" opens only once it has expired (a new code replaces the old one).
- * Supabase also refuses a second email code within 60 s; the API enforces the SMS
- * window (plus delivery grace) on the Firebase proof.
+ * A sign-up / SMS recovery code is valid for 5 minutes from the moment it was sent,
+ * and "Gửi lại mã" opens only once it has expired (a new code replaces the old one).
+ * The API enforces the SMS window (plus delivery grace) on the Firebase proof;
+ * Supabase Auth's "Email OTP expiration" setting enforces the email one.
  */
-export const otpLifetimeMs = 60_000;
+export const otpLifetimeMs = 300_000;
 /** Local guard per code; Supabase and Firebase also limit attempts on their side. */
 export const otpMaxAttempts = 5;
 export const otpExpiredMessage = "Mã đã hết hạn. Hãy gửi lại mã.";

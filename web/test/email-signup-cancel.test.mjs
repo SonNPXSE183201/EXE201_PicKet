@@ -3,8 +3,8 @@ import test from 'node:test';
 import { cancelPendingEmailSignup, pendingSignupToken } from '../src/features/auth/email-signup-cancel.ts';
 import { OTP_EXPIRED_MESSAGE, OTP_LIFETIME_SECONDS, otpExpired } from '../src/features/auth/otp-window.ts';
 
-test('sign-up codes live 60 s; resend opens only after expiry', () => {
-  assert.equal(OTP_LIFETIME_SECONDS, 60);
+test('sign-up codes live 5 minutes; resend opens only after expiry', () => {
+  assert.equal(OTP_LIFETIME_SECONDS, 300);
   assert.equal(otpExpired(OTP_LIFETIME_SECONDS), false);
   assert.equal(otpExpired(1), false);
   assert.equal(otpExpired(0), true);

@@ -1,8 +1,8 @@
--- Sign-up codes live 60 seconds and an account only exists once its password is set.
+-- Sign-up codes live 5 minutes and an account only exists once its password is set.
 --
 -- 1. SMS: every start/resend (auth_phone_signup_reserve) records when the code was
---    issued. A Firebase proof signed in later than issued + 90 s (60 s product window
---    + 30 s grace for SMS delivery and network) is refused with 'code_expired' and the
+--    issued. A Firebase proof signed in later than issued + 330 s (5-minute product
+--    window + 30 s grace for SMS delivery and network) is refused with 'code_expired' and the
 --    reservation stays usable for a resend. The 15-minute reservation for the
 --    password step is unchanged.
 -- 2. Email: Supabase creates the auth user when the code is sent (signInWithOtp). Until
@@ -38,8 +38,8 @@ declare v_issued timestamptz;
 begin
   select r.issued_at into v_issued from picket_private.phone_signup_reservations r
     where r.destination_hash = p_reservation and r.consumed_at is null and r.expires_at > now();
-  -- 60 s code window + 30 s grace.
-  if v_issued is not null and p_auth_time > floor(extract(epoch from v_issued))::bigint + 90 then
+  -- 5-minute code window + 30 s grace.
+  if v_issued is not null and p_auth_time > floor(extract(epoch from v_issued))::bigint + 330 then
     return 'code_expired';
   end if;
   begin

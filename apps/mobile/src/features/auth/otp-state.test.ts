@@ -14,20 +14,22 @@ import {
   otpSecondsLeft,
 } from "./otp-state";
 
-test("a code lives 60 s from when it was sent", () => {
-  assert.equal(otpLifetimeMs, 60_000);
+test("a code lives 5 minutes from when it was sent", () => {
+  assert.equal(otpLifetimeMs, 300_000);
   assert.equal(otpSecondsLeft(null, 5_000), null, "no countdown before the code went out");
-  assert.equal(otpSecondsLeft(1_000, 1_000), 60);
-  assert.equal(formatCountdown(otpSecondsLeft(1_000, 1_500) ?? 0), "1:00");
-  assert.equal(formatCountdown(otpSecondsLeft(1_000, 2_000) ?? 0), "0:59");
-  assert.equal(isOtpExpired(1_000, 60_999), false);
-  assert.equal(isOtpExpired(1_000, 61_000), true);
+  assert.equal(otpSecondsLeft(1_000, 1_000), 300);
+  assert.equal(formatCountdown(otpSecondsLeft(1_000, 1_500) ?? 0), "5:00");
+  assert.equal(formatCountdown(otpSecondsLeft(1_000, 2_000) ?? 0), "4:59");
+  assert.equal(formatCountdown(otpSecondsLeft(1_000, 241_000) ?? 0), "1:00");
+  assert.equal(formatCountdown(otpSecondsLeft(1_000, 242_000) ?? 0), "0:59");
+  assert.equal(isOtpExpired(1_000, 300_999), false);
+  assert.equal(isOtpExpired(1_000, 301_000), true);
   assert.equal(isOtpExpired(null, 1e12), false);
 });
 
 test("resend opens only when the code expired or nothing was sent", () => {
   const sentAt = 1_000;
-  assert.equal(canResendOtp({ delivery: "ready", resending: false, sentAt, now: sentAt + 59_000 }), false);
+  assert.equal(canResendOtp({ delivery: "ready", resending: false, sentAt, now: sentAt + 299_000 }), false);
   assert.equal(canResendOtp({ delivery: "ready", resending: false, sentAt, now: sentAt + otpLifetimeMs }), true);
   assert.equal(canResendOtp({ delivery: "ready", resending: true, sentAt, now: sentAt + otpLifetimeMs }), false, "one resend at a time");
   assert.equal(canResendOtp({ delivery: "sending", resending: false, sentAt, now: sentAt + otpLifetimeMs }), false);

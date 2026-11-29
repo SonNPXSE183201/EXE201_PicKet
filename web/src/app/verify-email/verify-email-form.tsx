@@ -17,7 +17,7 @@ export function VerifyEmailForm({ email, siteKey }: { email: string; siteKey?: s
   const gate = useTurnstileGate(siteKey);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; info?: boolean } | null>(null);
-  // The code was sent right before this page opened: it expires 60 s later.
+  // The code was sent right before this page opened: it expires 5 minutes later.
   const [cooldown, setCooldown] = useState(OTP_LIFETIME_SECONDS);
   useEffect(() => {
     if (!cooldown) return;

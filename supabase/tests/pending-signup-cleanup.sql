@@ -14,18 +14,18 @@ do $$begin
  if has_function_privilege('anon','public.auth_email_signup_cancel(uuid)','execute') then raise exception 'anon cancel'; end if;
 end$$;
 
--- SMS: a proof signed in more than 90 s after the code was issued is refused without
+-- SMS: a proof signed in more than 330 s (5 min + 30 s grace) after the code was issued is refused without
 -- consuming the reservation; a resend issues a new code window.
 do $$declare v_issued bigint; r text;
 begin
  perform public.auth_phone_signup_reserve(repeat('a',64));
  select floor(extract(epoch from issued_at))::bigint into v_issued from picket_private.phone_signup_reservations where destination_hash=repeat('a',64);
  if v_issued is null then raise exception 'issued_at not set'; end if;
- r:=picket_private.phone_reservation_with_proof('+84922100001',repeat('a',64),'late-uid',v_issued+91,'signup');
+ r:=picket_private.phone_reservation_with_proof('+84922100001',repeat('a',64),'late-uid',v_issued+331,'signup');
  if r is distinct from 'code_expired' then raise exception 'late proof %',r; end if;
  if not exists(select 1 from picket_private.phone_signup_reservations where destination_hash=repeat('a',64) and consumed_at is null) then raise exception 'expired proof consumed the reservation'; end if;
  if exists(select 1 from picket_private.firebase_phone_proofs where firebase_uid='late-uid') then raise exception 'expired proof burned'; end if;
- r:=picket_private.phone_reservation_with_proof('+84922100001',repeat('a',64),'ok-uid',v_issued+90,'signup');
+ r:=picket_private.phone_reservation_with_proof('+84922100001',repeat('a',64),'ok-uid',v_issued+330,'signup');
  if r is not null then raise exception 'proof inside window %',r; end if;
  -- Resend: the window restarts from the new issue time.
  update picket_private.phone_signup_reservations set issued_at=now()-interval '10 minutes' where destination_hash=repeat('a',64);

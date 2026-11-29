@@ -30,7 +30,7 @@ function apiMessage(error: unknown): string {
 
 export const CODE_RESTART_MESSAGE = "Mã đã hết hạn. Hãy gửi lại mã.";
 
-/** 403 "Request a new code first." (no `start`/`reset-start` within 15 minutes, or already used) or "Code expired. Request a new code." (code confirmed after its 60 s window). Restart from the phone step. */
+/** 403 "Request a new code first." (no `start`/`reset-start` within 15 minutes, or already used) or "Code expired. Request a new code." (code confirmed after its 5-minute window). Restart from the phone step. */
 export function isPhoneCodeRestartError(error: unknown): boolean {
   return status(error) === 403 && /request a new code/i.test(apiMessage(error));
 }

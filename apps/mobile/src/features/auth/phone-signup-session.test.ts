@@ -437,7 +437,7 @@ test("a failed resend keeps the code that was already sent usable", async () => 
   assert.equal(await session.confirm("123456"), "token:v1:123456", "the first SMS code still signs in");
   assert.equal(session.snapshot().sendError, null);
 });
-test("the 60 s code window starts when Firebase sent the SMS and restarts on a forced resend", async () => {
+test("the 5-minute code window starts when Firebase sent the SMS and restarts on a forced resend", async () => {
   const fake = fakeDriver();
   let clock = 1_000;
   const starts: string[] = [];

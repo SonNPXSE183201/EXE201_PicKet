@@ -12,7 +12,7 @@ export type EmailCodeSnapshot = {
   status: EmailCodeStatus;
   email: string | null;
   error: unknown;
-  /** When the code that can be entered now was sent (its 60 s window starts here). */
+  /** When the code that can be entered now was sent (its 5-minute window starts here). */
   sentAt: number | null;
 };
 

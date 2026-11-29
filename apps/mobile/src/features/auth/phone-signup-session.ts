@@ -67,7 +67,7 @@ export type PhoneSignupSnapshot = {
   phone: string | null;
   autoCode: string | null;
   sendError: unknown;
-  /** When the code that can be entered now was sent (its 60 s window starts here). */
+  /** When the code that can be entered now was sent (its 5-minute window starts here). */
   sentAt: number | null;
 };
 
@@ -252,7 +252,7 @@ function createPhoneVerificationSession(deps: {
         if (!verificationId) throw new PhoneSignupStepError("instant-unavailable");
       }
       step = "code-sent";
-      // A new code: its 60 s window starts now (a failed resend keeps the old time).
+      // A new code: its 5-minute window starts now (a failed resend keeps the old time).
       sentAt = now();
       emit();
     } catch (error) {

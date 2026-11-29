@@ -62,7 +62,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
   destination: string;
   autoCode: string | null;
   delivery: Delivery;
-  /** When the current code was sent: it expires 60 s later and only then can be resent. */
+  /** When the current code was sent: it expires 5 minutes later and only then can be resent. */
   sentAt: number | null;
   sendError: unknown;
   /** Android instant verification can finish without any code. */
@@ -89,7 +89,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
   const ready = delivery === "ready";
   const sending = delivery === "sending";
   const failed = delivery === "failed";
-  // A code can be resent once it expired (60 s after it was sent), or at once when no
+  // A code can be resent once it expired (5 minutes after it was sent), or at once when no
   // SMS/email went out.
   const canResend = canResendOtp({ delivery, resending, sentAt, now });
   const counting = secondsLeft !== null && secondsLeft > 0 && state.status !== "verified";

@@ -112,7 +112,7 @@ test('SMS errors: an expired server start restarts from the phone step; recovery
   assert.equal(isPhoneCodeRestartError(restart), true);
   assert.equal(isPhoneCodeRestartError(disabled), false);
   assert.equal(phoneSignupCompleteErrorMessage(restart), 'Mã đã hết hạn. Hãy gửi lại mã.');
-  // A code confirmed after its 60 s window is answered the same way by the API.
+  // A code confirmed after its 5-minute window is answered the same way by the API.
   const expired = { status: 403, message: 'Code expired. Request a new code.' };
   assert.equal(isPhoneCodeRestartError(expired), true);
   assert.equal(phoneSignupCompleteErrorMessage(expired), 'Mã đã hết hạn. Hãy gửi lại mã.');

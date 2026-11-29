@@ -172,7 +172,7 @@ test("phone flow errors: 403 'Request a new code first.' restarts, recovery maps
   assert.equal(isPhoneCodeRestartError(restart), true);
   assert.equal(isPhoneCodeRestartError(disabled), false);
   assert.equal(codeRestartMessage, "Mã đã hết hạn. Hãy gửi lại mã.");
-  // The API answers a code confirmed after its 60 s window (+ grace) the same way.
+  // The API answers a code confirmed after its 5-minute window (+ grace) the same way.
   const expired = Object.assign(new Error("Code expired. Request a new code."), { status: 403 });
   assert.equal(isPhoneCodeRestartError(expired), true);
   assert.equal(phoneSignupCompleteErrorMessage(expired), "Mã đã hết hạn. Hãy gửi lại mã.");
