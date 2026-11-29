@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { picketApi } from "@/core/api/client";
 import { routes } from "@/core/navigation/routes";
@@ -13,12 +13,14 @@ import {
   AuthFieldRow,
   AuthFooterPrompt,
   AuthHero,
+  AuthHint,
   AuthPage,
   ConsentCheckbox,
   MethodChips,
 } from "@/features/auth/auth-figma";
 import { emailCodeDelivery } from "@/features/auth/email-code-delivery";
 import { invalidLocalPhoneMessage, sanitizeLocalPhoneInput, vietnamPhonePrefix, vietnamPhoneToE164 } from "@/features/auth/phone-input";
+import { startAndAwaitDelivery } from "@/features/auth/phone-signup-session";
 import { phoneSignup } from "@/features/auth/phone-signup-store";
 import { shownSignupMethod, type SignupMethod } from "@/features/auth/signup-channels";
 import { emailSignupStartBlockMessage, phoneSendErrorMessage } from "@/features/auth/signup-errors";
@@ -45,6 +47,16 @@ export default function RegisterScreen() {
     configured ? null : "Đăng nhập chưa sẵn sàng. Bạn vẫn có thể sử dụng trên thiết bị.",
   );
   const activeMethod = shownSignupMethod(method, methods);
+  // Firebase checks the device before sending (can take a while on a slow network).
+  const [slowSend, setSlowSend] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlowSend(true), 5_000);
+    return () => {
+      clearTimeout(timer);
+      setSlowSend(false);
+    };
+  }, [busy]);
   // Keep the method on screen as the choice: a channel refresh that offers the
   // default again must not switch the form while the user is typing.
   if (activeMethod !== method) setMethod(activeMethod);
@@ -101,14 +113,16 @@ export default function RegisterScreen() {
     setBusy(true);
     starting.current = true;
     try {
-      // The API start (duplicate number, rate limits) must pass before Firebase sends an SMS;
-      // the code screen then opens while Firebase is still sending (or verifies instantly).
-      const started = await phoneSignup.start(destination);
+      // The API start (duplicate number, rate limits) must pass before Firebase sends an SMS.
+      // The code screen opens only once the SMS went out (or Android verified instantly);
+      // a failed send stays on this form with the error popup.
+      const outcome = await startAndAwaitDelivery(phoneSignup, destination);
       starting.current = false;
-      if (started) {
+      if (outcome.status === "sent") {
         router.push(routes.verifyCode("phone", destination));
         return;
       }
+      if (outcome.status === "failed") setMessage(phoneSendErrorMessage(outcome.error));
     } catch (error) {
       setMessage(phoneSendErrorMessage(error));
     } finally {
@@ -195,6 +209,7 @@ export default function RegisterScreen() {
         onOpenTerms={() => void WebBrowser.openBrowserAsync(termsUrl).catch(() => undefined)}
       />
       <AuthButton busy={busy} disabled={busy || !configured} label="Gửi mã xác thực" onPress={() => void submit()} />
+      {busy && activeMethod === "phone" ? <AuthHint icon="message-text-outline">{slowSend ? "Đang xác minh thiết bị trước khi gửi SMS…" : "Đang gửi mã…"}</AuthHint> : null}
     </AuthPage>
   );
 }

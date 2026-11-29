@@ -7,6 +7,7 @@ import { authErrorMessage, validateEmail } from "@/features/auth/auth-errors";
 import { AuthError, MethodChips } from "@/features/auth/auth-figma";
 import { AuthField, AuthMessage, AuthScreen, PrimaryButton, TextLink } from "@/features/auth/auth-screen";
 import { invalidLocalPhoneMessage, sanitizeLocalPhoneInput, vietnamPhoneToE164 } from "@/features/auth/phone-input";
+import { startAndAwaitDelivery } from "@/features/auth/phone-signup-session";
 import { phoneReset } from "@/features/auth/phone-signup-store";
 import { phoneResetSendErrorMessage } from "@/features/auth/signup-errors";
 import { useSignupMethods } from "@/features/auth/signup-verification-store";
@@ -63,14 +64,16 @@ export default function ForgotPasswordScreen() {
     setBusy(true);
     setMessage(null);
     try {
-      // reset-start must pass before Firebase sends; the code screen opens while it sends
-      // (and moves on to the new password itself after Android instant verification).
-      const started = await phoneReset.start(destination);
+      // reset-start must pass before Firebase sends. The code screen opens only once the SMS
+      // went out (it moves on to the new password itself after Android instant verification);
+      // a failed send stays on this form with the error popup.
+      const outcome = await startAndAwaitDelivery(phoneReset, destination);
       starting.current = false;
-      if (started) {
+      if (outcome.status === "sent") {
         router.push(routes.verifyCode("phone", destination, "reset"));
         return; // running stays set until this screen is focused again (no double push).
       }
+      if (outcome.status === "failed") setMessage(phoneResetSendErrorMessage(outcome.error));
     } catch (error) {
       setMessage(phoneResetSendErrorMessage(error));
     } finally {
