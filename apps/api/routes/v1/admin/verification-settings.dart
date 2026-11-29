@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dart_frog/dart_frog.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 
 /// Sign-up verification channels (email OTP / SMS OTP). Permission
 /// (auth.verification.manage), MFA, revision check and audit are enforced by
@@ -43,15 +44,18 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
         input['reason'] is! String) {
       throw const FormatException('Invalid verification settings.');
     }
-    return Response.json(
-      body: await gateway.paymentRpc(token, 'auth_verification_settings_save', {
+    final saved = await gateway.paymentRpc(
+      token,
+      'auth_verification_settings_save',
+      {
         'p_email': input['emailEnabled'],
         'p_sms': input['smsEnabled'],
         'p_sms_daily_limit': input['smsDailyLimit'],
         'p_revision': input['revision'],
         'p_reason': input['reason'],
-      }),
-      headers: {'cache-control': 'no-store'},
+      },
     );
+    SharedReadCache.invalidateVerification();
+    return Response.json(body: saved, headers: {'cache-control': 'no-store'});
   },
 );

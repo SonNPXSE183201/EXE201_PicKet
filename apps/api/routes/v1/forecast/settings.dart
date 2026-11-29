@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:picket_api/src/admin_service.dart';
 import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/authenticated_route.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// End-of-month forecast settings for the app. The forecast is a paid benefit:
@@ -12,6 +13,11 @@ import 'package:picket_api/src/supabase_gateway.dart';
 /// and `scenario` whether their plan has the purchase scenario. Without a token
 /// (local mode) both are false. If the settings cannot be read the answer keeps
 /// the forecast locked rather than giving it away.
+///
+/// The guest answer is the same for every caller without a token, so it is
+/// cached briefly ([SharedReadCache.forecastGuest]). A signed-in answer is
+/// computed per request because `allowed`/`scenario` depend on the caller's
+/// plan.
 Map<String, Object> fallbackForecastSettings({required bool signedIn}) => {
   'enabled': true,
   'minHistoryDays': 14,
@@ -28,20 +34,35 @@ Future<Response> onRequest(RequestContext context) async {
   }
   final token = bearerToken(context.request.headers['authorization']);
   Object? settings;
-  SupabaseGateway? gateway;
-  AdminService? store;
   try {
     final config = ApiConfig.fromEnvironment();
     if (token != null) {
-      gateway = SupabaseGateway(config);
-      settings = await gateway.paymentRpc(
-        token,
-        'forecast_settings_public',
-        {},
-      );
+      final gateway = SupabaseGateway(config);
+      try {
+        settings = await gateway.paymentRpc(
+          token,
+          'forecast_settings_public',
+          {},
+        );
+      } finally {
+        gateway.close();
+      }
     } else {
-      store = AdminService(config);
-      settings = await store.authRpc('forecast_settings_public', {});
+      settings = await SharedReadCache.forecastGuest.get(
+        SharedReadCache.singleKey,
+        () async {
+          final store = AdminService(config);
+          try {
+            final value = await store.authRpc('forecast_settings_public', {});
+            if (value is! Map<String, dynamic> || value['enabled'] is! bool) {
+              throw const FormatException('Invalid forecast settings.');
+            }
+            return value;
+          } finally {
+            store.close();
+          }
+        },
+      );
     }
   } on GatewayException catch (error) {
     if (error.statusCode == HttpStatus.unauthorized) {
@@ -49,15 +70,14 @@ Future<Response> onRequest(RequestContext context) async {
     }
   } on ApiConfigException {
     // Defaults below.
+  } on FormatException {
+    // Defaults below.
   } on TimeoutException {
     // Defaults below.
   } on SocketException {
     // Defaults below.
   } on http.ClientException {
     // Defaults below.
-  } finally {
-    gateway?.close();
-    store?.close();
   }
   final body = settings is Map && settings['enabled'] is bool
       ? settings

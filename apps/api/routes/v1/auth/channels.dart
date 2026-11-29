@@ -4,6 +4,7 @@ import 'package:picket_api/src/admin_service.dart';
 import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/authenticated_route.dart';
 import 'package:picket_api/src/otp/otp_service.dart';
+import 'package:picket_api/src/shared_read_cache.dart';
 
 /// Which OTP channels the apps should offer.
 /// - `email`/`sms`/`order`: legacy fields kept for installed clients.
@@ -20,12 +21,23 @@ Future<Response> onRequest(RequestContext context) async {
     'sms': false,
     'smsProvider': 'firebase',
   };
-  AdminService? store;
   try {
-    store = AdminService(ApiConfig.fromEnvironment());
-    final settings = await store.authRpc('auth_verification_public', {});
-    if (settings is Map &&
-        settings['email'] is bool &&
+    final settings = await SharedReadCache.verificationPublic.get(
+      SharedReadCache.singleKey,
+      () async {
+        final store = AdminService(ApiConfig.fromEnvironment());
+        try {
+          final value = await store.authRpc('auth_verification_public', {});
+          if (value is! Map<String, dynamic>) {
+            throw const FormatException('Invalid verification settings.');
+          }
+          return value;
+        } finally {
+          store.close();
+        }
+      },
+    );
+    if (settings['email'] is bool &&
         settings['sms'] is bool &&
         (settings['email'] == true || settings['sms'] == true)) {
       verification = {
@@ -42,8 +54,6 @@ Future<Response> onRequest(RequestContext context) async {
     }
   } on Object {
     // Keep the email-only fallback.
-  } finally {
-    store?.close();
   }
   return Response.json(
     body: {...OtpChannels(env).describe(), 'verification': verification},
