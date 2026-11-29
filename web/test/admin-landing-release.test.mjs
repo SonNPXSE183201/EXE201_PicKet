@@ -24,21 +24,31 @@ test('only release.landing.publish (or the bootstrap owner) sees the landing car
   assert.equal(canPublishLanding('support', ['releases.read']), false);
 });
 
-test('the landing card and its actions point at the Phiên bản page, not settings', async () => {
+test('landing publishing lives in the Phiên bản history: upload modal, no separate card or side form', async () => {
   const {readFile} = await import('node:fs/promises');
   const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-  const [card, actions, system, release] = await Promise.all([
-    read('../src/features/admin/components/landing-apk-card.tsx'),
+  const [actions, system, release, upload, saveActions] = await Promise.all([
     read('../src/features/admin/landing-release-actions.ts'),
     read('../src/features/admin/views/system.tsx'),
     read('../src/features/admin/components/release-admin.tsx'),
+    read('../src/features/admin/components/landing-apk-upload.tsx'),
+    read('../src/features/admin/payment-actions.ts'),
   ]);
-  assert.match(card, /LANDING_RELEASES_PATH = "\/admin\/releases"/);
-  assert.match(card, /pageParam="apkPage"/);
-  assert.doesNotMatch(card + actions, /\/admin\/settings/);
+  assert.doesNotMatch(actions, /\/admin\/settings/);
   assert.match(actions, /redirect\(`\/admin\/releases\?/);
-  assert.doesNotMatch(system, /LandingApkCard/);
-  assert.match(release, /<LandingApkCard /);
+  assert.doesNotMatch(system, /LandingApk/);
+  // One table; "Phát hành APK" and "Thêm bản APKPure" open modals beside the heading.
+  assert.match(release, /title="Lịch sử phát hành"/);
+  assert.doesNotMatch(release, /Lịch sử APK landing|Ghi nhận mới/);
+  assert.match(release, /<LandingUploadDialog /);
+  assert.match(release, /title="Thêm bản APKPure"/);
+  assert.match(release, /label: "Dung lượng"/);
+  assert.match(release, /label: "Tải lên"/);
+  // The upload modal cannot be closed mid-upload and closes itself when done.
+  assert.match(upload, /preventClose=\{busy\}/);
+  assert.match(upload, /onDone\?\.\(\)/);
+  // A failed save reopens the modal it came from.
+  assert.match(saveActions, /edit=\$\{id\}&` : "new=1&"/);
 });
 
 test('files are checked before a large upload starts', () => {

@@ -20,6 +20,8 @@ const affected: Record<string, AdminSection[]> = {
   promotions: ["promotions"],
   announcements: ["announcements"],
   releases: ["releases"],
+  // Landing APK uploads / publish jobs (own section so worker steps are never coalesced).
+  landing_releases: ["releases"],
   permissions: ["permissions", "staff"],
   analytics: ["acquisition", "engagement", "overview"],
   ocr: ["ocr", "health"],

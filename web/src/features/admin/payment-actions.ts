@@ -155,7 +155,8 @@ export async function saveReleaseAction(form: FormData) {
   const id = String(form.get("id") ?? "");
   const text = (key: string) => String(form.get(key) ?? "").trim();
   const int = (key: string) => (text(key) ? Number(text(key)) : null);
-  const back = (extra: string) => `/admin/releases?${id ? `edit=${id}&` : ""}${extra}`;
+  // Failed saves reopen the same modal: `edit=<id>` for a row, `new=1` for a new APKPure record.
+  const back = (extra: string) => `/admin/releases?${id ? `edit=${id}&` : "new=1&"}${extra}`;
   try {
     const minSupported = int("minSupportedCode");
     const versionCode = int("versionCode");
