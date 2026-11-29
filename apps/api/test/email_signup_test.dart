@@ -90,4 +90,40 @@ void main() {
       );
     });
   });
+
+  group('EmailSignupService.cancel', () {
+    late List<Map<String, Object?>> bodies;
+    EmailSignupService service(Object? answer) {
+      bodies = [];
+      final client = MockClient((request) async {
+        expect(request.url.path, '/rest/v1/rpc/auth_email_signup_cancel');
+        // Service role only: the user's token never reaches the SQL function.
+        expect(request.headers['apikey'], env['SUPABASE_SECRET_KEY']);
+        bodies.add(jsonDecode(request.body) as Map<String, Object?>);
+        return http.Response(jsonEncode(answer), 200);
+      });
+      return EmailSignupService(
+        AdminService(config, client: client, environment: env),
+        env,
+      );
+    }
+
+    test('deletes the verified caller only', () async {
+      expect(await service(true).cancel('user-1'), {'deleted': true});
+      expect(bodies.single, {'p_user': 'user-1'});
+    });
+
+    test('a finished account is reported, not deleted', () async {
+      expect(await service(false).cancel('user-1'), {'deleted': false});
+    });
+
+    test('an unexpected answer is a 502', () {
+      expect(
+        service('ok').cancel('user-1'),
+        throwsA(
+          isA<GatewayException>().having((e) => e.statusCode, 'status', 502),
+        ),
+      );
+    });
+  });
 }
