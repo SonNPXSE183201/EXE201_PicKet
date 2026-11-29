@@ -16,10 +16,10 @@ import { VerifyCodeForm } from "@/features/auth/components/verify-code-form";
 import { CreatePasswordForm } from "@/features/auth/components/create-password-form";
 import { confirmPhoneCode, discardFirebaseUser, sendPhoneCode } from "@/features/auth/firebase-phone";
 import { emailSignupStartBlockMessage } from "@/features/auth/email-signup-errors";
+import { OTP_LIFETIME_SECONDS } from "@/features/auth/otp-window";
 import { firebasePhoneErrorMessage, isPhoneCodeRestartError, phoneSignupCompleteErrorMessage, phoneSignupStartErrorMessage } from "@/features/auth/phone-signup-errors";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-const RESEND_SECONDS = 45;
 type Mode = "email" | "phone";
 type PhoneStep = "details" | "code" | "password";
 
@@ -112,7 +112,7 @@ export function RegisterForm({ emailEnabled = true, smsEnabled = false, firebase
     }
     try {
       confirmation.current = await sendPhoneCode(firebase!, target, recaptchaRef.current!);
-      setCooldown(RESEND_SECONDS);
+      setCooldown(OTP_LIFETIME_SECONDS);
       return true;
     } catch (error) {
       setMessage({ text: firebasePhoneErrorMessage(error) });

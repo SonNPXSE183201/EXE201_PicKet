@@ -5,6 +5,7 @@ import type { FormEvent, ReactNode } from "react";
 
 import { AdminIcon } from "@/features/admin/ui/admin-icon";
 import { OtpInput } from "@/features/auth/components/paper-fields";
+import { OTP_EXPIRED_MESSAGE, otpExpired } from "@/features/auth/otp-window";
 
 /** "00:28" as in Figma › Web › 29. */
 export function formatCountdown(seconds: number): string {
@@ -18,6 +19,7 @@ export function VerifyCodeForm({ channel, destination, busy, message, cooldown, 
   destination: string;
   busy: boolean;
   message: { text: string; info?: boolean } | null;
+  /** Seconds until the current code expires; at 0 the boxes lock and "Gửi lại mã" opens. */
   cooldown: number;
   onVerify(code: string): void;
   onResend(): void;
@@ -28,9 +30,12 @@ export function VerifyCodeForm({ channel, destination, busy, message, cooldown, 
 }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || expired) return;
     onVerify(String(new FormData(event.currentTarget).get("token") ?? "").trim());
   }
+  const expired = otpExpired(cooldown);
+  // A message from the last action (e.g. a refused resend) wins over the expiry notice.
+  const shown = message ?? (expired ? { text: OTP_EXPIRED_MESSAGE } : null);
   const changeLabel = channel === "email" ? "Đổi địa chỉ email" : "Đổi số điện thoại";
   const changeContent = <><span aria-hidden="true">←</span>{changeLabel}</>;
   return (
@@ -40,20 +45,19 @@ export function VerifyCodeForm({ channel, destination, busy, message, cooldown, 
         <h1 className="pa-title">Nhập mã xác minh</h1>
         <p className="pa-copy">Mã gồm 6 chữ số đã được gửi đến <strong>{destination}</strong>.</p>
       </header>
-      <form className="pa-form-wrap" onSubmit={submit} aria-busy={busy} aria-describedby={message ? "verify-message" : undefined}>
+      <form className="pa-form-wrap" onSubmit={submit} aria-busy={busy} aria-describedby={shown ? "verify-message" : undefined}>
         <div className="pa-code-card">
           <span className="pa-code-label" aria-hidden="true">Mã xác minh</span>
-          <OtpInput name="token" label="Mã xác minh" disabled={busy} />
+          <OtpInput name="token" label="Mã xác minh" disabled={busy || expired} />
         </div>
         <p className="pa-resend" aria-live="polite">
-          Chưa nhận được mã?{" "}
-          {cooldown > 0
-            ? <span>Gửi lại sau {formatCountdown(cooldown)}</span>
-            : <button type="button" onClick={onResend} disabled={busy}>Gửi lại mã</button>}
+          {expired
+            ? <>Chưa nhận được mã?{" "}<button type="button" onClick={onResend} disabled={busy}>Gửi lại mã</button></>
+            : <span>Mã hết hạn sau {formatCountdown(cooldown)}</span>}
         </p>
-        {message && <p className={`pa-message${message.info ? " is-info" : ""}`} id="verify-message" role={message.info ? "status" : "alert"}>{message.text}</p>}
+        {shown && <p className={`pa-message${shown.info ? " is-info" : ""}`} id="verify-message" role={shown.info ? "status" : "alert"}>{shown.text}</p>}
         {extra}
-        <button className="pa-btn" disabled={busy} type="submit"><AdminIcon name="check" size={20} />{busy ? "Đang xác minh..." : "Xác minh"}</button>
+        <button className="pa-btn" disabled={busy || expired} type="submit"><AdminIcon name="check" size={20} />{busy ? "Đang xác minh..." : "Xác minh"}</button>
         {typeof change === "string"
           ? <Link className="pa-link" href={change}>{changeContent}</Link>
           : <button className="pa-link" type="button" onClick={change} disabled={busy}>{changeContent}</button>}
