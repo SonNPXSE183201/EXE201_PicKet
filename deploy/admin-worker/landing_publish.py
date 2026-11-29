@@ -1,6 +1,6 @@
 """Landing APK jobs queued from the admin portal (Cấu hình ứng dụng › Phát hành APK landing).
 
-verify:  stream the upload from the private bucket to the scratch volume, run apk_verify and
+verify:  join the uploaded 45 MiB parts from the private bucket into one scratch file, run apk_verify and
          report the recomputed metadata (or a short rejection reason).
 publish: put the APK (new upload) or the kept old file (rollback) under downloads/, then
          rewrite the four built HTML pages and release.json with temp file + rename; the
@@ -20,6 +20,9 @@ from apk_verify import ApkRejected, DEFAULT_RELEASE_CERT_SHA256, file_sha256, in
 
 BUCKET = 'landing-apk-uploads'
 MAX_APK_BYTES = 150 * 1024 * 1024
+# One stored object per 45 MiB part (Supabase Free plan: 50 MB per object).
+PART_BYTES = 45 * 1024 * 1024
+MAX_PARTS = 4
 PAGES = ('index.html', 'privacy.html', 'account-deletion.html', 'terms.html')
 FILENAME = re.compile(r'^[a-z0-9][a-z0-9.-]*\.apk$')
 STORAGE_PATH = re.compile(r'^uploads/[0-9a-f-]{36}\.apk$')
@@ -80,33 +83,79 @@ def _storage_url(suffix):
     return f'{base}/storage/v1/{suffix}'
 
 
-def download_upload(storage_path, destination):
-    """Stream the private object to disk (never into memory); refuse anything over the limit."""
-    if not STORAGE_PATH.match(storage_path):
+def part_paths(storage_path, part_count):
+    """`<storage_path>.part000` ... in upload order (deterministic, zero-padded)."""
+    if not STORAGE_PATH.match(str(storage_path)):
         raise ApkRejected('Đường dẫn tải lên không hợp lệ')
-    request = urllib.request.Request(_storage_url(f'object/authenticated/{BUCKET}/{storage_path}'), headers=_storage_headers())
+    if not isinstance(part_count, int) or not 1 <= part_count <= MAX_PARTS:
+        raise ApkRejected('Số phần tải lên không hợp lệ')
+    return [f'{storage_path}.part{index:03d}' for index in range(part_count)]
+
+
+def _list_parts(storage_path):
+    """Names of every stored object that starts with `<storage_path>.part` (to catch extra parts)."""
+    folder, name = storage_path.split('/', 1)
+    body = json.dumps({'prefix': folder, 'search': name + '.part', 'limit': 100, 'offset': 0}).encode()
+    request = urllib.request.Request(_storage_url(f'object/list/{BUCKET}'), body,
+                                     {**_storage_headers(), 'content-type': 'application/json'}, method='POST')
+    with urllib.request.urlopen(request, timeout=30) as response:
+        items = json.loads(response.read(1_000_000))
+    return sorted(f'{folder}/{item["name"]}' for item in items
+                  if isinstance(item, dict) and str(item.get('name', '')).startswith(name + '.part'))
+
+
+def _open_part(path):
+    request = urllib.request.Request(_storage_url(f'object/authenticated/{BUCKET}/{path}'), headers=_storage_headers())
+    return urllib.request.urlopen(request, timeout=60)
+
+
+def download_upload(storage_path, part_count, destination):
+    """Join the uploaded parts in order into one scratch file, streaming (never in memory).
+
+    The Supabase Free plan caps every object at 50 MB, so the browser uploads 45 MiB parts.
+    Missing or extra parts, a part of the wrong size or a total over 150 MiB are rejected.
+    """
+    expected = part_paths(storage_path, part_count)
+    if _list_parts(storage_path) != expected:
+        raise ApkRejected('Thiếu hoặc thừa phần tải lên')
     total = 0
-    with urllib.request.urlopen(request, timeout=60) as response, open(destination, 'wb') as output:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_APK_BYTES:
-                raise ApkRejected('APK vượt quá 150 MB')
-            output.write(chunk)
+    with open(destination, 'wb') as output:
+        for index, path in enumerate(expected):
+            size = 0
+            with _open_part(path) as response:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    total += len(chunk)
+                    if size > PART_BYTES:
+                        raise ApkRejected('Một phần tải lên vượt quá 45 MiB')
+                    if total > MAX_APK_BYTES:
+                        raise ApkRejected('APK vượt quá 150 MB')
+                    output.write(chunk)
+            last = index == len(expected) - 1
+            if size == 0 or (not last and size != PART_BYTES):
+                raise ApkRejected('Các phần tải lên không liền mạch')
     return total
 
 
-def delete_upload(storage_path):
-    """Best effort: the landing keeps its own copy, a rejected upload is not needed."""
+def delete_upload(storage_path, part_count):
+    """Best effort: remove every part (including unexpected ones); the landing keeps its own copy."""
     try:
-        request = urllib.request.Request(_storage_url(f'object/{BUCKET}'), json.dumps({'prefixes': [storage_path]}).encode(),
+        paths = set(_list_parts(storage_path))
+        try:
+            paths.update(part_paths(storage_path, part_count))
+        except ApkRejected:
+            pass
+        if not paths:
+            return
+        request = urllib.request.Request(_storage_url(f'object/{BUCKET}'), json.dumps({'prefixes': sorted(paths)}).encode(),
                                          {**_storage_headers(), 'content-type': 'application/json'}, method='DELETE')
         with urllib.request.urlopen(request, timeout=20):
             pass
     except Exception:
-        print('Landing upload cleanup unavailable; object left in private bucket', flush=True)
+        print('Landing upload cleanup unavailable; parts left in private bucket', flush=True)
 
 
 # --- Landing files -----------------------------------------------------------------------------
@@ -216,14 +265,14 @@ def verify_job(job, call_rpc, now=None):
     path = _scratch_file(job['id'])
     try:
         try:
-            download_upload(job['storagePath'], path)
+            download_upload(job['storagePath'], job.get('partCount'), path)
             current = read_manifest(landing_dir())
             meta = inspect_apk(path, release_cert(), current.get('versionCode'))
             day = (now or dt.datetime.now(VIETNAM)).date()
             meta['filename'] = release_filename(meta['version'], meta['versionCode'], day, meta['sha256'])
         except ApkRejected as rejection:
             call_rpc('landing_release_report', {'p_id': job['id'], 'p_action': 'verify', 'p_ok': False, 'p_result': {'reason': str(rejection)}})
-            delete_upload(job['storagePath'])
+            delete_upload(job['storagePath'], job.get('partCount'))
             return False
         call_rpc('landing_release_report', {'p_id': job['id'], 'p_action': 'verify', 'p_ok': True, 'p_result': meta})
         return True
@@ -247,7 +296,7 @@ def publish_job(job, call_rpc, now=None):
                     raise PublishFailed('Tệp APK cũ trên landing không khớp SHA-256', reject=True)
             else:
                 try:
-                    download_upload(job['storagePath'], path)
+                    download_upload(job['storagePath'], job.get('partCount'), path)
                 except ApkRejected as error:
                     raise PublishFailed(str(error), reject=True) from error
                 if path.stat().st_size != release['bytes'] or file_sha256(path) != release['sha256']:
@@ -263,7 +312,7 @@ def publish_job(job, call_rpc, now=None):
             return False
         call_rpc('landing_release_report', {'p_id': job['id'], 'p_action': 'publish', 'p_ok': True, 'p_result': manifest})
         if not job.get('isRollback'):
-            delete_upload(job['storagePath'])
+            delete_upload(job['storagePath'], job.get('partCount'))
         return True
     finally:
         path.unlink(missing_ok=True)

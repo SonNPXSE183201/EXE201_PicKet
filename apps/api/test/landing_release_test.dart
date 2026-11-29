@@ -75,6 +75,56 @@ void main() {
     });
   });
 
+  group('parts', () {
+    test('part count stays under the 50 MB object cap', () {
+      expect(landingApkPartBytes, lessThan(50 * 1000 * 1000));
+      expect(landingPartCount(1), 1);
+      expect(landingPartCount(landingApkPartBytes), 1);
+      expect(landingPartCount(landingApkPartBytes + 1), 2);
+      expect(landingPartCount(102907688), 3);
+      expect(landingPartCount(landingApkMaxBytes), 4);
+    });
+
+    test('part names are deterministic and zero-padded', () {
+      expect(
+        landingPartPath('uploads/$_id.apk', 2),
+        'uploads/$_id.apk.part002',
+      );
+    });
+
+    test('database part count must match the declared size', () {
+      final ok = {'partCount': 3, 'partBytes': landingApkPartBytes};
+      expect(landingCreatedPartCount(ok, 102907688), 3);
+      expect(
+        () => landingCreatedPartCount(ok, 10),
+        throwsFormatException,
+      );
+      expect(
+        () => landingCreatedPartCount({'partCount': 3}, 102907688),
+        throwsFormatException,
+      );
+    });
+
+    test('signed part URL must point at that part', () {
+      final base = Uri.parse('https://project.supabase.co');
+      final part = landingPartPath('uploads/$_id.apk', 0);
+      expect(
+        landingSignedUploadUrl(base, part, {
+          'url': '/object/upload/sign/landing-apk-uploads/$part?token=a',
+        }),
+        endsWith('$part?token=a'),
+      );
+      expect(
+        () => landingSignedUploadUrl(base, part, {
+          'url':
+              '/object/upload/sign/landing-apk-uploads/uploads/$_id.apk'
+              '.part001?token=a',
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
   test('signed URL must point at the pending object', () {
     final base = Uri.parse('https://project.supabase.co');
     const path = 'uploads/$_id.apk';

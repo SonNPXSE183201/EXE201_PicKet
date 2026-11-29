@@ -8,7 +8,12 @@ export const LANDING_RELEASE_PERMISSION = "release.landing.publish";
 export const LANDING_RELEASE_PAGE_SIZE = 5;
 /** Same limit as the private storage bucket. */
 export const LANDING_APK_MAX_BYTES = 150 * 1024 * 1024;
-export const LANDING_APK_MIME = "application/vnd.android.package-archive";
+/** Parts are uploaded as raw bytes (the bucket accepts only this type). */
+export const LANDING_APK_PART_MIME = "application/octet-stream";
+/** 45 MiB per stored part: the Supabase Free plan caps every object at 50 MB, the worker joins the parts. */
+export const LANDING_APK_PART_BYTES = 45 * 1024 * 1024;
+/** Attempts per part before the upload stops (network hiccups on a 45 MB request are common). */
+export const LANDING_PART_ATTEMPTS = 3;
 export const LANDING_NOTES_MAX = 2000;
 
 export type LandingReleaseStatus = "uploaded" | "verifying" | "verified" | "publishing" | "rejected" | "published" | "superseded";
@@ -20,6 +25,7 @@ export type LandingReleaseRow = {
   sha256: string | null;
   bytes: number | null;
   declaredBytes: number;
+  partCount?: number | null;
   notes: string;
   status: LandingReleaseStatus;
   isRollback?: boolean;
@@ -42,6 +48,25 @@ export function validateApkFile(file: { name: string; size: number }): string | 
   if (file.size <= 0) return "Tệp rỗng.";
   if (file.size > LANDING_APK_MAX_BYTES) return "APK vượt quá 150 MB.";
   return null;
+}
+
+export type UploadPart = { index: number; start: number; end: number; uploadUrl: string };
+
+/** Byte ranges for each signed part URL; refuses a plan that does not cover the file exactly. */
+export function planUploadParts(size: number, partBytes: number, parts: readonly { index: number; uploadUrl: string }[]): UploadPart[] {
+  const expected = Math.ceil(size / partBytes);
+  if (!Number.isInteger(partBytes) || partBytes <= 0 || partBytes > LANDING_APK_PART_BYTES || parts.length !== expected) {
+    throw new Error("plan");
+  }
+  return [...parts].sort((a, b) => a.index - b.index).map((part, i) => {
+    if (part.index !== i || typeof part.uploadUrl !== "string" || !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(part.uploadUrl)) throw new Error("plan");
+    return { index: i, start: i * partBytes, end: Math.min(size, (i + 1) * partBytes), uploadUrl: part.uploadUrl };
+  });
+}
+
+/** Overall progress: finished parts plus what the current request has sent. */
+export function uploadedBytes(parts: readonly UploadPart[], doneCount: number, currentSent: number) {
+  return parts.slice(0, doneCount).reduce((sum, p) => sum + p.end - p.start, 0) + (parts[doneCount] ? Math.min(currentSent, parts[doneCount].end - parts[doneCount].start) : 0);
 }
 
 export function validateNotes(notes: string): string | null {

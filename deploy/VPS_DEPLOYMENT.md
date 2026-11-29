@@ -126,8 +126,11 @@ production phải luôn backward-compatible trong cửa sổ rollback.
 ### Phát hành APK landing từ trang quản trị
 
 Admin có quyền `release.landing.publish` (và MFA) tải APK ở **Cấu hình ứng dụng ›
-Phát hành APK landing**. File đi thẳng vào bucket riêng `landing-apk-uploads`;
-`admin-worker` (profile `admin`) kiểm tra gói, versionCode, chữ ký v2/v3 với
+Phát hành APK landing**. Trình duyệt cắt APK thành các phần 45 MiB
+(`<đường dẫn>.part000`, `.part001`, …) và tải thẳng vào bucket riêng
+`landing-apk-uploads`, vì gói Supabase Free giới hạn mỗi object 50 MB; không cần
+nâng gói Supabase. `admin-worker` (profile `admin`) ghép các phần theo thứ tự
+(thiếu/thừa phần hoặc vượt 150 MiB là từ chối), rồi kiểm tra gói, versionCode, chữ ký v2/v3 với
 chứng chỉ phát hành đã ghim (`LANDING_RELEASE_CERT_SHA256`), kích thước và
 SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào `downloads/`, đổi
 link trong 4 trang HTML và ghi `release.json` cuối cùng (temp file + rename).

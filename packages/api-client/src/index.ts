@@ -99,7 +99,8 @@ export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMont
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
 /** Landing APK release as recorded by the admin worker (hash/version are never browser-supplied). */
 export type LandingApkReleaseStatus='uploaded'|'verifying'|'verified'|'publishing'|'rejected'|'published'|'superseded';
-export type LandingApkRelease={id:string;version:string|null;versionCode:number|null;filename:string|null;sha256:string|null;bytes:number|null;minSdk:number|null;declaredBytes:number;notes:string;status:LandingApkReleaseStatus;pendingAction:'verify'|'publish'|null;isRollback:boolean;rejectReason:string|null;publishError:string|null;createdBy:string|null;createdAt:string;verifiedAt:string|null;publishedAt:string|null};
+export type LandingApkRelease={id:string;version:string|null;versionCode:number|null;filename:string|null;sha256:string|null;bytes:number|null;minSdk:number|null;declaredBytes:number;partCount?:number|null;notes:string;status:LandingApkReleaseStatus;pendingAction:'verify'|'publish'|null;isRollback:boolean;rejectReason:string|null;publishError:string|null;createdBy:string|null;createdAt:string;verifiedAt:string|null;publishedAt:string|null};
+export type LandingApkUpload={id:string;partBytes:number;parts:{index:number;uploadUrl:string}[]};
 export type LandingApkReleasePage={total:number;page:number;pageSize:number;current:LandingApkRelease|null;rows:LandingApkRelease[]};
 export class ApiError extends Error {
   readonly status: number;
@@ -955,8 +956,8 @@ export class PicketApiClient {
     if(options.pageSize)query.set('pageSize',String(options.pageSize));
     return this.request(`/v1/admin/landing-releases${query.size?`?${query}`:''}`,{headers:this.authHeaders(accessToken)});
   }
-  /** Creates the upload record and returns a one-time signed URL; the browser PUTs the APK there, then calls `landingReleaseAction('submit')`. */
-  createLandingUpload(accessToken:string,body:{bytes:number;notes:string}):Promise<{id:string;uploadUrl:string}> {
+  /** Creates the upload record and returns one signed URL per part (`partBytes` each, 45 MiB: the Free-plan object cap is 50 MB); the browser PUTs every part, then calls `landingReleaseAction('submit')`. */
+  createLandingUpload(accessToken:string,body:{bytes:number;notes:string}):Promise<LandingApkUpload> {
     return this.request('/v1/admin/landing-releases',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({action:'create',...body})});
   }
   landingReleaseAction(accessToken:string,action:'submit'|'publish'|'rollback',id:string):Promise<LandingApkRelease> {

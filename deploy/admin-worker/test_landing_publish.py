@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 import hashlib
 import json
 import os
@@ -45,15 +46,26 @@ class LandingPublishTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.reports = []
         self.deleted = []
-        for name, side_effect in (('download_upload', self.fake_download), ('delete_upload', self.deleted.append)):
-            patcher = patch.object(landing_publish, name, side_effect=side_effect)
+        # Fake private bucket: the APK is stored as zero-padded parts like the browser uploads it.
+        self.store = {}
+        self.part_bytes = len(self.apk) // 3 + 7
+        for name, value in (('_list_parts', self.fake_list), ('_open_part', lambda path: io.BytesIO(self.store[path])),
+                            ('delete_upload', lambda path, count: self.deleted.append((path, count)))):
+            patcher = patch.object(landing_publish, name, side_effect=value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.upload = self.apk
+        sizes = patch.object(landing_publish, 'PART_BYTES', self.part_bytes)
+        sizes.start()
+        self.addCleanup(sizes.stop)
+        self.put(self.apk)
 
-    def fake_download(self, storage_path, destination):
-        Path(destination).write_bytes(self.upload)
-        return len(self.upload)
+    def put(self, data):
+        self.store = {f'uploads/{JOB_ID}.apk.part{i:03d}': data[o:o + self.part_bytes]
+                      for i, o in enumerate(range(0, len(data), self.part_bytes))}
+        self.parts = len(self.store)
+
+    def fake_list(self, storage_path):
+        return sorted(k for k in self.store if k.startswith(storage_path + '.part'))
 
     def rpc(self, name, body):
         self.reports.append((name, body))
@@ -63,13 +75,13 @@ class LandingPublishTests(unittest.TestCase):
         return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
 
     def verify(self):
-        landing_publish.verify_job({'id': JOB_ID, 'action': 'verify', 'storagePath': f'uploads/{JOB_ID}.apk'}, self.rpc, now=NOW)
+        landing_publish.verify_job({'id': JOB_ID, 'action': 'verify', 'storagePath': f'uploads/{JOB_ID}.apk', 'partCount': self.parts}, self.rpc, now=NOW)
         return self.reports[-1][1]
 
     def publish_job(self, **overrides):
         return {'id': JOB_ID, 'action': 'publish', 'isRollback': False, 'storagePath': f'uploads/{JOB_ID}.apk', 'version': '1.4.3',
                 'versionCode': 42, 'filename': f'picket-1.4.3-42-20261130-{self.sha[:8]}.apk', 'sha256': self.sha,
-                'bytes': len(self.apk), 'minSdk': 24, **overrides}
+                'bytes': len(self.apk), 'minSdk': 24, 'partCount': self.parts, **overrides}
 
     def test_verify_reports_recomputed_metadata_and_leaves_no_scratch_file(self):
         report = self.verify()
@@ -80,15 +92,49 @@ class LandingPublishTests(unittest.TestCase):
         self.assertEqual(list(self.scratch.glob('*')), [])
         self.assertEqual(self.deleted, [])
 
+    def test_parts_are_joined_in_order(self):
+        self.assertEqual(self.parts, 3)
+        target = self.scratch / 'joined.apk'
+        self.scratch.mkdir()
+        self.assertEqual(landing_publish.download_upload(f'uploads/{JOB_ID}.apk', 3, target), len(self.apk))
+        self.assertEqual(target.read_bytes(), self.apk)
+
+    def test_missing_extra_or_ragged_parts_are_rejected(self):
+        path = f'uploads/{JOB_ID}.apk'
+        target = self.scratch / 'joined.apk'
+        self.scratch.mkdir()
+        cases = []
+        missing = dict(self.store); missing.pop(f'{path}.part001'); cases.append((missing, 3, 'Thiếu hoặc thừa'))
+        extra = dict(self.store); extra[f'{path}.part003'] = b'x'; cases.append((extra, 3, 'Thiếu hoặc thừa'))
+        ragged = dict(self.store); ragged[f'{path}.part000'] = ragged[f'{path}.part000'][:-1]; cases.append((ragged, 3, 'liền mạch'))
+        big = dict(self.store); big[f'{path}.part002'] = b'x' * (self.part_bytes + 1); cases.append((big, 3, '45 MiB'))
+        cases.append((self.store, 5, 'Số phần'))
+        for store, count, reason in cases:
+            self.store = store
+            with self.assertRaises(landing_publish.ApkRejected) as caught:
+                landing_publish.download_upload(path, count, target)
+            self.assertIn(reason, str(caught.exception))
+        with patch.object(landing_publish, 'MAX_APK_BYTES', len(self.apk) - 1):
+            self.put(self.apk)
+            with self.assertRaises(landing_publish.ApkRejected):
+                landing_publish.download_upload(path, 3, target)
+
+    def test_rejected_multi_part_upload_reports_a_reason(self):
+        self.store.pop(f'uploads/{JOB_ID}.apk.part002')
+        report = self.verify()
+        self.assertFalse(report['p_ok'])
+        self.assertIn('Thiếu hoặc thừa', report['p_result']['reason'])
+        self.assertEqual(self.deleted, [(f'uploads/{JOB_ID}.apk', self.parts)])
+
     def test_verify_rejection_sends_a_short_reason_and_drops_the_upload(self):
-        self.upload = build_apk(signer=make_signer('ec'))
+        self.put(build_apk(signer=make_signer('ec')))
         report = self.verify()
         self.assertFalse(report['p_ok'])
         self.assertIn('khóa phát hành', report['p_result']['reason'])
-        self.assertEqual(self.deleted, [f'uploads/{JOB_ID}.apk'])
+        self.assertEqual(self.deleted, [(f'uploads/{JOB_ID}.apk', self.parts)])
         self.manifest['versionCode'] = 42
         (self.root / 'release.json').write_text(json.dumps(self.manifest), encoding='utf-8')
-        self.upload = self.apk
+        self.put(self.apk)
         self.assertIn('lớn hơn', self.verify()['p_result']['reason'])
 
     def test_publish_copies_apk_and_switches_links_and_manifest(self):
@@ -106,7 +152,7 @@ class LandingPublishTests(unittest.TestCase):
                                     'abi': 'arm64-v8a', 'minSdk': 24, 'packageName': 'com.picket.mobile', 'bytes': len(self.apk),
                                     'sha256': self.sha, 'minSupportedVersionCode': 30})
         self.assertTrue(self.reports[-1][1]['p_ok'])
-        self.assertEqual(self.deleted, [job['storagePath']])
+        self.assertEqual(self.deleted, [(job['storagePath'], 3)])
         self.assertEqual([p.name for p in self.root.rglob('*.landing-new')], [])
 
     def test_rollback_points_back_at_the_kept_file(self):
@@ -137,10 +183,10 @@ class LandingPublishTests(unittest.TestCase):
 
     def test_changed_upload_or_lower_version_is_refused(self):
         before = self.snapshot()
-        self.upload = self.apk + b'x'
+        self.put(self.apk + b'x')
         self.assertFalse(landing_publish.publish_job(self.publish_job(), self.rpc, now=NOW))
         self.assertTrue(self.reports[-1][1]['p_result']['reject'])
-        self.upload = self.apk
+        self.put(self.apk)
         self.assertFalse(landing_publish.publish_job(self.publish_job(versionCode=41), self.rpc, now=NOW))
         self.assertFalse(self.reports[-1][1]['p_result']['reject'])
         self.assertEqual(self.snapshot(), before)
@@ -165,7 +211,7 @@ class LandingPublishTests(unittest.TestCase):
         with patch.dict(os.environ, {'LANDING_PUBLISH_ENABLED': 'false'}):
             self.assertEqual(landing_publish.run_jobs(lambda *a: calls.append(a)), 0)
         self.assertEqual(calls, [])
-        replies = iter([json.dumps({'id': JOB_ID, 'action': 'verify', 'storagePath': f'uploads/{JOB_ID}.apk'}).encode(), b'null'])
+        replies = iter([json.dumps({'id': JOB_ID, 'action': 'verify', 'storagePath': f'uploads/{JOB_ID}.apk', 'partCount': self.parts}).encode(), b'null'])
         handled = landing_publish.run_jobs(lambda name, body: next(replies) if name == 'landing_release_claim' else self.rpc(name, body))
         self.assertEqual(handled, 1)
         self.assertTrue(self.reports[-1][1]['p_ok'])
@@ -174,8 +220,23 @@ class LandingPublishTests(unittest.TestCase):
         patch.stopall()
         with patch.object(landing_publish.urllib.request, 'urlopen') as send:
             with self.assertRaises(landing_publish.ApkRejected):
-                landing_publish.download_upload('../../etc/passwd', self.scratch / 'x.apk')
+                landing_publish.download_upload('../../etc/passwd', 1, self.scratch / 'x.apk')
             send.assert_not_called()
+
+
+class DeletePartsTests(unittest.TestCase):
+    def test_every_part_including_unexpected_ones_is_deleted(self):
+        from unittest.mock import MagicMock
+        path = f'uploads/{JOB_ID}.apk'
+        response = MagicMock()
+        with patch.dict(os.environ, {'SUPABASE_URL': 'https://p.supabase.co', 'SUPABASE_SECRET_KEY': 'sb_secret_x'}), \
+                patch.object(landing_publish, '_list_parts', return_value=[f'{path}.part000', f'{path}.part007']), \
+                patch.object(landing_publish.urllib.request, 'urlopen', return_value=response) as send:
+            landing_publish.delete_upload(path, 2)
+        request = send.call_args.args[0]
+        self.assertEqual(request.get_method(), 'DELETE')
+        self.assertEqual(request.full_url, 'https://p.supabase.co/storage/v1/object/landing-apk-uploads')
+        self.assertEqual(json.loads(request.data)['prefixes'], [f'{path}.part000', f'{path}.part001', f'{path}.part007'])
 
 
 if __name__ == '__main__':

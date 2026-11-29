@@ -4,7 +4,8 @@ import 'package:picket_api/src/authenticated_route.dart';
 import 'package:picket_api/src/landing_release_contract.dart';
 
 /// Landing APK publishing. GET pages the releases (newest first); POST
-/// `create` returns a signed upload URL for the browser, `submit` queues the
+/// `create` returns one signed upload URL per 45 MiB part (Free-plan object
+/// limit is 50 MB), `submit` queues the
 /// worker verification, `publish`/`rollback` queue a publish job. Permission
 /// (release.landing.publish), MFA, state checks and audit are enforced by the
 /// database functions; the APK itself is verified by the admin worker.
@@ -39,10 +40,25 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
       );
     }
     final path = landingUploadPath(result);
+    final count = landingCreatedPartCount(
+      result,
+      command.arguments['p_bytes'] as int,
+    );
+    final parts = <Map<String, Object>>[];
+    for (var index = 0; index < count; index++) {
+      parts.add({
+        'index': index,
+        'uploadUrl': await gateway.signLandingUpload(
+          token,
+          landingPartPath(path, index),
+        ),
+      });
+    }
     return Response.json(
       body: {
         'id': result['id'],
-        'uploadUrl': await gateway.signLandingUpload(token, path),
+        'partBytes': landingApkPartBytes,
+        'parts': parts,
       },
       headers: {'cache-control': 'no-store'},
     );

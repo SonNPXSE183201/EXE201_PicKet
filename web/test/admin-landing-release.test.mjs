@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LANDING_APK_MAX_BYTES, LANDING_RELEASE_PAGE_SIZE, LANDING_RELEASE_PERMISSION, canPublishLanding, formatMegabytes,
+  LANDING_APK_MAX_BYTES, LANDING_APK_PART_BYTES, LANDING_RELEASE_PAGE_SIZE, planUploadParts, uploadedBytes, LANDING_RELEASE_PERMISSION, canPublishLanding, formatMegabytes,
   landingHasPendingJob, landingPage, landingRowAction, landingStatusView, validateApkFile, validateNotes,
 } from '../src/features/admin/landing-release.ts';
 import {LANDING_PUBLISH_PERMISSION, canViewAdminSection} from '../src/features/admin/admin-permissions.ts';
@@ -60,4 +60,26 @@ test('paging and sizes', () => {
   assert.equal(landingPage(undefined), 0);
   assert.equal(formatMegabytes(63_297_701), '63,3 MB');
   assert.equal(formatMegabytes(null), '—');
+});
+
+test('large APKs are split into parts under the 50 MB object cap', () => {
+  assert.ok(LANDING_APK_PART_BYTES < 50_000_000);
+  const size = 102_907_688;
+  const urls = [2, 0, 1].map((index) => ({index, uploadUrl: `https://x.supabase.co/storage/v1/object/upload/sign/b/p.part00${index}?token=t`}));
+  const parts = planUploadParts(size, LANDING_APK_PART_BYTES, urls);
+  assert.deepEqual(parts.map((p) => p.index), [0, 1, 2]);
+  assert.equal(parts[0].start, 0);
+  assert.equal(parts[1].start, LANDING_APK_PART_BYTES);
+  assert.equal(parts[2].end, size);
+  assert.ok(parts.every((p) => p.end - p.start <= LANDING_APK_PART_BYTES));
+  assert.equal(parts.reduce((sum, p) => sum + p.end - p.start, 0), size);
+  assert.equal(uploadedBytes(parts, 0, 10), 10);
+  assert.equal(uploadedBytes(parts, 2, 5), 2 * LANDING_APK_PART_BYTES + 5);
+  assert.equal(uploadedBytes(parts, 3, 0), size);
+  // Wrong count, missing index, oversize parts or non-HTTPS URLs are refused.
+  assert.throws(() => planUploadParts(size, LANDING_APK_PART_BYTES, urls.slice(0, 2)), /plan/);
+  assert.throws(() => planUploadParts(size, LANDING_APK_PART_BYTES, [urls[0], urls[0], urls[1]]), /plan/);
+  assert.throws(() => planUploadParts(size, 60 * 1024 * 1024, urls.slice(0, 2)), /plan/);
+  assert.throws(() => planUploadParts(10, LANDING_APK_PART_BYTES, [{index: 0, uploadUrl: 'http://evil.example/x'}]), /plan/);
+  assert.equal(planUploadParts(10, LANDING_APK_PART_BYTES, [{index: 0, uploadUrl: 'http://127.0.0.1:54321/x'}]).length, 1);
 });

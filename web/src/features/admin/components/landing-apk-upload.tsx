@@ -4,24 +4,25 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { AdminIcon } from "../ui/admin-icon";
 import { Field, Progress } from "../ui/paper";
-import { LANDING_APK_MIME, LANDING_NOTES_MAX, formatMegabytes, validateApkFile, validateNotes } from "../landing-release";
+import { LANDING_APK_PART_MIME, LANDING_NOTES_MAX, LANDING_PART_ATTEMPTS, formatMegabytes, planUploadParts, uploadedBytes, validateApkFile, validateNotes, type UploadPart } from "../landing-release";
 import { createLandingUploadAction, submitLandingUploadAction } from "../landing-release-actions";
 
-type Phase = { kind: "idle" } | { kind: "uploading"; sent: number; total: number } | { kind: "submitting" } | { kind: "done" } | { kind: "error"; message: string };
+type Phase = { kind: "idle" } | { kind: "uploading"; sent: number; total: number; part: number; parts: number; attempt: number } | { kind: "submitting" } | { kind: "done" } | { kind: "error"; message: string };
 
-/* PUT the APK straight to the signed Storage URL so the large file never passes through Next.js
-   or the API; XMLHttpRequest is used because fetch has no upload progress. */
-function putWithProgress(url: string, file: File, onProgress: (sent: number) => void) {
+/* PUT one part straight to its signed Storage URL so the large file never passes through Next.js
+   or the API; XMLHttpRequest is used because fetch has no upload progress. Parts are 45 MiB
+   slices (Supabase Free plan: 50 MB per object); the worker joins them before verifying. */
+function putWithProgress(url: string, body: Blob, onProgress: (sent: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
-    xhr.setRequestHeader("content-type", LANDING_APK_MIME);
+    xhr.setRequestHeader("content-type", LANDING_APK_PART_MIME);
     xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (event) => onProgress(event.loaded);
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(String(xhr.status))));
     xhr.onerror = () => reject(new Error("network"));
     xhr.onabort = () => reject(new Error("abort"));
-    xhr.send(file);
+    xhr.send(body);
   });
 }
 
@@ -38,13 +39,30 @@ export function LandingApkUpload({ disabled }: { disabled: boolean }) {
   async function upload(event: React.FormEvent) {
     event.preventDefault();
     if (!file || fileError || notesError || busy) return;
-    setPhase({ kind: "uploading", sent: 0, total: file.size });
+    setPhase({ kind: "uploading", sent: 0, total: file.size, part: 0, parts: 0, attempt: 1 });
     const created = await createLandingUploadAction({ bytes: file.size, notes });
     if ("error" in created) return setPhase({ kind: "error", message: created.error });
+    let parts: UploadPart[];
     try {
-      await putWithProgress(created.uploadUrl, file, (sent) => setPhase({ kind: "uploading", sent, total: file.size }));
+      parts = planUploadParts(file.size, created.partBytes, created.parts);
     } catch {
-      return setPhase({ kind: "error", message: "Tải lên bị gián đoạn. Kiểm tra mạng rồi thử lại." });
+      return setPhase({ kind: "error", message: "Máy chủ trả về kế hoạch tải lên không hợp lệ. Thử lại sau." });
+    }
+    // Sequential parts; a failed part is retried before giving up.
+    for (const part of parts) {
+      let uploaded = false;
+      for (let attempt = 1; attempt <= LANDING_PART_ATTEMPTS && !uploaded; attempt++) {
+        const progress = (sent: number) => setPhase({ kind: "uploading", sent: uploadedBytes(parts, part.index, sent), total: file.size, part: part.index, parts: parts.length, attempt });
+        progress(0);
+        try {
+          await putWithProgress(part.uploadUrl, file.slice(part.start, part.end), progress);
+          uploaded = true;
+        } catch {
+          if (attempt === LANDING_PART_ATTEMPTS) {
+            return setPhase({ kind: "error", message: `Phần ${part.index + 1}/${parts.length} tải lên thất bại sau ${LANDING_PART_ATTEMPTS} lần thử. Kiểm tra mạng rồi tải lại.` });
+          }
+        }
+      }
     }
     setPhase({ kind: "submitting" });
     const submitted = await submitLandingUploadAction(created.id);
@@ -77,7 +95,7 @@ export function LandingApkUpload({ disabled }: { disabled: boolean }) {
       {phase.kind === "uploading" && (
         <div aria-live="polite">
           <Progress value={phase.sent} max={phase.total} />
-          <p className="ap-card-note">Đã tải {formatMegabytes(phase.sent)} / {formatMegabytes(phase.total)}. Giữ trang này mở cho tới khi xong.</p>
+          <p className="ap-card-note">Đã tải {formatMegabytes(phase.sent)} / {formatMegabytes(phase.total)}{phase.parts > 1 ? ` · phần ${phase.part + 1}/${phase.parts}` : ""}{phase.attempt > 1 ? ` · thử lại lần ${phase.attempt}` : ""}. Giữ trang này mở cho tới khi xong.</p>
         </div>
       )}
       {phase.kind === "submitting" && <p className="ap-card-note" role="status">Đang gửi yêu cầu kiểm tra…</p>}

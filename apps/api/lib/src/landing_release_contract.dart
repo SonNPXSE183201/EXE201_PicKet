@@ -10,6 +10,31 @@ const landingApkMaxBytes = 150 * 1024 * 1024;
 /// Private bucket that receives admin uploads.
 const landingApkBucket = 'landing-apk-uploads';
 
+/// Size of one uploaded part (45 MiB): the Supabase Free plan caps every
+/// stored object at 50 MB, so the browser uploads the APK in parts that the
+/// admin worker joins before verifying.
+const landingApkPartBytes = 45 * 1024 * 1024;
+
+/// Number of parts for a declared size (1–4 for at most 150 MiB).
+int landingPartCount(int bytes) =>
+    (bytes + landingApkPartBytes - 1) ~/ landingApkPartBytes;
+
+/// Deterministic, zero-padded part object name: `<path>.part000`.
+String landingPartPath(String path, int index) =>
+    '$path.part${index.toString().padLeft(3, '0')}';
+
+/// Part count returned by `landing_release_create`, checked against the
+/// declared size so the API never signs more parts than the database allows.
+int landingCreatedPartCount(Map<String, dynamic> created, int bytes) {
+  final count = created['partCount'];
+  if (count is! int ||
+      count != landingPartCount(bytes) ||
+      created['partBytes'] != landingApkPartBytes) {
+    throw const FormatException('Invalid upload part count.');
+  }
+  return count;
+}
+
 final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
 );
