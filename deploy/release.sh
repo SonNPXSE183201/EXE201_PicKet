@@ -58,11 +58,13 @@ for f in compose.production.yml deploy/Caddyfile deploy/admin-worker/Dockerfile 
 done
 
 # Directory sync: rsync when available, otherwise copy into a fresh sibling and swap it in.
+# --checksum: rsync's default quick check skips files whose size and mtime match, which would
+# keep stale worker code when a changed file happens to have the same size and timestamp.
 sync_dir() {
   local from=$1 to=$2
   if command -v rsync >/dev/null 2>&1; then
     mkdir -p "$to"
-    rsync -a --delete --exclude '__pycache__/' "$from/" "$to/"
+    rsync -a --checksum --delete --exclude '__pycache__/' "$from/" "$to/"
   else
     local tmp="$to.sync.$$"
     rm -rf "$tmp"
