@@ -123,6 +123,52 @@ Giữ image/tag ổn định trước mỗi lần nâng cấp để rollback. D�
 Supabase nên rollback container không rollback database migration; migration
 production phải luôn backward-compatible trong cửa sổ rollback.
 
+### Deploy tự động bằng `deploy/release.sh`
+
+Workflow `Deploy production` chép source (`git archive`) và `deploy/release.sh`
+lên VPS rồi chạy `release.sh <tag> /tmp/source.tar.gz`; có thể chạy tay với đúng
+hai tham số đó. Mỗi lần chạy dùng thư mục `/opt/picket/releases/<tag>/`:
+
+1. Sao lưu cấu hình đang chạy vào `backup/` (`compose.production.yml`,
+   `Caddyfile`, cả thư mục `admin-worker/`) và `env.before`.
+2. Kiểm tra compose mới bằng `docker compose ... config --quiet` với file env
+   thật; nếu Caddyfile đổi thì `caddy validate` bản mới bên trong container caddy
+   đang chạy. Lỗi ở bước này không chạm vào file live hay container.
+3. Build `picket-api:<tag>`, `picket-web:<tag>`, `picket-admin-worker:<tag>`;
+   log từng build ở `build-<service>.log`.
+4. Đồng bộ từ source vào `/opt/picket`: `compose.production.yml`,
+   `deploy/Caddyfile` (ghi đè tại chỗ để bind mount thấy nội dung mới) và
+   `deploy/admin-worker/` (rsync `--delete`, bỏ qua `__pycache__`).
+5. Đổi ba dòng `PICKET_API_IMAGE`, `PICKET_WEB_IMAGE`,
+   `PICKET_ADMIN_WORKER_IMAGE` (thêm dòng nếu thiếu), `up -d --no-deps --no-build`
+   cho `api web` và `admin-worker` (profile `admin`), rồi `caddy reload` nếu
+   Caddyfile đổi — không restart caddy.
+6. Kiểm tra 3 URL (policy, forecast, `/register`) và `admin-worker` phải
+   `running`, không restart sau ~20 giây.
+7. Thành công: in tóm tắt image và file nào đã đổi, rồi dọn image cũ (giữ 5 tag
+   mới nhất mỗi repo cùng mọi image env/container đang dùng) và build cache cũ
+   hơn 7 ngày. Đặt `PICKET_PRUNE=0` để bỏ bước dọn.
+
+**Rollback tự động:** mọi lỗi sau khi đổi file/container (health, worker
+crash-loop, `up` lỗi) khôi phục `env.before`, compose, Caddyfile và thư mục
+admin-worker từ `backup/`, `up` lại api/web/admin-worker bằng image cũ,
+`caddy reload` nếu Caddyfile đã đổi, in danh sách đã khôi phục và thoát khác 0.
+Rollback tay về một release cũ: chép lại các file trong
+`releases/<tag>/backup/` và `env.before` rồi chạy cùng các lệnh `up`/`reload`.
+
+**Vẫn phải làm tay:**
+
+- Thêm **secret/biến mới** vào `deploy/.env.production` trước khi merge code cần
+  chúng (script chỉ sửa các dòng `PICKET_*_IMAGE`; compose mới thiếu biến bắt buộc
+  sẽ dừng ở bước kiểm tra).
+- Cập nhật OCR (`ocr-provider`, `ocr-worker`), `learning-worker`, landing
+  `apps/landing/dist`, `deploy/secrets`, volume. Nếu compose đổi định nghĩa
+  `caddy`/OCR, script chỉ in cảnh báo; chạy `up -d <service>` bằng tay.
+- Migration Supabase chạy ở workflow (`SUPABASE_DB_URL`), không trong script.
+
+Kiểm thử offline (docker/curl giả): `bash deploy/tests/release_test.sh`, chạy
+trong job `deployment` của CI.
+
 ### Phát hành APK landing từ trang quản trị
 
 Admin có quyền `release.landing.publish` (và MFA) tải APK ở **Cấu hình ứng dụng ›

@@ -1,6 +1,8 @@
 name: Deploy production
 
-# Deploys api + web to the VPS after "Validate Picket source" passes on main.
+# Deploys to the VPS after "Validate Picket source" passes on main: deploy/release.sh syncs
+# compose.production.yml, deploy/Caddyfile and deploy/admin-worker/, builds api, web and
+# admin-worker images, switches them and rolls everything back on a failed health check.
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   DEPLOY_SSH_KEY      private key allowed to log in as DEPLOY_USER (no passphrase)
 #   DEPLOY_HOST         VPS address

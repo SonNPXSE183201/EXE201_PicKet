@@ -99,6 +99,8 @@ jobs:
         run: docker build --build-arg PRELOAD_MODELS=0 --tag picket-ocr-provider:ci .
       - name: Validate production Compose
         run: docker compose --env-file deploy/.env.production.example -f compose.production.yml config --quiet
+      - name: Test deploy/release.sh with stubbed docker
+        run: bash -n deploy/release.sh && bash deploy/tests/release_test.sh
   expo:
     runs-on: ubuntu-latest
     defaults:
