@@ -55,11 +55,12 @@ function errorStatus(error: unknown): number {
   return typeof status === "number" ? status : 0;
 }
 
-export const codeRestartMessage = "Mã đã hết hạn, hãy gửi lại mã.";
+export const codeRestartMessage = "Mã đã hết hạn. Hãy gửi lại mã.";
 
 /**
- * 403 "Request a new code first.": the server-side start (or reset-start) is older than
- * 15 minutes or was already used. The flow restarts from the phone step.
+ * 403 "Request a new code first." (the server-side start or reset-start is older than
+ * 15 minutes or was already used) or "Code expired. Request a new code." (the code was
+ * confirmed after its 60 s window). The flow restarts from the phone step.
  */
 export function isPhoneCodeRestartError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String((error as { message?: unknown } | null | undefined)?.message ?? "");

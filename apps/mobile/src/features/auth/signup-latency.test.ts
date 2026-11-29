@@ -5,7 +5,7 @@ import { createEmailCodeDelivery, emailCodeErrorFor, emailCodeStateFor } from ".
 import { initialOtpState, otpReducer, shouldAutoSubmitOtp, type OtpState } from "./otp-state";
 import { createSignupVerificationLoader, emailOnlyVerification, shownSignupMethod, type SignupChannelsStorage } from "./signup-channels";
 
-const typed = (value: string): OtpState => otpReducer(initialOtpState(0), { type: "input", value });
+const typed = (value: string): OtpState => otpReducer(initialOtpState(), { type: "input", value });
 
 test("auto-submit fires on the 6th digit once per code and only after the code was sent", () => {
   assert.equal(shouldAutoSubmitOtp(typed("12345"), true, null), false);
@@ -44,7 +44,7 @@ test("email code send: the OTP screen opens while sending, then shows the result
   const error = Object.assign(new Error("email rate limit exceeded"), { status: 429 });
   fail(error);
   await delivery.delivered();
-  assert.deepEqual(delivery.snapshot(), { status: "failed", email: "a@picket.test", error });
+  assert.deepEqual(delivery.snapshot(), { status: "failed", email: "a@picket.test", error, sentAt: null });
   assert.equal(emailCodeStateFor(delivery.snapshot(), "a@picket.test"), "failed");
 
   let ok: () => void = () => undefined;
@@ -65,7 +65,7 @@ test("email code send: a late result after 'Đổi email' or a newer send is ign
   delivery.reset();
   failOld(new Error("late"));
   await delivery.delivered();
-  assert.deepEqual(delivery.snapshot(), { status: "idle", email: null, error: null });
+  assert.deepEqual(delivery.snapshot(), { status: "idle", email: null, error: null, sentAt: null });
 
   let finishFirst: () => void = () => undefined;
   delivery.start("a@picket.test", () => new Promise<void>((resolve) => {

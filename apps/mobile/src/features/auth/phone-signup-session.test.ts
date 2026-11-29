@@ -9,7 +9,14 @@ import {
   startAndAwaitDelivery,
   type PhoneAuthDriver,
   type PhoneAuthEvent,
+  type PhoneSignupSnapshot,
 } from "./phone-signup-session";
+
+/** Snapshot fields other than the send time (covered by its own test). */
+function withoutSentAt(snapshot: PhoneSignupSnapshot): Omit<PhoneSignupSnapshot, "sentAt"> {
+  const { sentAt: _sentAt, ...rest } = snapshot;
+  return rest;
+}
 
 function fakeDriver(options: { currentUserToken?: string | null } = {}) {
   const calls: { phone: string; forceResend: boolean; emit(event: PhoneAuthEvent): void; fail(error: unknown): void }[] = [];
@@ -86,11 +93,11 @@ test("SMS sign-up: API start, Firebase code, one sign-in, then account + session
   await assert.rejects(session.complete("PicketPassword1!"), PhoneSignupStepError);
   // The code screen opens as soon as the API accepted the number; Firebase is still sending.
   assert.equal(await session.start("+84912345678"), true);
-  assert.deepEqual(session.snapshot(), { step: "sending", phone: "+84912345678", autoCode: null, sendError: null });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "sending", phone: "+84912345678", autoCode: null, sendError: null });
   await assert.rejects(session.confirm("123456"), PhoneSignupStepError, "no sign-in before CODE_SENT");
   fake.calls[0].emit({ state: "sent", verificationId: "v1", code: null });
   await session.delivered();
-  assert.deepEqual(session.snapshot(), { step: "code-sent", phone: "+84912345678", autoCode: null, sendError: null });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "code-sent", phone: "+84912345678", autoCode: null, sendError: null });
 
   await assert.rejects(session.confirm("000000"), (error: { code?: string }) => error.code === "auth/invalid-verification-code");
   assert.equal(session.snapshot().step, "code-sent");
@@ -187,7 +194,7 @@ test("Android instant verification (no code, no verificationId) uses the signed-
   fake.calls[0].emit({ state: "verified", verificationId: null, code: null });
   await started;
   await session.delivered();
-  assert.deepEqual(session.snapshot(), { step: "verified", phone: "+84912345678", autoCode: null, sendError: null });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "verified", phone: "+84912345678", autoCode: null, sendError: null });
   assert.equal(fake.signIns(), 0, "no credential sign-in without a code");
   assert.equal(await session.confirm("123456"), "instant-token", "a late manual confirm reuses the instant token");
   await session.complete("PicketPassword1!");
@@ -314,7 +321,7 @@ test("a Firebase error after the code screen opened becomes send-failed; resend 
   const quota = { code: "auth/quota-exceeded" };
   fake.calls[0].emit({ state: "error", verificationId: null, code: null, error: quota });
   await session.delivered();
-  assert.deepEqual(session.snapshot(), { step: "send-failed", phone: "+84912345678", autoCode: null, sendError: quota });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "send-failed", phone: "+84912345678", autoCode: null, sendError: quota });
   await assert.rejects(session.confirm("123456"), PhoneSignupStepError);
 
   assert.equal(await session.resend(), true);
@@ -426,10 +433,46 @@ test("a failed resend keeps the code that was already sent usable", async () => 
   const tooMany = { code: "auth/too-many-requests" };
   fake.calls[1].emit({ state: "error", verificationId: null, code: null, error: tooMany });
   await session.delivered();
-  assert.deepEqual(session.snapshot(), { step: "code-sent", phone: "+84912345678", autoCode: null, sendError: tooMany });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "code-sent", phone: "+84912345678", autoCode: null, sendError: tooMany });
   assert.equal(await session.confirm("123456"), "token:v1:123456", "the first SMS code still signs in");
   assert.equal(session.snapshot().sendError, null);
 });
+test("the 60 s code window starts when Firebase sent the SMS and restarts on a forced resend", async () => {
+  const fake = fakeDriver();
+  let clock = 1_000;
+  const starts: string[] = [];
+  const session = createPhoneSignupSession({
+    driver: () => fake.driver,
+    api: () => ({ ...okSignupApi(), phoneSignupStart: async (phone: string) => { starts.push(phone); return { ok: true }; } }),
+    setSession: async () => undefined,
+    now: () => clock,
+  });
+  await session.start("+84912345678");
+  assert.equal(session.snapshot().sentAt, null, "no window while the device check runs");
+  clock = 30_000;
+  fake.calls[0].emit({ state: "sent", verificationId: "v1", code: null });
+  await session.delivered();
+  assert.equal(session.snapshot().sentAt, 30_000);
+
+  clock = 95_000;
+  assert.equal(await session.resend(), true);
+  assert.equal(fake.calls[1].forceResend, true, "Firebase is asked for a new SMS");
+  assert.equal(starts.length, 2, "the API reserves the number again (new server-side window)");
+  assert.equal(session.snapshot().sentAt, 30_000, "the old code still counts while resending");
+  clock = 97_000;
+  fake.calls[1].emit({ state: "sent", verificationId: "v2", code: null });
+  await session.delivered();
+  assert.equal(session.snapshot().sentAt, 97_000);
+
+  clock = 200_000;
+  await session.resend();
+  fake.calls[2].emit({ state: "error", verificationId: null, code: null, error: { code: "auth/too-many-requests" } });
+  await session.delivered();
+  assert.equal(session.snapshot().sentAt, 97_000, "a failed resend keeps the expired window");
+  session.reset();
+  assert.equal(session.snapshot().sentAt, null);
+});
+
 function signupSessionWith(fake: ReturnType<typeof fakeDriver>) {
   return createPhoneSignupSession({
     driver: () => fake.driver,
@@ -469,7 +512,7 @@ test("startAndAwaitDelivery keeps the user on the form when Firebase refuses the
   fake.calls[0].emit({ state: "error", verificationId: null, code: null, error });
   assert.deepEqual(await pending, { status: "failed", error });
   // Reset, so the code screen would redirect back and a new tap starts cleanly.
-  assert.deepEqual(session.snapshot(), { step: "idle", phone: null, autoCode: null, sendError: null });
+  assert.deepEqual(withoutSentAt(session.snapshot()), { step: "idle", phone: null, autoCode: null, sendError: null });
 
   const retry = startAndAwaitDelivery(session, "+84912345678");
   await untilFirebaseCalled(fake, 2);

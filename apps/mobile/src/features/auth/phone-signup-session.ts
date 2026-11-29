@@ -67,6 +67,8 @@ export type PhoneSignupSnapshot = {
   phone: string | null;
   autoCode: string | null;
   sendError: unknown;
+  /** When the code that can be entered now was sent (its 60 s window starts here). */
+  sentAt: number | null;
 };
 
 export const phoneAutoVerifyTimeoutSeconds = 60;
@@ -148,21 +150,24 @@ type FlowApi = {
 function createPhoneVerificationSession(deps: {
   driver: () => PhoneAuthDriver | null;
   api: () => FlowApi | null;
+  now?: () => number;
 }) {
+  const now = deps.now ?? Date.now;
   let phone: string | null = null;
   let verificationId: string | null = null;
   let idToken: string | null = null;
   let autoCode: string | null = null;
   let sendError: unknown = null;
+  let sentAt: number | null = null;
   let step: PhoneSignupStep = "idle";
   let generation = 0;
   let confirming: Promise<string> | null = null;
   let completing: Promise<void> | null = null;
   let delivering: Promise<void> = Promise.resolve();
-  let snapshot: PhoneSignupSnapshot = { step, phone, autoCode, sendError };
+  let snapshot: PhoneSignupSnapshot = { step, phone, autoCode, sendError, sentAt };
   const listeners = new Set<() => void>();
   const emit = () => {
-    snapshot = { step, phone, autoCode, sendError };
+    snapshot = { step, phone, autoCode, sendError, sentAt };
     listeners.forEach((listener) => listener());
   };
   /** Firebase is (or was) working on this send: late events may still apply. */
@@ -247,6 +252,8 @@ function createPhoneVerificationSession(deps: {
         if (!verificationId) throw new PhoneSignupStepError("instant-unavailable");
       }
       step = "code-sent";
+      // A new code: its 60 s window starts now (a failed resend keeps the old time).
+      sentAt = now();
       emit();
     } catch (error) {
       perfLog("firebase-send-failed", startedAt);
@@ -283,6 +290,7 @@ function createPhoneVerificationSession(deps: {
     // A resend lost the race to a confirm of the previous code: keep that verification.
     if (current !== generation || (forceResend && step === "verified")) return false;
     const previousId = forceResend && step === "code-sent" ? verificationId : null;
+    if (!previousId) sentAt = null;
     phone = nextPhone;
     verificationId = idToken = autoCode = null;
     sendError = null;
@@ -366,6 +374,7 @@ function createPhoneVerificationSession(deps: {
         step = "completed";
         phone = verificationId = idToken = autoCode = null;
         sendError = null;
+        sentAt = null;
         emit();
         void driver?.cleanup().catch(() => undefined);
       }).finally(() => {
@@ -379,6 +388,7 @@ function createPhoneVerificationSession(deps: {
       const hadFirebaseUser = step === "verified";
       phone = verificationId = idToken = autoCode = null;
       sendError = null;
+      sentAt = null;
       step = "idle";
       confirming = null;
       emit();
@@ -424,9 +434,11 @@ export function createPhoneSignupSession(deps: {
   driver: () => PhoneAuthDriver | null;
   api: () => PhoneSignupApi | null;
   setSession(tokens: { access_token: string; refresh_token: string }): Promise<void>;
+  now?: () => number;
 }): PhoneVerificationSession {
   return createPhoneVerificationSession({
     driver: deps.driver,
+    now: deps.now,
     api() {
       const api = deps.api();
       if (!api) return null;
@@ -451,9 +463,11 @@ export function createPhoneSignupSession(deps: {
 export function createPhoneResetSession(deps: {
   driver: () => PhoneAuthDriver | null;
   api: () => PhoneResetApi | null;
+  now?: () => number;
 }): PhoneVerificationSession {
   return createPhoneVerificationSession({
     driver: deps.driver,
+    now: deps.now,
     api() {
       const api = deps.api();
       if (!api) return null;

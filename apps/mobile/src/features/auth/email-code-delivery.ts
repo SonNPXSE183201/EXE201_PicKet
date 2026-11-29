@@ -8,11 +8,17 @@ import { timed } from "./perf-log";
  * "sending", then the result or the error, while the request is in flight.
  */
 export type EmailCodeStatus = "idle" | "sending" | "sent" | "failed";
-export type EmailCodeSnapshot = { status: EmailCodeStatus; email: string | null; error: unknown };
+export type EmailCodeSnapshot = {
+  status: EmailCodeStatus;
+  email: string | null;
+  error: unknown;
+  /** When the code that can be entered now was sent (its 60 s window starts here). */
+  sentAt: number | null;
+};
 
-export function createEmailCodeDelivery() {
+export function createEmailCodeDelivery(now: () => number = Date.now) {
   let generation = 0;
-  let snapshot: EmailCodeSnapshot = { status: "idle", email: null, error: null };
+  let snapshot: EmailCodeSnapshot = { status: "idle", email: null, error: null, sentAt: null };
   let delivering: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
   const set = (next: EmailCodeSnapshot) => {
@@ -38,15 +44,16 @@ export function createEmailCodeDelivery() {
       if (snapshot.status === "sending" && snapshot.email === email) return false;
       // A resend after a code already went out: if it fails, that code still works.
       const resend = snapshot.status === "sent" && snapshot.email === email;
+      const previousSentAt = resend ? snapshot.sentAt : null;
       const current = ++generation;
-      set({ status: "sending", email, error: null });
+      set({ status: "sending", email, error: null, sentAt: previousSentAt });
       delivering = timed("email-send", () => send(email)).then(
         () => {
-          if (current === generation) set({ status: "sent", email, error: null });
+          if (current === generation) set({ status: "sent", email, error: null, sentAt: now() });
         },
         (error: unknown) => {
           // "sent" with an error: the resend failed, the earlier code can still be entered.
-          if (current === generation) set({ status: resend ? "sent" : "failed", email, error });
+          if (current === generation) set({ status: resend ? "sent" : "failed", email, error, sentAt: previousSentAt });
         },
       );
       return true;
@@ -58,7 +65,7 @@ export function createEmailCodeDelivery() {
     /** "Đổi email" or leaving: a late result of the old send is ignored. */
     reset() {
       generation++;
-      set({ status: "idle", email: null, error: null });
+      set({ status: "idle", email: null, error: null, sentAt: null });
     },
   };
 }
@@ -68,6 +75,11 @@ export type EmailCodeDelivery = ReturnType<typeof createEmailCodeDelivery>;
 /** Why the latest send for `email` failed, if it did (also a failed resend, see `start`). */
 export function emailCodeErrorFor(snapshot: EmailCodeSnapshot, email: string): unknown {
   return snapshot.email === email ? snapshot.error : null;
+}
+
+/** When the current code for `email` was sent; null when unknown (no send tracked for it). */
+export function emailCodeSentAtFor(snapshot: EmailCodeSnapshot, email: string): number | null {
+  return snapshot.email === email ? snapshot.sentAt : null;
 }
 
 /** OTP screen state for `email`: a send for another address (or none) counts as already sent. */

@@ -33,8 +33,6 @@ import {
   initialOtpState,
   otpMaxAttempts,
   otpReducer,
-  otpResendCooldownMs,
-  resendSecondsLeft,
 } from "./otp-state";
 
 test("password rules follow the API policy, including every listed symbol", () => {
@@ -126,8 +124,7 @@ test("Firebase and API sign-up errors map to Vietnamese copy", () => {
 });
 
 test("OTP step counts wrong codes, locks, and resets on resend", () => {
-  let state = initialOtpState(1000);
-  assert.equal(resendSecondsLeft(state, 1000), otpResendCooldownMs / 1000);
+  let state = initialOtpState();
   assert.equal(formatCountdown(45), "0:45");
   state = otpReducer(state, { type: "input", value: "12a34" });
   assert.equal(state.code, "1234");
@@ -145,11 +142,10 @@ test("OTP step counts wrong codes, locks, and resets on resend", () => {
   }
   assert.equal(state.status, "locked");
   assert.equal(otpReducer(state, { type: "submit" }), state);
-  state = otpReducer(state, { type: "resent", now: 5000 });
+  state = otpReducer(state, { type: "resent" });
   assert.equal(state.attemptsLeft, otpMaxAttempts);
   assert.equal(state.status, "editing");
   assert.equal(state.code, "");
-  assert.equal(resendSecondsLeft(state, 5000 + otpResendCooldownMs), 0);
   state = otpReducer(otpReducer(otpReducer(state, { type: "input", value: "654321" }), { type: "submit" }), { type: "verified" });
   assert.equal(otpReducer(state, { type: "wrongCode" }), state);
   assert.equal(otpReducer(state, { type: "input", value: "1" }), state);
@@ -175,7 +171,13 @@ test("phone flow errors: 403 'Request a new code first.' restarts, recovery maps
   const disabled = Object.assign(new Error("SMS verification is disabled."), { status: 403 });
   assert.equal(isPhoneCodeRestartError(restart), true);
   assert.equal(isPhoneCodeRestartError(disabled), false);
-  assert.equal(codeRestartMessage, "Mã đã hết hạn, hãy gửi lại mã.");
+  assert.equal(codeRestartMessage, "Mã đã hết hạn. Hãy gửi lại mã.");
+  // The API answers a code confirmed after its 60 s window (+ grace) the same way.
+  const expired = Object.assign(new Error("Code expired. Request a new code."), { status: 403 });
+  assert.equal(isPhoneCodeRestartError(expired), true);
+  assert.equal(phoneSignupCompleteErrorMessage(expired), "Mã đã hết hạn. Hãy gửi lại mã.");
+  assert.equal(phoneResetErrorMessage(expired), "Mã đã hết hạn. Hãy gửi lại mã.");
+  assert.equal(phoneFlowRestartsFromPhone(expired), true);
   assert.equal(phoneSignupCompleteErrorMessage(restart), codeRestartMessage);
   assert.equal(phoneSignupCompleteErrorMessage(disabled), "Đăng ký bằng SMS đang tạm tắt. Hãy đăng ký bằng email.");
   assert.equal(phoneResetErrorMessage(restart), codeRestartMessage);

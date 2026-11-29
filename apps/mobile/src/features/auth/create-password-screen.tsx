@@ -1,6 +1,7 @@
 import { Redirect, router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
+import { picketApi } from "@/core/api/client";
 import { routes } from "@/core/navigation/routes";
 import { useAuth } from "./auth-context";
 import { authErrorMessage } from "./auth-errors";
@@ -17,8 +18,9 @@ import {
   PasswordRuleList,
   PasswordVisibilityToggle,
 } from "./auth-figma";
+import { cancelPendingEmailSignup } from "./email-signup-cancel";
 import { newPasswordIssue } from "./password-rules";
-import { createPasswordMode } from "./password-setup-gate";
+import { createPasswordMode, passwordSetupMetadataKey } from "./password-setup-gate";
 import { phoneFlow, usePhoneFlow, type PhoneFlowPurpose } from "./phone-signup-store";
 import { phoneFlowRestartsFromPhone, phoneResetErrorMessage, phoneSignupCompleteErrorMessage } from "./signup-errors";
 
@@ -44,6 +46,9 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
       phoneVerified: phoneState.step === "verified" || phoneState.step === "completed",
     });
   const startRoute = resetting ? routes.forgotPassword : routes.register;
+  // An email OTP sign-up that has no password yet: the account is not finished, so
+  // leaving cancels it (the server deletes it only while it is still pending).
+  const pendingEmailSignup = mode === "session" && session?.user?.user_metadata?.[passwordSetupMetadataKey] === true;
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [visible, setVisible] = useState(false);
@@ -104,7 +109,15 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
     }
     running.current = true;
     setBusy("leave");
-    void signOut()
+    const api = picketApi;
+    const leaving = pendingEmailSignup
+      ? cancelPendingEmailSignup({
+        accessToken: session?.access_token ?? null,
+        cancel: api ? (token) => api.emailSignupCancel(token) : null,
+        signOut,
+      })
+      : signOut();
+    void leaving
       .catch((error) => setMessage(authErrorMessage(error)))
       .finally(() => {
         running.current = false;
@@ -131,7 +144,7 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
         {restart
           ? <AuthButton label="Gửi lại mã" onPress={leave} />
           : <AuthButton busy={busy === "save"} disabled={busy !== null} label={resetting ? "Đặt lại mật khẩu" : "Hoàn tất"} onPress={() => void submit()} />}
-        <AuthLink disabled={busy !== null} label={mode === "session" ? "Đăng xuất" : resetting ? "Quay lại" : "Hủy đăng ký"} onPress={leave} />
+        <AuthLink disabled={busy !== null} label={mode === "session" && !pendingEmailSignup ? "Đăng xuất" : resetting ? "Quay lại" : "Hủy đăng ký"} onPress={leave} />
       </>}
     >
       <AuthHero title={["Mật khẩu", "mới"]} subtitle={resetting ? "Đặt mật khẩu mới cho tài khoản của bạn." : "Đặt một mật khẩu bạn dễ nhớ."} />
