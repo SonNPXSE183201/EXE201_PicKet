@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import { mergePaymentCustomer, plansForCadence, tierOf, vietQrTransferContent } from "../src/features/billing/billing-plans.ts";
 
@@ -96,14 +96,19 @@ test("cancel acts at once and pending rows show a live countdown", () => {
   assert.match(panel, /Hết hạn sau "\}\s*<b role="timer"/);
 });
 
-test("history states use MDI icons and plan buttons are text only", () => {
+test("history states use the paper-cut state art and plan buttons are text only", () => {
   const icons = readFileSync(new URL("../src/features/billing/payment-phase-icon.tsx", import.meta.url), "utf8");
   for (const phase of ["pending", "verifying", "review", "paid", "expired", "cancelled"]) {
-    assert.match(icons, new RegExp(`\n  ${phase}:\n    "M`), phase);
+    const file = `/paper/payment/payment-${phase}-v1.webp`;
+    assert.match(icons, new RegExp(`${phase}: "${file}"`), phase);
+    assert.ok(statSync(new URL(`../public${file}`, import.meta.url)).size > 1000, file);
   }
   const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /<PaymentPhaseIcon phase=\{phase\} \/>/);
   assert.doesNotMatch(panel, /chevronRight/);
   const css = readFileSync(new URL("../src/features/billing/payment-panel.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /\.payment-plan\.is-current\s*\{[^}]*outline/);
+  assert.match(css, /html:has\(\.payment-dialog\[open\]\)[^{]*\{ overflow: hidden; \}/);
+  const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(dialog, /payment-dialog-icon|<Icon name="check" \/>/);
 });

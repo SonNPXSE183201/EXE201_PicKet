@@ -71,7 +71,6 @@ export function ConfirmPaymentDialog({
   return (
     <ModalDialog labelledBy="payment-confirm-title">
       <div className="payment-dialog-head">
-        <span className="payment-dialog-icon is-success"><Icon name="check" /></span>
         <div>
           <h2 id="payment-confirm-title">Xác nhận thanh toán</h2>
           <p>
@@ -135,7 +134,7 @@ export function ConfirmPaymentDialog({
           disabled={busy || !agreed || !validCode}
           onClick={() => onConfirm(code || undefined)}
         >
-          <Icon name="check" /> {busy ? "Đang tạo mã…" : "Xác nhận"}
+          {busy ? "Đang tạo mã…" : "Xác nhận"}
         </button>
       </div>
     </ModalDialog>
@@ -192,7 +191,6 @@ export function QrPaymentDialog({
     return (
       <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
         <div className="payment-dialog-head">
-          <span className="payment-dialog-icon is-success"><Icon name="check" /></span>
           <div>
             <h2 id="payment-qr-title">Thanh toán thành công</h2>
             <p>{tierName} đã được kích hoạt cho tài khoản của bạn. Cảm ơn bạn đã ủng hộ PicKet!</p>
@@ -209,7 +207,6 @@ export function QrPaymentDialog({
     return (
       <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
         <div className="payment-dialog-head">
-          <span className="payment-dialog-icon is-warning"><Icon name="alert" /></span>
           <div>
             <h2 id="payment-qr-title">
               {review ? "Khoản tiền cần đối soát" : phase === "cancelled" ? "Đã hủy thanh toán" : "Mã thanh toán đã hết hạn"}

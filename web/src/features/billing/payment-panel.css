@@ -25,7 +25,6 @@
 .billing-quota > span { display: block; height: 100%; border-radius: inherit; background: var(--mauve); }
 
 .payment-plan-icon,
-.payment-dialog-icon,
 .billing-current-icon {
   display: inline-grid;
   place-items: center;
@@ -124,18 +123,19 @@
 .payment-history li strong { font-size: 13px; line-height: 18px; color: var(--ink); }
 .payment-history li p { margin: 2px 0 0; font-size: 12px; line-height: 17px; color: var(--muted); }
 .payment-history li p b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
-.payment-history-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 10%, var(--paper)); color: var(--muted); }
-.payment-history-icon.phase-pending,
-.payment-history-icon.phase-verifying,
-.payment-history-icon.phase-review { background: var(--warning-surface); color: var(--warning); }
-.payment-history-icon.phase-paid { background: var(--success-surface); color: var(--success); }
-.payment-history-icon.phase-cancelled { background: var(--coral); color: var(--expense); }
+.payment-history-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; }
+.payment-history-icon img { display: block; width: 48px; height: 48px; }
 .payment-status { display: inline-flex; align-items: center; min-height: 26px; padding: 0 12px; border-radius: 13px; font-size: 12px; font-weight: 700; }
 .payment-status.tone-success { background: var(--success-surface); color: var(--success); }
 .payment-status.tone-warning { background: var(--warning-surface); color: var(--warning); }
 .payment-status.tone-muted { background: var(--surface); color: var(--muted); }
 
 /* Modal: <dialog>.showModal() makes the page behind it inert. */
+/* A payment dialog is modal: the page behind it must not scroll either. */
+html:has(.payment-dialog[open]),
+html:has(.payment-dialog[open]) body { overflow: hidden; }
+/* Keep the scrollbar's space so the page does not jump sideways. */
+html:has(.payment-dialog[open]) { scrollbar-gutter: stable; }
 .payment-dialog {
   width: min(472px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -155,8 +155,6 @@
 .payment-dialog-head { display: flex; gap: 16px; align-items: flex-start; }
 .payment-dialog-head h2 { margin: 2px 0 0; font-size: 18px; line-height: 25px; font-weight: 800; color: var(--ink); }
 .payment-dialog-head p { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--muted); }
-.payment-dialog-icon.is-success { background: var(--mint); color: var(--income); }
-.payment-dialog-icon.is-warning { background: var(--warning-surface); color: var(--warning); }
 
 .payment-order-lines { display: grid; gap: 0; margin: 20px 0 0; padding: 4px 16px; border-radius: 14px; background: var(--paper); }
 .payment-order-lines > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }

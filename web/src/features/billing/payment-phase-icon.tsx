@@ -1,33 +1,21 @@
+import Image from "next/image";
 import type { PaymentOrderPhase } from "@picket/domain";
 
-// Material Design Icons (the set the app uses through AppIcon), @mdi/svg 7.4.47.
-const PATHS: Record<PaymentOrderPhase, string> = {
-  // timer-sand
-  pending:
-    "M6,2H18V8H18V8L14,12L18,16V16H18V22H6V16H6V16L10,12L6,8V8H6V2M16,16.5L12,12.5L8,16.5V20H16V16.5M12,11.5L16,7.5V4H8V7.5L12,11.5M10,6H14V6.75L12,8.75L10,6.75V6Z",
-  // progress-clock
-  verifying:
-    "M13,2.03V2.05L13,4.05C17.39,4.59 20.5,8.58 19.96,12.97C19.5,16.61 16.64,19.5 13,19.93V21.93C18.5,21.38 22.5,16.5 21.95,11C21.5,6.25 17.73,2.5 13,2.03M11,2.06C9.05,2.25 7.19,3 5.67,4.26L7.1,5.74C8.22,4.84 9.57,4.26 11,4.06V2.06M4.26,5.67C3,7.19 2.25,9.04 2.05,11H4.05C4.24,9.58 4.8,8.23 5.69,7.1L4.26,5.67M2.06,13C2.26,14.96 3.03,16.81 4.27,18.33L5.69,16.9C4.81,15.77 4.24,14.42 4.06,13H2.06M7.1,18.37L5.67,19.74C7.18,21 9.04,21.79 11,22V20C9.58,19.82 8.23,19.25 7.1,18.37M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z",
-  // alert-circle-outline
-  review:
-    "M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z",
-  // check-circle-outline
-  paid:
-    "M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M12 20C7.59 20 4 16.41 4 12S7.59 4 12 4 20 7.59 20 12 16.41 20 12 20M16.59 7.58L10 14.17L7.41 11.59L6 13L10 17L18 9L16.59 7.58Z",
-  // clock-alert-outline
-  expired:
-    "M11 7V13L16.2 16.1L17 14.9L12.5 12.2V7H11M20 12V18H22V12H20M20 20V22H22V20H20M18 20C16.3 21.3 14.3 22 12 22C6.5 22 2 17.5 2 12S6.5 2 12 2C16.8 2 20.9 5.4 21.8 10H19.7C18.8 6.6 15.7 4 12 4C7.6 4 4 7.6 4 12S7.6 20 12 20C14.4 20 16.5 18.9 18 17.3V20Z",
-  // close-circle-outline
-  cancelled:
-    "M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2C6.47,2 2,6.47 2,12C2,17.53 6.47,22 12,22C17.53,22 22,17.53 22,12C22,6.47 17.53,2 12,2M14.59,8L12,10.59L9.41,8L8,9.41L10.59,12L8,14.59L9.41,16L12,13.41L14.59,16L16,14.59L13.41,12L16,9.41L14.59,8Z",
+// Paper-cut illustrations in the app's paper-v3 style (generated in Figma
+// "Picket – payment status assets"), one per order state.
+const ART: Record<PaymentOrderPhase, string> = {
+  pending: "/paper/payment/payment-pending-v1.webp",
+  verifying: "/paper/payment/payment-verifying-v1.webp",
+  review: "/paper/payment/payment-review-v1.webp",
+  paid: "/paper/payment/payment-paid-v1.webp",
+  expired: "/paper/payment/payment-expired-v1.webp",
+  cancelled: "/paper/payment/payment-cancelled-v1.webp",
 };
 
 export function PaymentPhaseIcon({ phase }: { phase: PaymentOrderPhase }) {
   return (
-    <span className={`payment-history-icon phase-${phase}`} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-        <path d={PATHS[phase]} />
-      </svg>
+    <span className="payment-history-icon" aria-hidden="true">
+      <Image src={ART[phase]} alt="" width={48} height={48} />
     </span>
   );
 }
