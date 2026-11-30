@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Deploy a release on the VPS from a source archive.
 #
-#   1. Back up the live compose.production.yml, deploy/Caddyfile, deploy/admin-worker/ and env file.
+#   1. Back up the live compose.production.yml, deploy/Caddyfile, deploy/admin-worker/, env file
+#      and the landing pages + launch-assets.
 #   2. Validate the new compose (and the new Caddyfile inside the running caddy container).
-#   3. Build picket-api, picket-web and picket-admin-worker images tagged <tag>.
-#   4. Sync compose.production.yml, deploy/Caddyfile and deploy/admin-worker/ into the live tree.
+#   3. Build picket-api, picket-web and picket-admin-worker images tagged <tag>, and render the
+#      landing pages (apps/landing, pages-only mode in a node container without network) for the
+#      APK that is live right now (apps/landing/dist/release.json).
+#   4. Sync compose.production.yml, deploy/Caddyfile, deploy/admin-worker/ and the landing pages
+#      + launch-assets into the live tree.
 #   5. Switch: pin the three image tags in the env file, recreate api, web and admin-worker,
 #      and gracefully `caddy reload` when the Caddyfile changed (caddy is never restarted).
 #   6. Health-check; on any failure after the switch, restore every backed-up file, re-up the
 #      old images, reload caddy if needed and exit non-zero.
 #
 # Never touched: secrets in deploy/.env.production (only the PICKET_*_IMAGE lines),
-# deploy/secrets, deploy/backups, apps/landing/dist, volumes and the OCR services.
+# deploy/secrets, deploy/backups, the published APK (apps/landing/dist/release.json and
+# downloads/, owned by the admin "Phát hành APK" flow), volumes and the OCR services.
 #
 # Usage (on the server): deploy/release.sh <tag> <path-to-source.tar.gz>
 # Used by .github/workflows/deploy-production.yml; safe to run by hand with the same arguments.
@@ -34,6 +39,9 @@ HEALTH_ATTEMPTS=${PICKET_HEALTH_ATTEMPTS:-60}
 WORKER_SETTLE_SECONDS=${PICKET_WORKER_SETTLE_SECONDS:-20}
 KEEP_IMAGES=${PICKET_KEEP_IMAGES:-5}
 PRUNE=${PICKET_PRUNE:-1}
+LIVE_LANDING=$BASE/apps/landing/dist
+LANDING_NODE_IMAGE=${PICKET_LANDING_NODE_IMAGE:-node:22-alpine}
+LANDING_PAGES=(index.html privacy.html account-deletion.html terms.html)
 
 API_IMAGE=picket-api:$TAG
 WEB_IMAGE=picket-web:$TAG
@@ -100,6 +108,25 @@ if [[ -d $LIVE_WORKER ]]; then
 fi
 install -m 600 "$ENV_FILE" "$RELEASE/env.before"
 
+# Landing: only when the live site has a published release and the source has the landing app.
+LANDING=0
+LANDING_CHANGED=0
+LANDING_SYNCED=0
+LANDING_ASSETS_EXISTED=0
+LANDING_OUT=$RELEASE/landing
+LANDING_MANIFEST=$RELEASE/landing-release.json
+if [[ -f $LIVE_LANDING/release.json && -f $SRC/apps/landing/scripts/build.mjs ]]; then
+  LANDING=1
+  mkdir -p "$BACKUP/landing"
+  for page in "${LANDING_PAGES[@]}"; do
+    if [[ -f $LIVE_LANDING/$page ]]; then cp -p -- "$LIVE_LANDING/$page" "$BACKUP/landing/$page"; fi
+  done
+  if [[ -d $LIVE_LANDING/launch-assets ]]; then
+    LANDING_ASSETS_EXISTED=1
+    sync_dir "$LIVE_LANDING/launch-assets" "$BACKUP/landing/launch-assets"
+  fi
+fi
+
 OLD_API=$(env_get PICKET_API_IMAGE)
 OLD_WEB=$(env_get PICKET_WEB_IMAGE)
 OLD_WORKER=$(env_get PICKET_ADMIN_WORKER_IMAGE)
@@ -118,6 +145,72 @@ LIVE=(docker compose -p picket --project-directory "$BASE" --env-file "$ENV_FILE
 STATE=prepare   # prepare -> synced (live files changed) -> switched (containers changed) -> done
 WORKER_WAS_RUNNING=0
 WARNINGS=()
+(( LANDING )) || WARNINGS+=("landing skipped: $LIVE_LANDING/release.json or apps/landing/scripts/build.mjs missing")
+
+# Render the landing pages for the release.json that is live now; release.json itself and
+# downloads/ are never written here.
+render_landing() {
+  rm -rf "$LANDING_OUT"
+  mkdir -p "$LANDING_OUT"
+  cp -- "$LIVE_LANDING/release.json" "$LANDING_MANIFEST"
+  docker run --rm --network none --user "$(id -u):$(id -g)" \
+    -v "$SRC/apps/landing:/landing:ro" -v "$LANDING_MANIFEST:/release.json:ro" -v "$LANDING_OUT:/out" \
+    -e PICKET_LANDING_PAGES_ONLY=1 -e PICKET_RELEASE_JSON=/release.json -e PICKET_LANDING_OUT=/out \
+    "$LANDING_NODE_IMAGE" node /landing/scripts/build.mjs > "$RELEASE/landing-build.log" 2>&1
+}
+landing_differs() {
+  local file
+  while IFS= read -r -d '' file; do
+    cmp -s "$file" "$LIVE_LANDING/${file#"$LANDING_OUT"/}" || return 0
+  done < <(find "$LANDING_OUT" -type f -print0)
+  return 1
+}
+# Assets first so a new page never references a missing file; each page is copied next to its
+# target and renamed over it (new files inherit the directory's default ACL, so the admin-worker
+# can keep rewriting them when an APK is published).
+install_landing() {
+  local from=$1 page
+  if [[ -d $from/launch-assets ]]; then
+    mkdir -p "$LIVE_LANDING/launch-assets"
+    cp -R -- "$from/launch-assets/." "$LIVE_LANDING/launch-assets/"
+  fi
+  for page in "${LANDING_PAGES[@]}"; do
+    [[ -f $from/$page ]] || continue
+    cp -- "$from/$page" "$LIVE_LANDING/.$page.deploy"
+    mv -f -- "$LIVE_LANDING/.$page.deploy" "$LIVE_LANDING/$page"
+  done
+}
+# An APK published from the admin while this deploy runs rewrites release.json: render again
+# for the new release so the pages never point at the previous APK.
+sync_landing() {
+  local attempt
+  for attempt in 1 2 3; do
+    install_landing "$LANDING_OUT"
+    LANDING_SYNCED=1
+    cmp -s "$LANDING_MANIFEST" "$LIVE_LANDING/release.json" && return 0
+    echo "landing release.json changed during the deploy (APK published); rendering again"
+    render_landing || return 1
+  done
+  return 1
+}
+restore_landing() {
+  (( LANDING_SYNCED )) || return 0
+  if ! cmp -s "$LANDING_MANIFEST" "$LIVE_LANDING/release.json"; then
+    echo "  landing NOT restored: an APK was published during the deploy (pages already point at it)"
+    return 0
+  fi
+  install_landing "$BACKUP/landing"
+  local page
+  for page in "${LANDING_PAGES[@]}"; do
+    [[ -f $BACKUP/landing/$page ]] || rm -f -- "$LIVE_LANDING/$page"
+  done
+  if (( LANDING_ASSETS_EXISTED )); then
+    sync_dir "$BACKUP/landing/launch-assets" "$LIVE_LANDING/launch-assets"
+  else
+    rm -rf "$LIVE_LANDING/launch-assets"
+  fi
+  echo "  restored landing pages and launch-assets"
+}
 
 restore_files() {
   copy_in_place "$BACKUP/compose.production.yml" "$LIVE_COMPOSE" && echo "  restored compose.production.yml"
@@ -127,6 +220,7 @@ restore_files() {
   else
     rm -rf "$LIVE_WORKER" && echo "  removed deploy/admin-worker/ (did not exist before)"
   fi
+  restore_landing
 }
 
 rollback() {
@@ -206,6 +300,11 @@ build_image() {
 build_image api 5
 build_image web 6
 build_image admin-worker 6
+if (( LANDING )); then
+  echo "rendering landing pages ..."
+  render_landing || { tail -n 30 "$RELEASE/landing-build.log"; fail 6 "landing render failed (log: $RELEASE/landing-build.log)"; }
+  if landing_differs; then LANDING_CHANGED=1; fi
+fi
 
 if [[ -n $("${LIVE[@]}" --profile admin ps --status running -q admin-worker 2>/dev/null || true) ]]; then
   WORKER_WAS_RUNNING=1
@@ -216,6 +315,9 @@ STATE=synced
 (( COMPOSE_CHANGED )) && copy_in_place "$SRC/compose.production.yml" "$LIVE_COMPOSE"
 (( CADDY_CHANGED )) && copy_in_place "$SRC/deploy/Caddyfile" "$LIVE_CADDY"
 (( WORKER_CHANGED )) && sync_dir "$SRC/deploy/admin-worker" "$LIVE_WORKER"
+if (( LANDING_CHANGED )); then
+  sync_landing || { tail -n 30 "$RELEASE/landing-build.log"; fail 6 "landing sync failed"; }
+fi
 "${LIVE[@]}" --profile admin config --quiet || fail 4 "synced compose.production.yml does not validate"
 if (( CADDY_CHANGED )); then
   cmp -s "$LIVE_CADDY" <("${LIVE[@]}" exec -T caddy cat /etc/caddy/Caddyfile) \
@@ -243,15 +345,16 @@ http_code() {
   echo "$c"
 }
 healthy=0
-p= f= w=
+p= f= w= l=
 for ((i = 0; i < HEALTH_ATTEMPTS; i++)); do
   p=$(http_code 'https://api.picketfinance.com/v1/releases/policy?channel=apk')
   f=$(http_code 'https://api.picketfinance.com/v1/forecast/settings')
   w=$(http_code 'https://app.picketfinance.com/register')
-  if [[ $p == 200 && $f == 200 && $w == 200 ]]; then healthy=1; break; fi
+  l=$(http_code 'https://picketfinance.com/')
+  if [[ $p == 200 && $f == 200 && $w == 200 && $l == 200 ]]; then healthy=1; break; fi
   sleep 2
 done
-(( healthy )) || fail 8 "health failed policy=$p forecast=$f web=$w"
+(( healthy )) || fail 8 "health failed policy=$p forecast=$f web=$w landing=$l"
 
 remaining=$((WORKER_SETTLE_SECONDS - (SECONDS - SWITCHED_AT)))
 if (( remaining > 0 )); then sleep "$remaining"; fi
@@ -271,6 +374,7 @@ echo "  admin-worker: ${OLD_WORKER:-default} -> $WORKER_IMAGE"
 echo "  compose.production.yml: $(changed "$COMPOSE_CHANGED")"
 echo "  deploy/admin-worker/:   $(changed "$WORKER_CHANGED")"
 echo "  deploy/Caddyfile:       $(changed "$CADDY_CHANGED" ' (caddy reloaded)')"
+if (( LANDING )); then echo "  landing pages/assets:   $(changed "$LANDING_CHANGED")"; fi
 for warning in ${WARNINGS[@]+"${WARNINGS[@]}"}; do echo "  WARNING: $warning"; done
 
 # 7. Optional cleanup: keep the newest $KEEP_IMAGES tags per repo plus anything referenced.
