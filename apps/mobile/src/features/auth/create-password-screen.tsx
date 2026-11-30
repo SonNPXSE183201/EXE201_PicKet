@@ -166,6 +166,8 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
             setMessage(null);
           }}
           secureTextEntry={!visible}
+          // Shown password: a password keyboard still, so Telex/VNI cannot add accents.
+          keyboardType={visible ? "visible-password" : "default"}
           textContentType="newPassword"
           trailing={<PasswordVisibilityToggle visible={visible} onToggle={() => setVisible(!visible)} />}
           value={password}
@@ -186,6 +188,7 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
           }}
           onSubmitEditing={() => void submit()}
           secureTextEntry={!confirmVisible}
+          keyboardType={confirmVisible ? "visible-password" : "default"}
           textContentType="newPassword"
           trailing={<PasswordVisibilityToggle visible={confirmVisible} onToggle={() => setConfirmVisible(!confirmVisible)} />}
           value={confirmation}
