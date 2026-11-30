@@ -190,6 +190,9 @@
 
 .payment-qr-body { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: center; margin-top: 20px; }
 .payment-qr-body .payment-order-lines { margin: 0; }
+.payment-qr-column { display: grid; gap: 10px; justify-items: center; }
+.payment-qr-download { width: 100%; justify-content: center; text-decoration: none; }
+.payment-transfer-content { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; word-break: break-all; user-select: all; }
 .payment-qr { display: block; width: 240px; height: 240px; border-radius: 16px; background: #fff; image-rendering: pixelated; }
 .payment-qr.is-loading { background: linear-gradient(90deg, var(--paper), var(--elevated), var(--paper)); background-size: 200% 100%; animation: payment-qr-shimmer 1.2s linear infinite; }
 @keyframes payment-qr-shimmer { to { background-position: -200% 0; } }
@@ -198,6 +201,7 @@
 @media (max-width: 640px) {
   .payment-qr-body { grid-template-columns: 1fr; justify-items: center; }
   .payment-qr-body .payment-order-lines { width: 100%; }
+  .payment-qr-column { width: 240px; }
   .payment-dialog-actions { flex-direction: column-reverse; gap: 10px; }
   .payment-plan { min-height: 0; }
 }

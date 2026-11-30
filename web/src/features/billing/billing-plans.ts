@@ -58,3 +58,24 @@ export function mergePaymentCustomer(current: PaymentCustomer, next: PaymentCust
   );
   return { catalog: next.catalog.length ? next.catalog : current.catalog, orders };
 }
+
+/**
+ * The transfer content ("nội dung chuyển khoản") the bank will send, read from
+ * the VietQR (EMV) string: field 62 (additional data), sub-field 08. PayOS may
+ * prefix our own description, so the QR is the only exact source.
+ */
+export function vietQrTransferContent(qr: string | null | undefined): string | null {
+  const field = (data: string, id: string): string | null => {
+    for (let i = 0; i + 4 <= data.length; ) {
+      const tag = data.slice(i, i + 2);
+      const size = Number(data.slice(i + 2, i + 4));
+      if (!Number.isInteger(size) || i + 4 + size > data.length) return null;
+      if (tag === id) return data.slice(i + 4, i + 4 + size);
+      i += 4 + size;
+    }
+    return null;
+  };
+  const additional = qr ? field(qr, "62") : null;
+  const content = additional ? field(additional, "08")?.trim() : null;
+  return content || null;
+}

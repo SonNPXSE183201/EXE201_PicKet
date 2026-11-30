@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { mergePaymentCustomer, plansForCadence, tierOf } from "../src/features/billing/billing-plans.ts";
+import { mergePaymentCustomer, plansForCadence, tierOf, vietQrTransferContent } from "../src/features/billing/billing-plans.ts";
 
 const order = (id, created_at, status = "pending") => ({
   id, created_at, status, order_code: 1, sku: "picket_plus_monthly", tier: "plus", amount: 39000, currency: "VND",
@@ -50,4 +50,16 @@ test("payment calls go through server actions, never browser-to-API (CORS, token
   const actions = readFileSync(new URL("../src/features/billing/payment-actions.ts", import.meta.url), "utf8");
   assert.match(actions, /^"use server";/);
   assert.equal((actions.match(/await requireApiSession\(\)/g) ?? []).length, 3);
+});
+
+test("the transfer content is read from the VietQR additional-data field", () => {
+  const tlv = (id, value) => `${id}${String(value.length).padStart(2, "0")}${value}`;
+  const qr = tlv("00", "01") + tlv("38", tlv("00", "A000000727")) + tlv("54", "39000") + tlv("62", tlv("08", "CSABC123 PK1234567")) + tlv("63", "ABCD");
+  assert.equal(vietQrTransferContent(qr), "CSABC123 PK1234567");
+  assert.equal(vietQrTransferContent(tlv("00", "01")), null);
+  assert.equal(vietQrTransferContent("0099broken"), null);
+  assert.equal(vietQrTransferContent(null), null);
+  const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
+  assert.match(dialog, /Nội dung thanh toán/);
+  assert.match(dialog, /download=\{`picket-qr-\$\{order\.order_code\}\.png`\}/);
 });

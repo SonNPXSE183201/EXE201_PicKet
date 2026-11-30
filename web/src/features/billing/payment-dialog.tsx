@@ -9,7 +9,7 @@ import {
   type PaymentOrder,
 } from "@picket/domain";
 import { Icon } from "@/core/ui/workspace-icon";
-import { TIER_NAMES, periodLabel, type CatalogPlan } from "./billing-plans";
+import { TIER_NAMES, periodLabel, vietQrTransferContent, type CatalogPlan } from "./billing-plans";
 
 /**
  * A modal `<dialog>`: everything behind it is inert. Escape and backdrop clicks
@@ -128,9 +128,10 @@ export function ConfirmPaymentDialog({
   );
 }
 
-function PaymentQr({ value }: { value: string }) {
+function useQrImage(value: string | null): string {
   const [src, setSrc] = useState("");
   useEffect(() => {
+    if (!value) return;
     let live = true;
     QRCode.toDataURL(value, { errorCorrectionLevel: "M", margin: 2, width: 480 })
       .then((url) => live && setSrc(url))
@@ -139,6 +140,10 @@ function PaymentQr({ value }: { value: string }) {
       live = false;
     };
   }, [value]);
+  return value ? src : "";
+}
+
+function PaymentQr({ src }: { src: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- generated data URL, nothing to optimize.
     <img className="payment-qr" src={src} width={240} height={240} alt="Mã VietQR để thanh toán" />
@@ -165,6 +170,8 @@ export function QrPaymentDialog({
   onClose: () => void;
 }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const qrSrc = useQrImage(order.qr_code);
+  const transferContent = vietQrTransferContent(order.qr_code);
   const phase = paymentOrderPhase(order, now);
   const tierName = TIER_NAMES[order.tier];
   if (phase === "paid") {
@@ -216,14 +223,20 @@ export function QrPaymentDialog({
         </div>
       </div>
       <div className="payment-qr-body">
-        {order.qr_code ? (
-          <PaymentQr value={order.qr_code} />
-        ) : (
-          <div className="payment-qr is-loading" aria-hidden="true" />
-        )}
+        <div className="payment-qr-column">
+          <PaymentQr src={qrSrc} />
+          {qrSrc ? (
+            <a className="button secondary payment-qr-download" href={qrSrc} download={`picket-qr-${order.order_code}.png`}>
+              <Icon name="download" /> Tải ảnh QR
+            </a>
+          ) : null}
+        </div>
         <dl className="payment-order-lines">
           <div><dt>Gói</dt><dd>{tierName}</dd></div>
           <div><dt>Mã đơn</dt><dd>#{order.order_code}</dd></div>
+          {transferContent ? (
+            <div><dt>Nội dung thanh toán</dt><dd className="payment-transfer-content">{transferContent}</dd></div>
+          ) : null}
           <div className="is-total"><dt>Số tiền</dt><dd>{formatVnd(order.amount)}</dd></div>
           <div>
             <dt>Hết hạn sau</dt>
