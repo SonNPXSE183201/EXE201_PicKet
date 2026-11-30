@@ -40,6 +40,15 @@ const PHASE_TONE = {
   cancelled: "muted",
 } as const;
 
+const PHASE_ICON = {
+  pending: "timer",
+  verifying: "timer",
+  review: "alert",
+  paid: "check",
+  expired: "close",
+  cancelled: "close",
+} as const;
+
 export function PaymentPanel({
   initial,
   tier,
@@ -262,20 +271,28 @@ export function PaymentPanel({
         <ul>
           {data.orders.map((order) => {
             const phase = paymentOrderPhase(order, now);
+            const pending = phase === "pending";
             return (
               <li key={order.id}>
+                <span className={`payment-history-icon tone-${PHASE_TONE[phase]}`} aria-hidden="true">
+                  <Icon name={PHASE_ICON[phase]} />
+                </span>
                 <div>
                   <strong>
                     #{order.order_code} · {TIER_NAMES[order.tier]} · {formatVnd(order.amount)}
                   </strong>
                   <p>
                     {new Date(order.created_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
-                    {phase === "pending" ? ` · hết hạn sau ${formatPaymentCountdown(paymentSecondsLeft(order, now))}` : ""}
+                    {pending ? (
+                      <>
+                        {" · Hết hạn sau "}
+                        <b role="timer" aria-live="off">{formatPaymentCountdown(paymentSecondsLeft(order, now))}</b>
+                      </>
+                    ) : null}
                     {phase === "review" ? " · vui lòng liên hệ hỗ trợ kèm mã đơn" : ""}
                   </p>
                 </div>
-                <span className={`payment-status tone-${PHASE_TONE[phase]}`}>{PAYMENT_ORDER_PHASE_LABELS[phase]}</span>
-                {phase === "pending" ? (
+                {pending ? (
                   <button
                     type="button"
                     className="payment-reopen"
@@ -287,7 +304,9 @@ export function PaymentPanel({
                   >
                     <Icon name="qr" /> Mở lại mã QR
                   </button>
-                ) : null}
+                ) : (
+                  <span className={`payment-status tone-${PHASE_TONE[phase]}`}>{PAYMENT_ORDER_PHASE_LABELS[phase]}</span>
+                )}
               </li>
             );
           })}

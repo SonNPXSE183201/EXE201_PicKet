@@ -87,3 +87,11 @@ test("checkout reservations are rate limited in the database", () => {
   // The limit sits after the idempotent-retry branch, so a retry is never refused.
   assert.ok(sql.indexOf("PAYMENT_RATE_LIMITED'") > sql.indexOf("if found then"));
 });
+
+test("cancel acts at once and pending rows show a live countdown", () => {
+  const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(dialog, /confirmCancel|payment-dialog-confirm/);
+  assert.match(dialog, /setActing\("cancel"\);\s*onCancel\(\);/);
+  const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /Hết hạn sau "\}\s*<b role="timer"/);
+});

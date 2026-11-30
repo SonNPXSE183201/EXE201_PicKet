@@ -124,6 +124,11 @@
 .payment-history li > div { flex: 1 1 240px; min-width: 0; }
 .payment-history li strong { font-size: 13px; line-height: 18px; color: var(--ink); }
 .payment-history li p { margin: 2px 0 0; font-size: 12px; line-height: 17px; color: var(--muted); }
+.payment-history li p b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.payment-history-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 10%, var(--paper)); color: var(--muted); }
+.payment-history-icon svg { width: 22px; height: 22px; }
+.payment-history-icon.tone-warning { background: var(--peach); color: var(--expense); }
+.payment-history-icon.tone-success { background: var(--success-surface); color: var(--success); }
 .payment-status { display: inline-flex; align-items: center; min-height: 26px; padding: 0 12px; border-radius: 13px; font-size: 12px; font-weight: 700; }
 .payment-status.tone-success { background: var(--success-surface); color: var(--success); }
 .payment-status.tone-warning { background: var(--warning-surface); color: var(--warning); }
@@ -180,9 +185,6 @@
 .payment-agree a, .payment-dialog-note a { color: var(--mauve); font-weight: 700; }
 .payment-dialog-note { margin: 16px 0 0; font-size: 12px; line-height: 17px; color: var(--muted); }
 .payment-dialog-error { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--coral); color: var(--expense); font-size: 12px; font-weight: 700; }
-.payment-dialog-confirm { margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--warning-surface); }
-.payment-dialog-confirm p { margin: 0; font-size: 12px; line-height: 17px; color: var(--warning); font-weight: 600; }
-.payment-dialog-confirm .payment-dialog-actions { margin-top: 12px; }
 .payment-dialog-actions { display: flex; gap: 16px; margin-top: 24px; }
 .payment-dialog-actions .button { flex: 1 1 0; min-height: 44px; border-radius: 14px; gap: 8px; }
 .payment-dialog .button.danger { border: 0; background: var(--expense); color: #fff; }
@@ -197,8 +199,10 @@
 .payment-dialog-close svg { width: 18px; height: 18px; }
 .payment-dialog-close:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
 .payment-dialog:has(.payment-dialog-close) .payment-dialog-head { padding-right: 44px; }
-.payment-reopen { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pocket-lilac); color: var(--mauve); font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer; }
-.payment-reopen svg { width: 18px; height: 18px; }
+.payment-reopen { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--mauve) 10%, var(--paper)); color: var(--mauve); font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: background-color .15s ease; }
+.payment-reopen svg { width: 18px; height: 18px; fill: none; }
+.payment-reopen:hover:not(:disabled) { background: color-mix(in srgb, var(--mauve) 18%, var(--paper)); }
+.payment-reopen:active:not(:disabled) { background: color-mix(in srgb, var(--mauve) 24%, var(--paper)); }
 .payment-reopen:disabled { opacity: .6; cursor: default; }
 .payment-reopen:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
 .payment-qr-column { display: grid; gap: 8px; justify-items: center; }

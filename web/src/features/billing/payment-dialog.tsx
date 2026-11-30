@@ -183,7 +183,7 @@ export function QrPaymentDialog({
   onCancel: () => void;
   onClose: () => void;
 }) {
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [acting, setActing] = useState<"cancel" | "check">("check");
   const qrSrc = useQrImage(order.qr_code);
   const transferContent = vietQrTransferContent(order.qr_code);
   const phase = paymentOrderPhase(order, now);
@@ -273,28 +273,30 @@ export function QrPaymentDialog({
         ) : null}
       </p>
       {error ? <p className="payment-dialog-error" role="alert">{error}</p> : null}
-      {confirmCancel ? (
-        <div className="payment-dialog-confirm" role="group" aria-label="Xác nhận hủy thanh toán">
-          <p>Hủy mã thanh toán này? Nếu bạn đã chuyển tiền, hãy bấm “Kiểm tra thanh toán” thay vì hủy.</p>
-          <div className="payment-dialog-actions">
-            <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmCancel(false)}>
-              Tiếp tục thanh toán
-            </button>
-            <button type="button" className="button danger" disabled={busy} onClick={onCancel}>
-              {busy ? "Đang hủy…" : "Hủy thanh toán"}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="payment-dialog-actions payment-qr-actions">
-          <button type="button" className="button secondary payment-qr-cancel" disabled={busy} onClick={() => setConfirmCancel(true)}>
-            Hủy thanh toán
-          </button>
-          <button type="button" className="button primary" disabled={busy} onClick={onCheck}>
-            {busy ? "Đang kiểm tra…" : "Kiểm tra thanh toán"}
-          </button>
-        </div>
-      )}
+      <div className="payment-dialog-actions payment-qr-actions">
+        <button
+          type="button"
+          className="button secondary payment-qr-cancel"
+          disabled={busy}
+          onClick={() => {
+            setActing("cancel");
+            onCancel();
+          }}
+        >
+          {busy && acting === "cancel" ? "Đang hủy…" : "Hủy thanh toán"}
+        </button>
+        <button
+          type="button"
+          className="button primary"
+          disabled={busy}
+          onClick={() => {
+            setActing("check");
+            onCheck();
+          }}
+        >
+          {busy && acting === "check" ? "Đang kiểm tra…" : "Kiểm tra thanh toán"}
+        </button>
+      </div>
     </ModalDialog>
   );
 }

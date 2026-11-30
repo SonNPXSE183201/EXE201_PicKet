@@ -49,7 +49,16 @@ export function createFinanceFetch(
     };
 
     try {
-      return await fetcher(input, requestOptions);
+      try {
+        return await fetcher(input, requestOptions);
+      } catch (error) {
+        // A pooled keep-alive socket the API side already closed fails the
+        // request before it is sent ("fetch failed"). Reads are safe to send
+        // once more; writes never are, and aborts/timeouts are not retried.
+        const aborted = init?.signal?.aborted || (error instanceof Error && error.name === "AbortError");
+        if (aborted || (method !== "GET" && method !== "HEAD")) throw error;
+        return await fetcher(input, requestOptions);
+      }
     } finally {
       // A dropped response can follow a committed write. Invalidate on failed
       // attempts too, so a retry never reads a pre-mutation balance/version.
