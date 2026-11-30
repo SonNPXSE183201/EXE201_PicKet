@@ -102,6 +102,22 @@ export type LandingApkReleaseStatus='uploaded'|'verifying'|'verified'|'publishin
 export type LandingApkRelease={id:string;version:string|null;versionCode:number|null;filename:string|null;sha256:string|null;bytes:number|null;minSdk:number|null;declaredBytes:number;partCount?:number|null;notes:string;status:LandingApkReleaseStatus;pendingAction:'verify'|'publish'|null;isRollback:boolean;rejectReason:string|null;publishError:string|null;createdBy:string|null;createdAt:string;verifiedAt:string|null;publishedAt:string|null};
 export type LandingApkUpload={id:string;partBytes:number;parts:{index:number;uploadUrl:string}[]};
 export type LandingApkReleasePage={total:number;page:number;pageSize:number;current:LandingApkRelease|null;rows:LandingApkRelease[]};
+export type TransactionListOptions = {
+  limit?: number;
+  offset?: number;
+  /** Inclusive bounds on occurredAt: ISO-8601 instants with Z or an offset. */
+  from?: string;
+  to?: string;
+  kind?: "expense" | "income" | "transfer" | "refund";
+  /** Source wallet id. */
+  wallet?: string;
+  category?: string;
+  ids?: readonly string[];
+  /** Ask for the total number of matching rows. */
+  count?: boolean;
+  signal?: AbortSignal;
+};
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details?: unknown;
@@ -358,6 +374,17 @@ export class PicketApiClient {
     });
   }
 
+  /** Current balance per live wallet id, summed by the database. */
+  accountBalances(
+    accessToken: string,
+    signal?: AbortSignal,
+  ): Promise<{ balances: Record<string, number> }> {
+    return this.request("/v1/accounts/balances", {
+      headers: this.authHeaders(accessToken),
+      signal,
+    });
+  }
+
   listAccounts(
     accessToken: string,
     signal?: AbortSignal,
@@ -559,7 +586,7 @@ export class PicketApiClient {
 
   listTransactions(
     accessToken: string,
-    options: { limit?: number; offset?: number; signal?: AbortSignal } = {},
+    options: TransactionListOptions = {},
   ): Promise<TransactionsResponse> {
     const query = new URLSearchParams();
     if (options.limit !== undefined) {
@@ -568,6 +595,15 @@ export class PicketApiClient {
     if (options.offset !== undefined) {
       query.set("offset", String(options.offset));
     }
+    // Filters are applied by the API; older API builds ignore them, so callers
+    // that rely on them also filter the rows they get back.
+    if (options.from) query.set("from", options.from);
+    if (options.to) query.set("to", options.to);
+    if (options.kind) query.set("kind", options.kind);
+    if (options.wallet) query.set("wallet", options.wallet);
+    if (options.category) query.set("category", options.category);
+    if (options.ids?.length) query.set("ids", options.ids.join(","));
+    if (options.count) query.set("count", "exact");
     const suffix = query.size > 0 ? `?${query}` : "";
     return this.request<TransactionsResponse>(`/v1/transactions${suffix}`, {
       headers: this.authHeaders(accessToken),

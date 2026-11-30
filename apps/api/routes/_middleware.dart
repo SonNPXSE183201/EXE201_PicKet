@@ -29,7 +29,14 @@ Handler middleware(Handler handler) {
               'durationMs': watch.elapsedMilliseconds,
             }),
           );
-          return response;
+          // Visible in DevTools and to the web server (p50/p95 per route);
+          // it carries only the duration, no data.
+          return response.copyWith(
+            headers: {
+              ...response.headers,
+              'server-timing': 'app;dur=${watch.elapsedMilliseconds}',
+            },
+          );
         },
       )
       .use(

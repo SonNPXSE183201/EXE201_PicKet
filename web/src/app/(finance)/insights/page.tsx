@@ -1,5 +1,5 @@
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import { loadTransactionsInRange, monthEnd, monthStart } from "@/core/finance/load-window";
 import {
   monthSummary,
   vietnamDate,
@@ -19,7 +19,13 @@ export default async function InsightsPage({
     : vietnamDate(new Date().toISOString()).slice(0, 7);
   const [allRows, { categories }, { accounts }, { profile }] =
     await Promise.all([
-      loadAllTransactions(api, accessToken),
+      // The selected month only, plus the originals its refunds point at.
+      loadTransactionsInRange(
+        api,
+        accessToken,
+        { from: monthStart(month), to: monthEnd(month) },
+        { refundOriginals: true },
+      ),
       api.listCategories(accessToken),
       api.listAccounts(accessToken),
       api.currentProfile(accessToken),

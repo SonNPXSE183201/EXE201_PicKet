@@ -52,6 +52,9 @@ export function FinanceRealtime({
   const pathname = usePathname();
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [waiting, setWaiting] = useState(false);
+  // Bumped after each realtime refresh: the refresh revalidates this session's
+  // cache tag, which also evicts every prefetched screen from the client cache.
+  const [warmGeneration, setWarmGeneration] = useState(0);
   const currentPath = useRef(pathname);
   const stale = useRef(new Set<string>());
   const refreshCurrent = useRef<() => void>(() => undefined);
@@ -69,6 +72,10 @@ export function FinanceRealtime({
 
   // Warm the main user routes during idle time; navigation then displays the
   // App Router's cached payload immediately instead of waiting for each API call.
+  // Any server action that revalidates (every finance mutation and every
+  // realtime refresh) evicts the whole client prefetch cache, so warm again after
+  // each navigation and refresh. Screens that are still cached are skipped by
+  // the router without a request.
   useEffect(() => {
     let cancelled = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -105,7 +112,7 @@ export function FinanceRealtime({
       cancelled = true;
       timers.forEach(clearTimeout);
     };
-  }, [router, targets]);
+  }, [router, targets, pathname, warmGeneration]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -142,6 +149,7 @@ export function FinanceRealtime({
         setConnection("fallback");
       }).finally(() => {
         refreshing = false;
+        if (!disposed) setWarmGeneration((value) => value + 1);
         if (!disposed && refreshAgain) {
           refreshAgain = false;
           scheduleRefresh();

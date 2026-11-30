@@ -2,7 +2,7 @@ import { SubmitButton } from "@/core/ui/submit-button";
 import type { Budget } from "@picket/domain";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import { loadTransactionsInRange, monthEnd, monthStart } from "@/core/finance/load-window";
 import { loadSpendingSplits } from "@/core/finance/load-spending-splits";
 import { categorySpending, vietnamDate } from "@/core/finance/overview";
 
@@ -20,7 +20,13 @@ export default async function BudgetsPage({ searchParams }: PageProps) {
     await Promise.all([
       api.listBudgets(accessToken),
       api.listCategories(accessToken),
-      loadAllTransactions(api, accessToken),
+      // This month only, plus the originals its refunds point at.
+      loadTransactionsInRange(
+        api,
+        accessToken,
+        { from: monthStart(month), to: monthEnd(month) },
+        { refundOriginals: true },
+      ),
       api.getPlanning(accessToken, month),
       api.listAccounts(accessToken),
     ]);

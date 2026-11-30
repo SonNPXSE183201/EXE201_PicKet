@@ -4,11 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
-import {
-  filterTransactions,
-  type TransactionFilters,
-} from "@/core/finance/transaction-filter";
+import { type TransactionFilters } from "@/core/finance/transaction-filter";
+import { loadTransactionPage } from "@/core/finance/transaction-page";
 import { vietnamDate } from "@/core/finance/overview";
 
 import {
@@ -24,17 +21,14 @@ interface PageProps {
 
 export default async function TransactionsPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
-  const [{ accounts }, { categories }, allTransactions] = await Promise.all([
-    api.listAccounts(accessToken),
-    api.listCategories(accessToken),
-    loadAllTransactions(api, accessToken),
-  ]);
   const query = await searchParams;
   const { error } = query;
-  const filtered = filterTransactions(allTransactions, query),
-    pages = Math.max(1, Math.ceil(filtered.length / 30)),
-    page = Math.min(pages, Math.max(1, Number(query.page) || 1));
-  const transactions = filtered.slice((page - 1) * 30, page * 30);
+  const [{ accounts }, { categories }, listed] = await Promise.all([
+    api.listAccounts(accessToken),
+    api.listCategories(accessToken),
+    loadTransactionPage(api, accessToken, query, Number(query.page) || 1),
+  ]);
+  const { rows: transactions, total, page, pages } = listed;
   const pageHref = (n: number) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(query))
@@ -93,7 +87,7 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
         <Link href="/transactions">Xóa bộ lọc</Link>
       </form>
       <p role="status">
-        {filtered.length} giao dịch · Trang {page}/{pages}
+        {total} giao dịch · Trang {page}/{pages}
       </p>
       <div className="finance-toolbar">
         <Link className="button primary" href="/transactions/transfer">

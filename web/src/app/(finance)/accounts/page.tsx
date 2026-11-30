@@ -2,8 +2,7 @@ import { SubmitButton } from "@/core/ui/submit-button";
 import { formatVnd } from "@picket/domain";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
-import { walletBalances } from "@/core/finance/overview";
+import { loadWalletBalances, requestWalletBalances } from "@/core/finance/load-window";
 
 import { archiveAccount, createAccount, updateAccount } from "../actions";
 import { FinancePageHeader, MutationError } from "../finance-ui";
@@ -14,11 +13,9 @@ interface PageProps {
 
 export default async function AccountsPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
-  const [{ accounts }, transactions] = await Promise.all([
-    api.listAccounts(accessToken),
-    loadAllTransactions(api, accessToken),
-  ]);
-  const balances = walletBalances(accounts, transactions);
+  const balanceRequest = requestWalletBalances(api, accessToken);
+  const { accounts } = await api.listAccounts(accessToken);
+  const balances = await loadWalletBalances(api, accessToken, accounts, balanceRequest);
   const { error } = await searchParams;
   return (
     <>
