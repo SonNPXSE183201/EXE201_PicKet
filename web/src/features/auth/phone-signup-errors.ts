@@ -59,10 +59,11 @@ export function phoneSignupCompleteErrorMessage(error: unknown): string {
   }
 }
 
-/** Errors from `phoneResetStart` (the API never reveals whether the phone has an account here). */
+/** Errors from `phoneResetStart` (404: no account uses the number). */
 export function phoneResetStartErrorMessage(error: unknown): string {
   switch (status(error)) {
     case 403: return "Khôi phục bằng SMS đang tạm tắt. Hãy dùng email.";
+    case 404: return "Không tìm thấy tài khoản dùng số này.";
     case 429: return "Đã đạt giới hạn gửi SMS. Vui lòng thử lại sau.";
     case 400: return "Số điện thoại không hợp lệ.";
     default: return "Không thể kết nối. Kiểm tra mạng rồi thử lại.";

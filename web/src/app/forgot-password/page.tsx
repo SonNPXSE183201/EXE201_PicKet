@@ -7,12 +7,12 @@ import { PaperAuthShell } from "@/features/auth/components/paper-auth-shell";
 
 export default async function ForgotPasswordPage() {
   await connection();
-  // SMS recovery is offered only when admins enabled SMS and the Firebase web config is present.
+  // Same channels as sign-up: SMS only when admins enabled it and the Firebase web config is present.
   const channels = await loadSignupChannels();
   const firebase = channels.sms ? firebaseWebConfig() : undefined;
   return (
     <PaperAuthShell story="forgot">
-      <ForgotPasswordForm siteKey={turnstileSiteKey()} firebase={firebase} />
+      <ForgotPasswordForm siteKey={turnstileSiteKey()} firebase={firebase} emailEnabled={channels.email} />
     </PaperAuthShell>
   );
 }

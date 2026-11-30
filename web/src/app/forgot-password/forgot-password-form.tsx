@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { ConfirmationResult, User } from "firebase/auth";
 import { PicketApiClient } from "@picket/api-client";
@@ -13,166 +14,199 @@ import { AdminIcon } from "@/features/admin/ui/admin-icon";
 import { CreatePasswordForm } from "@/features/auth/components/create-password-form";
 import { StackedField } from "@/features/auth/components/paper-fields";
 import { VerifyCodeForm } from "@/features/auth/components/verify-code-form";
+import { emailResetStartErrorMessage } from "@/features/auth/email-signup-errors";
 import { OTP_LIFETIME_SECONDS } from "@/features/auth/otp-window";
 import { confirmPhoneCode, discardFirebaseUser, sendPhoneCode } from "@/features/auth/firebase-phone";
 import { firebasePhoneErrorMessage, phoneResetErrorMessage, phoneResetRestartsFromPhone, phoneResetStartErrorMessage } from "@/features/auth/phone-signup-errors";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 type Mode = "email" | "phone";
-type PhoneStep = "details" | "code" | "password" | "done";
+type Step = "details" | "code" | "password" | "done";
 type Notice = { text: string; info?: boolean } | null;
 
-/* Figma › Web › 28 Quên mật khẩu. Email sends a reset link (Supabase). When SMS is enabled and
-   Firebase is configured, the phone path verifies a Firebase SMS code and sets the new password
-   through the PicKet API (POST /v1/auth/phone-signup reset-start → reset). */
-export function ForgotPasswordForm({ siteKey, firebase }: { siteKey?: string; firebase?: FirebaseWebConfig }) {
+function statusOf(error: unknown): number {
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "number" ? status : 0;
+}
+
+/** Supabase `updateUser` failures on the new-password step (email recovery). */
+function newPasswordErrorMessage(error: { code?: string; status?: number }): string {
+  if (error.code === "same_password") return "Mật khẩu mới phải khác mật khẩu cũ.";
+  if (error.code === "weak_password") return "Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
+  if (error.status === 429) return "Bạn thao tác quá nhanh. Vui lòng chờ rồi thử lại.";
+  return "Không thể đặt lại mật khẩu. Hãy gửi lại mã rồi thử lại.";
+}
+
+/* Figma › Web › 28 Quên mật khẩu. Both channels follow the sign-up screens: the PicKet API checks
+   that an account uses the email or number (and says so when none does), a 6-digit code goes out,
+   the code is entered on the sign-up code screen, then the new password.
+   - Email: Supabase sign-in code (no account created) → signed in → updateUser → dashboard.
+   - SMS (enabled by admins, Firebase configured): reset-start → Firebase code → reset → sign in. */
+export function ForgotPasswordForm({ siteKey, firebase, emailEnabled = true }: { siteKey?: string; firebase?: FirebaseWebConfig; emailEnabled?: boolean }) {
+  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const api = useMemo(() => new PicketApiClient(apiBaseUrl), []);
   const gate = useTurnstileGate(siteKey);
   const smsReady = !!firebase;
-  const [mode, setMode] = useState<Mode>("email");
+  const [mode, setMode] = useState<Mode>(!emailEnabled && smsReady ? "phone" : "email");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [step, setStep] = useState<Step>("details");
+  const [destination, setDestination] = useState("");
+  const [notice, setNotice] = useState<Notice>(null);
+  // Seconds until the current code expires; "Gửi lại mã" opens at 0.
   const [cooldown, setCooldown] = useState(0);
-  const [step, setStep] = useState<PhoneStep>("details");
-  const [phone, setPhone] = useState("");
-  const [phoneMessage, setPhoneMessage] = useState<Notice>(null);
-  const [smsCooldown, setSmsCooldown] = useState(0);
   const recaptchaRef = useRef<HTMLDivElement>(null);
   const confirmation = useRef<ConfirmationResult | null>(null);
   const proof = useRef<{ idToken: string; user: User } | null>(null);
 
   useEffect(() => {
     if (!cooldown) return;
-    const timer = window.setTimeout(() => setCooldown(cooldown - 1), 1000);
+    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
-
-  useEffect(() => {
-    if (!smsCooldown) return;
-    const timer = window.setTimeout(() => setSmsCooldown((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [smsCooldown]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || cooldown > 0) return;
-    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim().toLowerCase();
-    setBusy(true);
-    setMessage(null);
-    const blocked = await gate.check();
-    if (blocked) {
-      setMessage(blocked);
-      setBusy(false);
-      return;
-    }
-    const redirectTo = `${window.location.origin}/auth/callback?next=/reset-password`;
-    setSent(false);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-      setMessage(error
-        ? "Chưa gửi được email. Hãy chờ rồi thử lại."
-        : "Nếu email đã được đăng ký, bạn sẽ nhận được hướng dẫn khôi phục. Hãy kiểm tra cả thư mục spam.");
-      setSent(!error);
-      if (!error) setCooldown(60);
-    } catch {
-      setMessage("Không thể kết nối. Kiểm tra mạng rồi thử lại.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function choose(next: Mode) {
     if (next === mode || busy) return;
     setMode(next);
-    setMessage(null);
-    setPhoneMessage(null);
+    setNotice(null);
   }
 
-  /** PicKet checks the number and daily limits first, then Firebase sends the SMS. */
-  async function sendSms(target: string): Promise<boolean> {
+  /** The API checks the account and limits first; only then is the code sent. */
+  async function sendCode(target: string): Promise<boolean> {
+    if (mode === "email") {
+      try {
+        await api.emailResetStart(target);
+      } catch (error) {
+        setNotice({ text: emailResetStartErrorMessage(error) });
+        return false;
+      }
+      try {
+        const { error } = await supabase.auth.signInWithOtp({ email: target, options: { shouldCreateUser: false } });
+        if (error) {
+          setNotice({ text: error.status === 429 ? "Bạn thao tác quá nhanh. Vui lòng chờ rồi thử lại." : "Chưa gửi được mã. Hãy chờ rồi thử lại." });
+          return false;
+        }
+      } catch {
+        setNotice({ text: "Không thể kết nối. Kiểm tra mạng rồi thử lại." });
+        return false;
+      }
+      setCooldown(OTP_LIFETIME_SECONDS);
+      return true;
+    }
     try {
       await api.phoneResetStart(target);
     } catch (error) {
-      setPhoneMessage({ text: phoneResetStartErrorMessage(error) });
+      setNotice({ text: phoneResetStartErrorMessage(error) });
       return false;
     }
     try {
       confirmation.current = await sendPhoneCode(firebase!, target, recaptchaRef.current!);
-      setSmsCooldown(OTP_LIFETIME_SECONDS);
+      setCooldown(OTP_LIFETIME_SECONDS);
       return true;
     } catch (error) {
-      setPhoneMessage({ text: firebasePhoneErrorMessage(error) });
+      setNotice({ text: firebasePhoneErrorMessage(error) });
       return false;
     }
   }
 
-  async function submitPhone(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const data = new FormData(event.currentTarget);
     let target: string;
-    try {
-      target = normalizePhoneNumber(String(new FormData(event.currentTarget).get("phone") ?? ""));
-    } catch {
-      setPhoneMessage({ text: "Số điện thoại không hợp lệ." });
-      return;
+    if (mode === "email") {
+      target = String(data.get("email") ?? "").trim().toLowerCase();
+    } else {
+      try {
+        target = normalizePhoneNumber(String(data.get("phone") ?? ""));
+      } catch {
+        setNotice({ text: "Số điện thoại không hợp lệ." });
+        return;
+      }
     }
     setBusy(true);
-    setPhoneMessage(null);
+    setNotice(null);
     const blocked = await gate.check();
-    if (blocked) setPhoneMessage({ text: blocked });
-    else if (await sendSms(target)) {
-      setPhone(target);
+    if (blocked) setNotice({ text: blocked });
+    else if (await sendCode(target)) {
+      setDestination(target);
       setStep("code");
     }
     setBusy(false);
   }
 
   async function verifyCode(code: string) {
-    if (!/^\d{6}$/.test(code)) return setPhoneMessage({ text: "Nhập đủ 6 chữ số trong tin nhắn." });
-    if (!confirmation.current) return setPhoneMessage({ text: "Phiên xác minh đã hết hạn. Hãy gửi lại mã." });
+    if (!/^\d{6}$/.test(code)) return setNotice({ text: mode === "email" ? "Nhập đủ 6 chữ số trong email." : "Nhập đủ 6 chữ số trong tin nhắn." });
     setBusy(true);
-    setPhoneMessage(null);
+    setNotice(null);
     try {
-      proof.current = await confirmPhoneCode(confirmation.current, code);
+      if (mode === "email") {
+        const email = destination;
+        const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
+        if (error) {
+          setNotice({ text: "Mã xác minh không đúng hoặc đã hết hạn." });
+          return;
+        }
+      } else {
+        if (!confirmation.current) return setNotice({ text: "Phiên xác minh đã hết hạn. Hãy gửi lại mã." });
+        proof.current = await confirmPhoneCode(confirmation.current, code);
+      }
       setStep("password");
     } catch (error) {
-      setPhoneMessage({ text: firebasePhoneErrorMessage(error) });
+      setNotice({ text: mode === "email" ? "Không thể kết nối. Kiểm tra mạng rồi thử lại." : firebasePhoneErrorMessage(error) });
     } finally {
       setBusy(false);
     }
   }
 
-  async function resendSms() {
-    if (busy || smsCooldown) return;
+  async function resend() {
+    if (busy || cooldown) return;
     setBusy(true);
-    setPhoneMessage(null);
+    setNotice(null);
     const blocked = await gate.check();
-    if (blocked) setPhoneMessage({ text: blocked });
-    else if (await sendSms(phone)) setPhoneMessage({ text: "Đã gửi mã mới qua SMS.", info: true });
+    if (blocked) setNotice({ text: blocked });
+    else if (await sendCode(destination)) setNotice({ text: mode === "email" ? "Đã gửi mã mới. Kiểm tra hộp thư (cả thư mục spam)." : "Đã gửi mã mới qua SMS.", info: true });
     setBusy(false);
   }
 
-  /** Back to the phone step; the temporary Firebase user (if any) is discarded. */
-  function restartPhone(text: string | null = null) {
+  /** Back to the first step. Email: a session from the code is signed out; SMS: the Firebase user is discarded. */
+  function restart(text: string | null = null) {
     if (proof.current) void discardFirebaseUser(firebase!, proof.current.user);
+    if (mode === "email" && step === "password") void supabase.auth.signOut();
     confirmation.current = null;
     proof.current = null;
-    setSmsCooldown(0);
+    setCooldown(0);
     setStep("details");
-    setPhoneMessage(text ? { text } : null);
+    setNotice(text ? { text } : null);
   }
 
   async function resetPassword(password: string) {
+    setBusy(true);
+    setNotice(null);
+    if (mode === "email") {
+      try {
+        // Signed in by the email code: set the new password, then open the app.
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) {
+          setNotice({ text: newPasswordErrorMessage(error) });
+          setBusy(false);
+          return;
+        }
+        router.replace("/dashboard");
+        router.refresh();
+      } catch {
+        setNotice({ text: "Không thể kết nối. Kiểm tra mạng rồi thử lại." });
+        setBusy(false);
+      }
+      return;
+    }
     if (!proof.current) {
       setStep("code");
-      return setPhoneMessage({ text: "Phiên xác minh đã hết hạn. Hãy gửi lại mã." });
+      setBusy(false);
+      return setNotice({ text: "Phiên xác minh đã hết hạn. Hãy gửi lại mã." });
     }
-    setBusy(true);
-    setPhoneMessage(null);
     try {
-      await api.phoneReset(phone, proof.current.idToken, password);
+      await api.phoneReset(destination, proof.current.idToken, password);
       // The Firebase user only proved the phone: sign it out and delete it, like sign-up does.
       await discardFirebaseUser(firebase!, proof.current.user);
       proof.current = null;
@@ -180,10 +214,10 @@ export function ForgotPasswordForm({ siteKey, firebase }: { siteKey?: string; fi
       setStep("done");
     } catch (error) {
       const text = phoneResetErrorMessage(error);
-      if (phoneResetRestartsFromPhone(error)) restartPhone(text);
+      if (phoneResetRestartsFromPhone(error)) restart(text);
       else {
-        if ((error as { status?: unknown })?.status === 401) setStep("code");
-        setPhoneMessage({ text });
+        if (statusOf(error) === 401) setStep("code");
+        setNotice({ text });
       }
     } finally {
       setBusy(false);
@@ -194,16 +228,17 @@ export function ForgotPasswordForm({ siteKey, firebase }: { siteKey?: string; fi
   return <>{content()}{smsReady && <div ref={recaptchaRef} className="pa-recaptcha" />}</>;
 
   function content() {
-    if (mode === "phone" && step === "code") {
-      return <VerifyCodeForm channel="phone" destination={phone} busy={busy} message={phoneMessage} cooldown={smsCooldown}
-        onVerify={verifyCode} onResend={resendSms} change={() => restartPhone()} extra={gate.widget} />;
+    const emailMode = mode === "email";
+    if (step === "code") {
+      return <VerifyCodeForm channel={mode} destination={destination} busy={busy} message={notice} cooldown={cooldown}
+        onVerify={verifyCode} onResend={resend} change={() => restart()} extra={gate.widget} />;
     }
-    if (mode === "phone" && step === "password") {
-      return <CreatePasswordForm busy={busy} message={phoneMessage?.text ?? null} onSubmit={resetPassword}
+    if (step === "password") {
+      return <CreatePasswordForm busy={busy} message={notice?.text ?? null} onSubmit={resetPassword}
         eyebrow="Khôi phục tài khoản" title="Đặt mật khẩu mới" copy="Mật khẩu mới sẽ thay cho mật khẩu cũ." submitLabel="Đặt lại mật khẩu"
-        footer={<button className="pa-link" type="button" onClick={() => restartPhone()} disabled={busy}><span aria-hidden="true">←</span>Đổi số điện thoại</button>} />;
+        footer={<button className="pa-link" type="button" onClick={() => restart()} disabled={busy}><span aria-hidden="true">←</span>{emailMode ? "Đổi địa chỉ email" : "Đổi số điện thoại"}</button>} />;
     }
-    if (mode === "phone" && step === "done") {
+    if (step === "done") {
       return (
         <div className="pa-panel">
           <header className="pa-head">
@@ -218,42 +253,33 @@ export function ForgotPasswordForm({ siteKey, firebase }: { siteKey?: string; fi
       );
     }
 
-    const phoneMode = mode === "phone";
-    const shown: Notice = phoneMode ? phoneMessage : message ? { text: message, info: sent } : null;
     return (
       <div className="pa-panel">
         <header className="pa-head">
           <p className="pa-eyebrow">Hỗ trợ đăng nhập</p>
           <h1 className="pa-title">Quên mật khẩu?</h1>
-          <p className="pa-copy">{phoneMode ? "Nhập số điện thoại để nhận mã 6 số qua SMS." : "Nhập email để nhận hướng dẫn đặt lại."}</p>
+          <p className="pa-copy">{emailMode ? "Nhập email đã đăng ký để nhận mã 6 số." : "Nhập số điện thoại đã đăng ký để nhận mã 6 số qua SMS."}</p>
         </header>
-        {smsReady && (
+        {smsReady && emailEnabled && (
           <div className="pa-chips" role="group" aria-label="Cách khôi phục">
-            <button type="button" aria-pressed={!phoneMode} onClick={() => choose("email")}>Email</button>
-            <button type="button" aria-pressed={phoneMode} onClick={() => choose("phone")}>Số điện thoại</button>
+            <button type="button" aria-pressed={emailMode} onClick={() => choose("email")}>Email</button>
+            <button type="button" aria-pressed={!emailMode} onClick={() => choose("phone")}>Số điện thoại</button>
           </div>
         )}
-        <form className="pa-form-wrap" onSubmit={phoneMode ? submitPhone : submit} aria-busy={busy} aria-describedby={shown ? "recovery-message" : undefined}>
+        <form className="pa-form-wrap" onSubmit={submit} aria-busy={busy} aria-describedby={notice ? "recovery-message" : undefined}>
           <div className="pa-card">
-            {phoneMode
-              ? <StackedField key="phone" icon="message" label="Số điện thoại" name="phone" type="tel" inputMode="tel" autoComplete="tel" required placeholder="Số điện thoại đã đăng ký" />
-              : <StackedField key="email" icon="mail" label="Email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required placeholder="Email đã đăng ký" />}
+            {emailMode
+              ? <StackedField key="email" icon="mail" label="Email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required placeholder="Email đã đăng ký" />
+              : <StackedField key="phone" icon="message" label="Số điện thoại" name="phone" type="tel" inputMode="tel" autoComplete="tel" required placeholder="Số điện thoại đã đăng ký" />}
           </div>
-          {shown && (
-            <p className={`pa-message${shown.info ? " is-info" : ""}`} id="recovery-message" role={shown.info ? "status" : "alert"}>{shown.text}</p>
+          {notice && (
+            <p className={`pa-message${notice.info ? " is-info" : ""}`} id="recovery-message" role={notice.info ? "status" : "alert"}>{notice.text}</p>
           )}
           {gate.widget}
-          {phoneMode ? (
-            <button className="pa-btn" disabled={busy} type="submit">
-              <AdminIcon name="message" size={20} />
-              {busy ? "Đang gửi mã..." : "Gửi mã xác minh"}
-            </button>
-          ) : (
-            <button className="pa-btn" disabled={busy || cooldown > 0} type="submit">
-              <AdminIcon name="mail" size={20} />
-              {busy ? "Đang gửi..." : cooldown > 0 ? `Gửi lại sau ${cooldown}s` : sent ? "Gửi lại hướng dẫn" : "Gửi hướng dẫn"}
-            </button>
-          )}
+          <button className="pa-btn" disabled={busy} type="submit">
+            <AdminIcon name={emailMode ? "mail" : "message"} size={20} />
+            {busy ? "Đang gửi mã..." : "Gửi mã xác minh"}
+          </button>
           <Link className="pa-link" href="/login"><span aria-hidden="true">←</span>Quay lại đăng nhập</Link>
         </form>
         <p className="pa-note">Dữ liệu xác minh chỉ dùng để bảo vệ tài khoản.</p>

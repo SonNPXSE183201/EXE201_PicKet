@@ -18,8 +18,9 @@ do $$declare r jsonb;
 begin
  -- start: taken phone is rejected before the daily quota is spent.
  if public.auth_phone_signup_start('+84966666666',repeat('1',32),repeat('2',32),repeat('e',64),'signup')<>'phone_taken' then raise exception 'taken phone';end if;
- -- reset does not reveal ownership.
+ -- reset: a number with an account gets a code; an unknown number is no_account (no quota spent).
  if public.auth_phone_signup_start('+84966666666',repeat('3',32),repeat('2',32),repeat('e',64),'reset')<>'ok' then raise exception 'reset start';end if;
+ if public.auth_phone_signup_start('+84911999999',repeat('a',32),repeat('2',32),repeat('e',64),'reset')<>'no_account' then raise exception 'reset no account';end if;
  -- ok path reserves the number: complete can consume it exactly once.
  if public.auth_phone_signup_start('+84911000001',repeat('4',32),repeat('5',32),repeat('f',64),'signup')<>'ok' then raise exception 'start ok';end if;
  r:=public.auth_phone_signup_complete_gate('+84911000001',repeat('5',32),repeat('f',64),false);
