@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import { loadTransactionById } from "@/core/finance/load-window";
 import { vietnamDate } from "@/core/finance/overview";
 import { updateTransaction, archiveTransaction } from "../../actions";
 import { FinancePageHeader } from "../../finance-ui";
@@ -12,12 +12,11 @@ export default async function TransactionDetail({
 }) {
   const { id } = await params;
   const { api, accessToken } = await requireApiSession();
-  const [rows, { accounts }, { categories }] = await Promise.all([
-    loadAllTransactions(api, accessToken),
+  const [row, { accounts }, { categories }] = await Promise.all([
+    loadTransactionById(api, accessToken, id),
     api.listAccounts(accessToken),
     api.listCategories(accessToken),
   ]);
-  const row = rows.find((t) => t.id === id && !t.deletedAt);
   if (!row) notFound();
   const wallet = accounts.find((a) => a.id === row.accountId),
     currency = wallet?.currencyCode ?? "VND";

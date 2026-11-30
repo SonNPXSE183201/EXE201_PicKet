@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:picket_api/src/account_contract.dart';
 import 'package:picket_api/src/admin_action_contract.dart';
 import 'package:picket_api/src/admin_contract.dart';
@@ -32,12 +35,111 @@ class GatewayException implements Exception {
   final String message;
 }
 
+/// Runs one API request with a request-scoped memo of the access token that
+/// Supabase Auth has already accepted, so the account-access middleware and the
+/// route handler do not verify the same token twice. The memo never outlives
+/// the request and never applies to a different token.
+Future<T> withRequestAuthMemo<T>(Future<T> Function() body) =>
+    runZoned(body, zoneValues: {_verifiedSessionKey: _VerifiedSession()});
+
+const _verifiedSessionKey = #picketVerifiedSession;
+
+final class _VerifiedSession {
+  String? token;
+  String? userId;
+}
+
+/// Tokens Supabase Auth accepted recently, keyed by SHA-256 (never the raw
+/// token). A page render makes several API calls with the same token; each
+/// used to re-ask `/auth/v1/user`. Entries live at most [verifiedTokenTtl] and
+/// never past the token's own `exp`; every query that follows still sends the
+/// token to PostgREST, which checks its signature and expiry. Trade-off: a
+/// session signed out elsewhere is accepted for up to [verifiedTokenTtl].
+const verifiedTokenTtl = Duration(seconds: 30);
+const _verifiedTokenLimit = 2000;
+final _verifiedTokens = <String, ({String userId, DateTime until})>{};
+
+/// Clears the cross-request cache (tests).
+void clearVerifiedTokenCache() => _verifiedTokens.clear();
+
+/// `exp` of a JWT, read without verification: it only shortens the cache.
+DateTime? jwtExpiry(String token) {
+  final parts = token.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    final exp = payload is Map ? payload['exp'] : null;
+    return exp is num
+        ? DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true)
+        : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+String? _cachedUserId(String key, DateTime now) {
+  final entry = _verifiedTokens[key];
+  if (entry == null) return null;
+  if (!now.isBefore(entry.until)) {
+    _verifiedTokens.remove(key);
+    return null;
+  }
+  return entry.userId;
+}
+
+void _rememberToken(String key, String token, String userId, DateTime now) {
+  final exp = jwtExpiry(token);
+  if (exp == null) return;
+  final ttlEnd = now.add(verifiedTokenTtl);
+  final until = exp.isBefore(ttlEnd) ? exp : ttlEnd;
+  if (!now.isBefore(until)) return;
+  if (_verifiedTokens.length >= _verifiedTokenLimit) {
+    _verifiedTokens.removeWhere((_, entry) => !now.isBefore(entry.until));
+    while (_verifiedTokens.length >= _verifiedTokenLimit) {
+      _verifiedTokens.remove(_verifiedTokens.keys.first);
+    }
+  }
+  _verifiedTokens[key] = (userId: userId, until: until);
+}
+
+/// One keep-alive HTTP client per isolate for Supabase calls. Creating a
+/// client per gateway opened a new TCP + TLS connection to Supabase twice per
+/// API request (middleware and handler). Idle sockets close after 10 s, well
+/// below the upstream keep-alive timeout, so a reused socket is not stale.
+final http.Client _sharedSupabaseClient = IOClient(
+  HttpClient()..idleTimeout = const Duration(seconds: 10),
+);
+
+/// Total from a PostgREST `Content-Range` header (`0-29/123`, `*/0`).
+int? contentRangeTotal(String? header) {
+  final total = header?.split('/').last;
+  return total == null ? null : int.tryParse(total);
+}
+
 class SupabaseGateway {
-  SupabaseGateway(this.config, {http.Client? client})
-    : _client = client ?? http.Client();
+  SupabaseGateway(ApiConfig config, {http.Client? client})
+    : this._(config, client ?? _defaultClient());
+
+  SupabaseGateway._(this.config, this._client)
+    : _ownsClient = !identical(_client, _sharedSupabaseClient);
+
+  /// The shared client, unless `http.runWithClient` supplies another one
+  /// (tests and callers that scope their own transport keep working).
+  static http.Client _defaultClient() {
+    final client = http.Client();
+    if (client is! IOClient) return client;
+    client.close();
+    return _sharedSupabaseClient;
+  }
 
   final ApiConfig config;
   final http.Client _client;
+
+  /// Other clients keep the previous ownership (closed with the gateway);
+  /// the shared client lives as long as the isolate.
+  final bool _ownsClient;
 
   Map<String, String> _headers(String accessToken) => {
     HttpHeaders.authorizationHeader: 'Bearer $accessToken',
@@ -50,6 +152,23 @@ class SupabaseGateway {
       config.supabaseUrl.resolve(path).replace(queryParameters: query);
 
   Future<String> authenticate(String accessToken) async {
+    final memo = Zone.current[_verifiedSessionKey];
+    if (memo is _VerifiedSession &&
+        memo.token == accessToken &&
+        memo.userId != null) {
+      return memo.userId!;
+    }
+    final now = DateTime.now().toUtc();
+    final key = sha256.convert(utf8.encode(accessToken)).toString();
+    final cached = _cachedUserId(key, now);
+    if (cached != null) {
+      if (memo is _VerifiedSession) {
+        memo
+          ..token = accessToken
+          ..userId = cached;
+      }
+      return cached;
+    }
     final response = await _client
         .get(_uri('/auth/v1/user'), headers: _headers(accessToken))
         .timeout(const Duration(seconds: 10));
@@ -60,7 +179,14 @@ class SupabaseGateway {
     if (body is! Map || body['id'] is! String) {
       throw const GatewayException(HttpStatus.unauthorized, 'Unauthorized');
     }
-    return body['id'] as String;
+    final userId = body['id'] as String;
+    _rememberToken(key, accessToken, userId, now);
+    if (memo is _VerifiedSession) {
+      memo
+        ..token = accessToken
+        ..userId = userId;
+    }
+    return userId;
   }
 
   Future<Map<String, dynamic>> cashflowSchedules(
@@ -1531,8 +1657,32 @@ class SupabaseGateway {
     String accessToken, {
     int limit = 100,
     int offset = 0,
+  }) async => (await queryTransactions(
+    accessToken,
+    limit: limit,
+    offset: offset,
+  )).transactions;
+
+  /// One page of the owner's live transactions, newest first. Every filter is
+  /// optional; [count] also asks PostgREST for the total matching rows.
+  Future<({List<TransactionResource> transactions, int? total})>
+  queryTransactions(
+    String accessToken, {
+    int limit = 100,
+    int offset = 0,
+    DateTime? from,
+    DateTime? to,
+    String? kind,
+    String? walletId,
+    String? categoryId,
+    List<String>? ids,
+    bool count = false,
   }) async {
     await authenticate(accessToken);
+    final range = [
+      if (from != null) 'occurred_at.gte.${from.toUtc().toIso8601String()}',
+      if (to != null) 'occurred_at.lte.${to.toUtc().toIso8601String()}',
+    ];
     final response = await _client
         .get(
           _uri('/rest/v1/transactions', {
@@ -1541,12 +1691,50 @@ class SupabaseGateway {
             'order': 'occurred_at.desc,id.desc',
             'limit': '$limit',
             'offset': '$offset',
+            if (range.isNotEmpty) 'and': '(${range.join(',')})',
+            if (kind != null) 'kind': 'eq.$kind',
+            if (walletId != null) 'wallet_id': 'eq.$walletId',
+            if (categoryId != null) 'category_id': 'eq.$categoryId',
+            if (ids != null) 'id': 'in.(${ids.join(',')})',
           }),
-          headers: _headers(accessToken),
+          headers: {
+            ..._headers(accessToken),
+            if (count) 'Prefer': 'count=exact',
+          },
         )
         .timeout(const Duration(seconds: 20));
     _ensureSuccess(response);
-    return _transactionList(response.body);
+    return (
+      transactions: _transactionList(response.body),
+      total: count
+          ? contentRangeTotal(response.headers['content-range'])
+          : null,
+    );
+  }
+
+  /// Current balance of each live wallet, summed in Postgres instead of
+  /// shipping the whole history to the client.
+  Future<Map<String, int>> walletBalances(String accessToken) async {
+    await authenticate(accessToken);
+    final response = await _client
+        .post(
+          _uri('/rest/v1/rpc/finance_wallet_balances'),
+          headers: _headers(accessToken),
+          body: '{}',
+        )
+        .timeout(const Duration(seconds: 20));
+    _ensureSuccess(response);
+    final body = jsonDecode(response.body);
+    if (body is! List) {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'Supabase returned invalid balances.',
+      );
+    }
+    return {
+      for (final row in body.cast<Map<String, dynamic>>())
+        row['wallet_id'] as String: (row['balance'] as num).toInt(),
+    };
   }
 
   Future<Map<String, dynamic>> resolveTransactionAttempt(
@@ -2296,6 +2484,12 @@ class SupabaseGateway {
           'Resource already exists.',
         );
       }
+      if (body is Map && body['message'] == 'PAYMENT_RATE_LIMITED') {
+        throw const GatewayException(
+          HttpStatus.tooManyRequests,
+          'Too many payment codes. Try again later.',
+        );
+      }
       if (body is Map && body['message'] == 'OCR_QUOTA_EXCEEDED') {
         throw const GatewayException(
           HttpStatus.tooManyRequests,
@@ -2328,5 +2522,7 @@ class SupabaseGateway {
     );
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }

@@ -78,3 +78,27 @@ test("a Request object retains its credentials and method", async () => {
   await t.fetch(new Request("https://api.picket.test/v1/accounts", { ...t.auth, method: "DELETE" }));
   assert.equal(t.invalidations(), 1);
 });
+
+test("a read that hits a closed keep-alive socket is sent once more; writes are not", async () => {
+  let attempts = 0;
+  const flaky = createFinanceFetch("https://api.picket.test", "session-a", () => {}, {
+    fetch: async () => {
+      attempts++;
+      if (attempts === 1) throw new TypeError("fetch failed");
+      return Response.json({ ok: true });
+    },
+  });
+  const auth = { headers: { authorization: "Bearer session-a" } };
+  assert.equal((await flaky("https://api.picket.test/v1/me", auth)).status, 200);
+  assert.equal(attempts, 2);
+
+  attempts = 0;
+  await assert.rejects(flaky("https://api.picket.test/v1/billing/payos/order?id=x", { ...auth, method: "POST" }), /fetch failed/);
+  assert.equal(attempts, 1, "a write is never repeated");
+
+  attempts = 0;
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(flaky("https://api.picket.test/v1/me", { ...auth, signal: controller.signal }));
+  assert.equal(attempts, 1, "an aborted read is not retried");
+});

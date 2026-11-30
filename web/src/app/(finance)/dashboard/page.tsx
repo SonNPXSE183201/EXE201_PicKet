@@ -3,14 +3,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import {
+  loadTransactionsInRange,
+  loadWalletBalances,
+  requestWalletBalances,
+  monthStart,
+  rebaseAccounts,
+  shiftMonth,
+} from "@/core/finance/load-window";
 import {
   monthSummary,
-  walletBalances,
   vietnamDate,
 } from "@/core/finance/overview";
 import { Icon } from "@/core/ui/workspace-shell";
-import { loadForecast } from "@/features/forecast/load-forecast";
+import { loadForecast, loadForecastSettings } from "@/features/forecast/load-forecast";
 import { ForecastHomeCard } from "@/features/forecast/forecast-home-card";
 import { ReceiptCalendar } from "@/core/ui/receipt-calendar";
 import {
@@ -25,27 +31,49 @@ export default async function DashboardPage({
   searchParams: Promise<{ month?: string }>;
 }) {
   const { api, accessToken } = await requireApiSession();
-  const [{ profile }, { accounts }, transactions, query, { receipts }] =
+  // Independent of the reads below: start it now instead of after them.
+  const forecastSettings = loadForecastSettings(api, accessToken);
+  const balanceRequest = requestWalletBalances(api, accessToken);
+  const query = await searchParams;
+  const thisMonth = vietnamDate(new Date().toISOString()).slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month ?? "")
+    ? query.month!
+    : thisMonth;
+  // Only the months on screen are downloaded: the selected month and the
+  // forecast window (at most 6 lookback months, one more as a margin).
+  // Balances are summed by the database instead of from the whole history.
+  const forecastFrom = shiftMonth(thisMonth, -7);
+  const from = monthStart(month < forecastFrom ? month : forecastFrom);
+  const [{ profile }, { accounts }, transactions, { receipts }] =
     await Promise.all([
       api.currentProfile(accessToken),
       api.listAccounts(accessToken),
-      loadAllTransactions(api, accessToken),
-      searchParams,
+      loadTransactionsInRange(api, accessToken, { from }),
       api.listReceipts(accessToken),
     ]);
   if (!profile?.onboardingCompleted) redirect("/onboarding");
-  const forecastData = await loadForecast(api, accessToken, profile, accounts, transactions);
-  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month ?? "")
-    ? query.month!
-    : vietnamDate(new Date().toISOString()).slice(0, 7);
+  const [balances, olderRecent] = await Promise.all([
+    loadWalletBalances(api, accessToken, accounts, balanceRequest),
+    // Fewer than 6 records in the window: the recent list reaches further back.
+    transactions.length < 6
+      ? api.listTransactions(accessToken, { limit: 6 }).then((page) => page.transactions)
+      : Promise.resolve(null),
+  ]);
+  const forecastData = await loadForecast(
+    api,
+    accessToken,
+    profile,
+    rebaseAccounts(accounts, balances, transactions),
+    transactions,
+    forecastSettings,
+  );
   const currencyAccounts = accounts.filter(
     (a) => a.currencyCode === profile.currencyCode,
   );
   const currencyTransactions = transactions.filter((t) =>
     currencyAccounts.some((a) => a.id === t.accountId),
   );
-  const balances = walletBalances(accounts, transactions),
-    summary = monthSummary(currencyTransactions, month);
+  const summary = monthSummary(currencyTransactions, month);
   const monthTransactionCount = currencyTransactions.filter(
     (transaction) =>
       !transaction.deletedAt &&
@@ -67,7 +95,7 @@ export default async function DashboardPage({
     d.setUTCMonth(d.getUTCMonth() + delta);
     return d.toISOString().slice(0, 7);
   };
-  const recent = transactions.filter((t) => !t.deletedAt).slice(0, 6);
+  const recent = (olderRecent ?? transactions).filter((t) => !t.deletedAt).slice(0, 6);
   return (
       <BalancePrivacyProvider initialHidden={profile.hideBalance}>
         <div>
