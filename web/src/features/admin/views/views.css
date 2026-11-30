@@ -64,3 +64,7 @@
   .av-more-panel { left: 0; right: auto; width: 100%; }
   .av-inline { flex-wrap: wrap; }
 }
+
+/* Users › plan column: tier chip with the channel that sold it underneath. */
+.av-plan-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.av-plan-cell small { color: var(--ap-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }

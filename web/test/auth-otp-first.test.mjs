@@ -133,10 +133,24 @@ test('forgot-password offers SMS only with Firebase config and uses reset-start 
   assert.match(page, /channels\.sms \? firebaseWebConfig\(\) : undefined/);
   const form = readFileSync(new URL('../src/app/forgot-password/forgot-password-form.tsx', import.meta.url), 'utf8');
   assert.match(form, /api\.phoneResetStart\(target\)/);
-  assert.match(form, /api\.phoneReset\(phone, proof\.current\.idToken, password\)/);
+  assert.match(form, /api\.phoneReset\(destination, proof\.current\.idToken, password\)/);
   assert.match(form, /discardFirebaseUser\(firebase!, proof\.current\.user\)/);
   assert.match(form, /Đã đặt lại mật khẩu\. Hãy đăng nhập bằng số điện thoại và mật khẩu mới\./);
-  assert.match(form, /resetPasswordForEmail/);
+  // Email recovery: account check, 6-digit code, then the sign-up code and password screens.
+  assert.doesNotMatch(form, /resetPasswordForEmail|Nếu email đã được đăng ký|Gửi hướng dẫn/);
+  assert.match(form, /await api\.emailResetStart\(target\)[\s\S]*signInWithOtp\(\{ email: target, options: \{ shouldCreateUser: false \} \}\)/);
+  assert.match(form, /verifyOtp\(\{ email, token: code, type: "email" \}\)/);
+  assert.match(form, /<VerifyCodeForm channel=\{mode\}/);
+  assert.match(form, /supabase\.auth\.updateUser\(\{ password \}\)[\s\S]*router\.replace\("\/dashboard"\)/);
+});
+
+test('recovery says when no account uses the email or number', async () => {
+  const { emailResetStartErrorMessage } = await import('../src/features/auth/email-signup-errors.ts');
+  const { phoneResetStartErrorMessage: phoneStart } = await import('../src/features/auth/phone-signup-errors.ts');
+  assert.equal(emailResetStartErrorMessage({ status: 404 }), 'Không tìm thấy tài khoản dùng email này.');
+  assert.equal(phoneStart({ status: 404 }), 'Không tìm thấy tài khoản dùng số này.');
+  assert.match(emailResetStartErrorMessage({ status: 403 }), /tạm tắt/);
+  assert.match(emailResetStartErrorMessage(new TypeError('fetch failed')), /kết nối/);
 });
 
 test('Firebase web config is runtime-only and optional', () => {

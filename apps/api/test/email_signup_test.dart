@@ -91,6 +91,73 @@ void main() {
     });
   });
 
+  group('EmailSignupService.resetStart', () {
+    late List<Map<String, Object?>> bodies;
+    EmailSignupService service(String status) {
+      bodies = [];
+      final client = MockClient((request) async {
+        expect(request.url.path, '/rest/v1/rpc/auth_email_reset_start');
+        bodies.add(jsonDecode(request.body) as Map<String, Object?>);
+        return http.Response(jsonEncode(status), 200);
+      });
+      return EmailSignupService(
+        AdminService(config, client: client, environment: env),
+        env,
+      );
+    }
+
+    Matcher status(int code) => throwsA(
+      isA<GatewayException>().having((e) => e.statusCode, 'status', code),
+    );
+
+    test('an account with this address gets a code', () async {
+      expect(await service('ok').resetStart('a@picket.vn', '1.2.3.4'), {
+        'ok': true,
+      });
+      final body = bodies.single;
+      expect(body['p_email'], 'a@picket.vn');
+      expect(body['p_email_key'], isNot(contains('picket')));
+      expect(body['p_client_key'], isNot(contains('1.2.3.4')));
+    });
+
+    test(
+      'limiter keys differ from sign-up keys for the same address',
+      () async {
+        await service('ok').resetStart('a@picket.vn', 'c');
+        final reset = bodies.single['p_email_key'];
+        final signup = <Object?>[];
+        final client = MockClient((request) async {
+          signup.add((jsonDecode(request.body) as Map)['p_email_key']);
+          return http.Response(jsonEncode('ok'), 200);
+        });
+        await EmailSignupService(
+          AdminService(config, client: client, environment: env),
+          env,
+        ).start('a@picket.vn', 'c');
+        expect(reset, isNot(signup.single));
+      },
+    );
+
+    test('no account is a 404, limits 429, email switched off 403', () async {
+      await expectLater(
+        service('no_account').resetStart('a@picket.vn', 'c'),
+        status(404),
+      );
+      await expectLater(
+        service('rate_limited').resetStart('a@picket.vn', 'c'),
+        status(429),
+      );
+      await expectLater(
+        service('email_disabled').resetStart('a@picket.vn', 'c'),
+        status(403),
+      );
+      await expectLater(
+        service('???').resetStart('a@picket.vn', 'c'),
+        status(502),
+      );
+    });
+  });
+
   group('EmailSignupService.cancel', () {
     late List<Map<String, Object?>> bodies;
     EmailSignupService service(Object? answer) {

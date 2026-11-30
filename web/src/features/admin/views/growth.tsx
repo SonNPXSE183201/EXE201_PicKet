@@ -5,7 +5,7 @@ import { componentInfo, componentName, label, num, object, rows, statusTone, str
 import "./views.css";
 import "./growth-customers.css";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 const sum = (items: Row[], key: string) => items.reduce((s, r) => s + (num(r[key]) ?? 0), 0);
 const shortDay = (value: unknown) => {
   const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(str(value));
@@ -281,6 +281,8 @@ export function OcrView(p: ViewProps) {
   const p95 = days.length ? Math.max(...days.map((r) => num(r.p95_ms) ?? 0)) : undefined;
   const rate = scans ? Math.round((ok / scans) * 1000) / 10 : undefined;
   const diagnostics = rows(data.diagnostics);
+  const diagPage = queryPage(query.diagPage, diagnostics.length);
+  const visibleDiagnostics = diagnostics.slice(diagPage * PAGE_SIZE, (diagPage + 1) * PAGE_SIZE);
   const scope = `${days.length} ngày đang hiển thị`;
 
   const columns: Column<Row>[] = [
@@ -318,7 +320,8 @@ export function OcrView(p: ViewProps) {
           <AdminPager base="/admin/ocr" query={query} page={resultsPage} total={days.length} pageSize={PAGE_SIZE} pageParam="resultsPage" />
         </Card>
         <Card receipt eyebrow="Vận hành" title="Hạn mức và lỗi">
-          <Table columns={diagColumns} rows={diagnostics} caption="Sự kiện backend" empty="Chưa có sự kiện lỗi được ghi nhận." rowKey={(r, i) => `${str(r.metric)}-${str(r.day)}-${i}`} />
+          <Table columns={diagColumns} rows={visibleDiagnostics} caption="Sự kiện backend" empty="Chưa có sự kiện lỗi được ghi nhận." rowKey={(r, i) => `${str(r.metric)}-${str(r.day)}-${diagPage * PAGE_SIZE + i}`} />
+          <AdminPager base="/admin/ocr" query={query} page={diagPage} total={diagnostics.length} pageSize={PAGE_SIZE} pageParam="diagPage" />
           <p className="ap-card-note">Bắt đầu ghi nhận khi backend mới được triển khai; không suy dữ liệu lịch sử từ số lượt quét thành công.</p>
         </Card>
       </div>

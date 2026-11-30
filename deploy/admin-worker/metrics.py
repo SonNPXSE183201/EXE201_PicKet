@@ -12,7 +12,9 @@ def newest_database_backup(directory):
     files = [p for p in directory.rglob('*') if p.is_file() and p.name.lower().endswith(('.dump', '.backup', '.sql', '.sql.gz'))] if directory.exists() else []
     return max((p.stat().st_mtime for p in files), default=None)
 
-PLAY_METRICS = ('Daily Device Installs', 'Daily Device Uninstalls', 'Daily Device Upgrades', 'Daily User Installs', 'Daily User Uninstalls', 'Current User Installs', 'Total User Installs', 'Installs on Active Devices')
+PLAY_METRICS = ('Daily Device Installs', 'Daily Device Uninstalls', 'Daily Device Upgrades', 'Daily User Installs', 'Daily User Uninstalls', 'Current User Installs', 'Total User Installs', 'Installs on Active Devices',
+                'Active Device Installs', 'Install events', 'Update events', 'Uninstall events')
+PLAY_KEYS = ('Date', 'Package Name', 'Country') + PLAY_METRICS
 
 
 def parse_play_installs(payload, month):
@@ -20,7 +22,11 @@ def parse_play_installs(payload, month):
         raise ValueError('Report too large')
     text = payload.decode('utf-16' if payload.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig')
     reader = csv.DictReader(io.StringIO(text))
-    if not {'Date', 'Package Name', 'Country', 'Daily Device Installs'}.issubset(reader.fieldnames or []):
+    # Google changes header capitalisation between report versions
+    # ("Package Name" -> "Package name"); match known columns case-insensitively.
+    canonical = {key.lower(): key for key in PLAY_KEYS}
+    reader.fieldnames = [canonical.get((name or '').strip().lower(), name) for name in reader.fieldnames or []]
+    if not {'Date', 'Package Name', 'Country', 'Daily Device Installs'}.issubset(reader.fieldnames):
         raise ValueError('Report schema changed')
     month_start = dt.date.fromisoformat(month)
     if month_start.day != 1:

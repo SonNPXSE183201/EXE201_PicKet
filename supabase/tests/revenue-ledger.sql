@@ -14,11 +14,11 @@ reset role;
 do $$declare o public.billing_orders;begin
  select * into strict o from public.billing_orders where idempotency_key='ledger-key-0001';
  perform public.payment_attach(o.id,jsonb_build_object('paymentLinkId','ledger-link','checkoutUrl','https://pay.payos.vn/l','qrCode','q'));
- perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','ledger-link','amount',3000,'currency','VND','code','00','reference','ledger-ref-1','accountNumber','fixture-bank','transactionDateTime',now()::text),'fixture-bank');
+ perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','ledger-link','amount',3000,'currency','VND','code','00','reference','ledger-ref-1','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS')),'fixture-bank');
  if (select status from public.revenue_ledger where source='payos' and external_ref='ledger-ref-1')<>'confirmed' then raise exception 'payos revenue not confirmed';end if;
  if (select payment_order_id from public.revenue_ledger where external_ref='ledger-ref-1')<>o.id then raise exception 'payos row not traceable to order';end if;
  -- A second transfer after the plan is active is money to refund, not revenue.
- perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','ledger-link','amount',3000,'currency','VND','code','00','reference','ledger-ref-2','accountNumber','fixture-bank','transactionDateTime',now()::text),'fixture-bank');
+ perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','ledger-link','amount',3000,'currency','VND','code','00','reference','ledger-ref-2','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS')),'fixture-bank');
  if (select status from public.revenue_ledger where external_ref='ledger-ref-2')<>'review' then raise exception 'excess transfer counted as revenue';end if;
  if (select status from public.revenue_ledger where external_ref='ledger-ref-1')<>'confirmed' then raise exception 'original charge demoted';end if;
 end$$;

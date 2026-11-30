@@ -12,6 +12,8 @@ import 'package:picket_api/src/supabase_gateway.dart';
 /// Email sign-up pre-check: `{"action":"start","email":"..."}` before the app
 /// asks Supabase to send the code. 409 when the address already has an
 /// account (the app tells the user to sign in instead).
+/// `{"action":"reset-start","email":"..."}` before a password-recovery code:
+/// 404 when no account uses the address.
 Future<Response> onRequest(RequestContext context) async {
   final request = context.request;
   if (request.method != HttpMethod.post) {
@@ -21,8 +23,9 @@ Future<Response> onRequest(RequestContext context) async {
   try {
     final input = jsonDecode(await readLimitedBody(request, 1024));
     final email = input is Map ? normalizeSignupEmail(input['email']) : null;
+    final action = input is Map ? input['action'] : null;
     if (input is! Map ||
-        input['action'] != 'start' ||
+        (action != 'start' && action != 'reset-start') ||
         input.length != 2 ||
         email == null) {
       return apiError(HttpStatus.badRequest, 'Invalid email address.');
@@ -31,10 +34,10 @@ Future<Response> onRequest(RequestContext context) async {
     final client =
         request.headers['x-forwarded-for']?.split(',').first.trim() ??
         request.connectionInfo.remoteAddress.address;
-    final body = await EmailSignupService(
-      store,
-      Platform.environment,
-    ).start(email, client);
+    final service = EmailSignupService(store, Platform.environment);
+    final body = action == 'reset-start'
+        ? await service.resetStart(email, client)
+        : await service.start(email, client);
     return Response.json(body: body, headers: {'cache-control': 'no-store'});
   } on FormatException {
     return apiError(HttpStatus.badRequest, 'Invalid email address.');

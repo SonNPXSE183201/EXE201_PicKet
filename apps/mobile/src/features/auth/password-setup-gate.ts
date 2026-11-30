@@ -15,6 +15,17 @@ export function requiresPasswordSetup(
   return serverRequiredOwner !== null && typeof session?.user?.id === "string" && session.user.id === serverRequiredOwner;
 }
 
+/**
+ * Email password recovery: the owner signed in with a recovery code and must choose a
+ * new password before the app opens (held by the root gate, like sign-up).
+ */
+export function requiresPasswordReset(
+  session: { user?: { id?: string } | null } | null | undefined,
+  resetOwner: string | null,
+): boolean {
+  return resetOwner !== null && typeof session?.user?.id === "string" && session.user.id === resetOwner;
+}
+
 /** 403 from `account_access` for an email/phone account without a password. */
 export function isPasswordSetupRequiredError(error: unknown): boolean {
   if ((error as { status?: unknown } | null | undefined)?.status !== 403) return false;

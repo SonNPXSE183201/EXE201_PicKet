@@ -20,7 +20,7 @@ import {
 } from "./auth-figma";
 import { cancelPendingEmailSignup } from "./email-signup-cancel";
 import { newPasswordIssue } from "./password-rules";
-import { createPasswordMode, passwordSetupMetadataKey } from "./password-setup-gate";
+import { createPasswordMode, passwordSetupMetadataKey, type CreatePasswordMode } from "./password-setup-gate";
 import { phoneFlow, usePhoneFlow, type PhoneFlowPurpose } from "./phone-signup-store";
 import { phoneFlowRestartsFromPhone, phoneResetErrorMessage, phoneSignupCompleteErrorMessage } from "./signup-errors";
 
@@ -28,16 +28,17 @@ import { phoneFlowRestartsFromPhone, phoneResetErrorMessage, phoneSignupComplete
  * Last sign-up step after the OTP. "session": email OTP account (signed in,
  * flagged for setup; rendered by the root gate). "phone": verified SMS
  * sign-up that creates the account with this password. With purpose "reset":
- * new password after SMS password recovery.
+ * new password after the recovery code, by SMS ("phone", no session) or by
+ * email ("recovery": signed in with the code, rendered by the root gate).
  */
 export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFlowPurpose }) {
-  const { passwordSetupRequired, session, completePasswordSetup, signOut } = useAuth();
+  const { passwordResetRequired, passwordSetupRequired, session, completePasswordSetup, signOut, updatePassword } = useAuth();
   const phoneState = usePhoneFlow(purpose);
   const flow = phoneFlow(purpose);
   const resetting = purpose === "reset";
   const resetDone = resetting && phoneState.step === "completed";
-  const mode = resetting
-    ? (!session && (phoneState.step === "verified" || resetDone) ? "phone" : "none")
+  const mode: CreatePasswordMode | "recovery" = resetting
+    ? passwordResetRequired ? "recovery" : (!session && (phoneState.step === "verified" || resetDone) ? "phone" : "none")
     : createPasswordMode({
       sessionRequiresSetup: passwordSetupRequired,
       hasSession: session !== null,
@@ -80,17 +81,20 @@ export function CreatePasswordScreen({ purpose = "signup" }: { purpose?: PhoneFl
       if (mode === "session") {
         // Clearing the flag re-renders the root layout into the app.
         await completePasswordSetup(password);
+      } else if (mode === "recovery") {
+        // Already signed in by the email code: the root gate opens the app once this is saved.
+        await updatePassword(password);
       } else {
         // Sign-up applies the new session; recovery shows the success state below.
         await flow.complete(password);
       }
       // SMS success: stay busy until the auth layout leaves for home (no second submit).
-      if (mode === "session") {
+      if (mode === "session" || mode === "recovery") {
         running.current = false;
         setBusy(null);
       }
     } catch (error) {
-      if (mode === "session") setMessage(authErrorMessage(error));
+      if (mode === "session" || mode === "recovery") setMessage(authErrorMessage(error));
       else {
         setMessage(resetting ? phoneResetErrorMessage(error) : phoneSignupCompleteErrorMessage(error));
         setRestart(phoneFlowRestartsFromPhone(error));

@@ -934,6 +934,10 @@ export class PicketApiClient {
   emailSignupStart(email:string):Promise<{ok:true}> {
     return this.request('/v1/auth/email-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'start',email})});
   }
+  /** Password recovery by email: call before Supabase sends the 6-digit code. 404 when no account uses the address, 403 when admins switched email off. */
+  emailResetStart(email:string):Promise<{ok:true}> {
+    return this.request('/v1/auth/email-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'reset-start',email})});
+  }
   /** Leaves an unfinished email sign-up: deletes the caller's account only while it is still pending (no password yet). */
   emailSignupCancel(accessToken:string):Promise<{deleted:boolean}> {
     return this.request('/v1/auth/email-signup/cancel',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:'{}'});
@@ -944,7 +948,7 @@ export class PicketApiClient {
   phoneSignupComplete(phone:string,idToken:string,password:string):Promise<{access_token:string;refresh_token:string;expires_in?:number;expires_at?:number;token_type?:string}> {
     return this.request('/v1/auth/phone-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'complete',phone,idToken,password})});
   }
-  /** Password recovery by SMS for accounts with a verified phone: `reset-start` before Firebase sends the code, then `reset` with the Firebase ID token and the new password. */
+  /** Password recovery by SMS for accounts with a verified phone: `reset-start` before Firebase sends the code (404 when no account uses the number), then `reset` with the Firebase ID token and the new password. */
   phoneResetStart(phone:string):Promise<{ok:true}> {
     return this.request('/v1/auth/phone-signup',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'reset-start',phone})});
   }

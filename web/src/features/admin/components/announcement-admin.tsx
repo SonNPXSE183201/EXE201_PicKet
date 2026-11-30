@@ -8,7 +8,7 @@ import { Banner, Button, Card, Chip, Field, Table, formatDateTime, type ChipTone
 import "./modules.css";
 
 type Query = Record<string, string | undefined>;
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 type Item = {
   id: string;
   kind: string;

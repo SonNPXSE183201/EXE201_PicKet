@@ -145,3 +145,33 @@ class ScheduleTests(unittest.TestCase):
             now += schedule.sleep_for(now)
         self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
         self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)
+
+
+class ReportsBucketTests(unittest.TestCase):
+    def test_both_play_bucket_name_formats_are_accepted_and_paths_refused(self):
+        for name in ['pubsite_prod_4749304870675482296', 'pubsite_prod_rev_01234567890123456789']:
+            with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': name}):
+                self.assertEqual(worker.reports_bucket(), name)
+        for name in ['pubsite_prod_1/../x', 'gs://pubsite_prod_123456', 'other_bucket_123456', 'pubsite_prod_']:
+            with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': name}):
+                with self.assertRaises(ValueError):
+                    worker.reports_bucket()
+        with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': ''}):
+            self.assertEqual(worker.reports_bucket(), '')
+
+
+class PlayFinancialTests(unittest.TestCase):
+    def test_enabled_without_sales_reports_says_none_yet(self):
+        class Missing:
+            status_code = 404
+        class Session:
+            def __init__(self, _credentials): pass
+            def get(self, *_args, **_kwargs): return Missing()
+        failures = []
+        env = {'PLAY_FINANCIAL_ENABLED': 'true', 'PLAY_REPORTS_BUCKET': 'pubsite_prod_4749304870675482296'}
+        with patch.dict(worker.os.environ, env), \
+             patch('google.auth.default', return_value=(object(), None)), \
+             patch('google.auth.transport.requests.AuthorizedSession', Session), \
+             patch.object(worker, 'source_failure', lambda *a: failures.append(a)):
+            worker.play_financial({})
+        self.assertEqual(failures, [('google_play_financial', 'No monthly sales reports available yet', 'not_configured')])

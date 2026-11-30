@@ -7,6 +7,8 @@ import { componentInfo, componentName, label, num, object, rows, sectionHref, st
 import "./ops-content-system.css";
 
 export const PAGE_SIZE = 25;
+/** Lists the page slices itself (all rows already loaded) show 10 rows at a time. */
+const LIST_PAGE_SIZE = 10;
 
 /** Pagination (25/page via ?page=) shared by the ops, content and system views. */
 export function Pager({ base, query, page, total }: { base: string; query: Query; page: number; total: unknown }) {
@@ -17,7 +19,7 @@ export function Pager({ base, query, page, total }: { base: string; query: Query
 
 function queryPage(query: Query, key: string, total: number) {
   const requested = /^\d{1,5}$/.test(query[key] ?? "") ? Number(query[key]) : 0;
-  return Math.min(requested, Math.max(0, Math.ceil(total / PAGE_SIZE) - 1));
+  return Math.min(requested, Math.max(0, Math.ceil(total / LIST_PAGE_SIZE) - 1));
 }
 
 /** Source / timezone / query-time footnote kept from the previous admin pages. */
@@ -47,7 +49,9 @@ export function HealthView(p: ViewProps) {
   const probes = new Map(rows(data.probeSuccess).map((r) => [str(r.component), r]));
   const queue = rows(data.queue), vitals = rows(data.vitals), diagnostics = rows(data.diagnostics), probeRows = rows(data.probeSuccess);
   const probePage = queryPage(query, "probePage", probeRows.length);
-  const visibleProbeRows = probeRows.slice(probePage * PAGE_SIZE, (probePage + 1) * PAGE_SIZE);
+  const visibleProbeRows = probeRows.slice(probePage * LIST_PAGE_SIZE, (probePage + 1) * LIST_PAGE_SIZE);
+  const diagPage = queryPage(query, "diagPage", diagnostics.length);
+  const visibleDiagnostics = diagnostics.slice(diagPage * LIST_PAGE_SIZE, (diagPage + 1) * LIST_PAGE_SIZE);
 
   const queueColumns: Column<Row>[] = [
     { key: "queue", label: "Hàng đợi", render: (r) => { const q = QUEUE_ICONS[str(r.queue)]; return <span className="ap-row" style={{ flexWrap: "nowrap" }}><Tile icon={q?.icon ?? "list"} tone={q?.tone ?? "cream"} /><b>{q?.name ?? label(r.queue)}</b></span>; } },
@@ -117,11 +121,12 @@ export function HealthView(p: ViewProps) {
 
       <div className="ap-split-wide">
         <Card eyebrow="24 giờ" title="Kết quả probe" note="Đây là số mẫu kiểm tra, không khẳng định uptime liên tục giữa hai lần probe.">
-          <Table columns={probeColumns} rows={visibleProbeRows} caption="Thống kê probe" rowKey={(r, i) => `${str(r.component)}-${probePage * PAGE_SIZE + i}`} />
-          <AdminPager base="/admin/health" query={query} page={probePage} total={probeRows.length} pageSize={PAGE_SIZE} pageParam="probePage" />
+          <Table columns={probeColumns} rows={visibleProbeRows} caption="Thống kê probe" rowKey={(r, i) => `${str(r.component)}-${probePage * LIST_PAGE_SIZE + i}`} />
+          <AdminPager base="/admin/health" query={query} page={probePage} total={probeRows.length} pageSize={LIST_PAGE_SIZE} pageParam="probePage" />
         </Card>
         <Card eyebrow="Backend" title="Hạn mức và lỗi vận hành">
-          <Table columns={diagColumns} rows={diagnostics} caption="Sự kiện backend" rowKey={(r, i) => `${str(r.metric)}-${str(r.day)}-${i}`} />
+          <Table columns={diagColumns} rows={visibleDiagnostics} caption="Sự kiện backend" rowKey={(r, i) => `${str(r.metric)}-${str(r.day)}-${diagPage * LIST_PAGE_SIZE + i}`} />
+          <AdminPager base="/admin/health" query={query} page={diagPage} total={diagnostics.length} pageSize={LIST_PAGE_SIZE} pageParam="diagPage" />
           <p className="ap-footnote"><AdminIcon name="sparkle" size={14} />Bắt đầu ghi nhận khi backend mới được triển khai; không suy dữ liệu lịch sử từ số lượt quét thành công.</p>
         </Card>
       </div>

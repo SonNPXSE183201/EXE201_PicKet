@@ -49,6 +49,8 @@ const payosCopy = {
   unavailable: { vi: "Các gói PayOS chưa mở bán.", en: "PayOS plans are not available yet." },
 } as const;
 
+const RATE_LIMIT_TEXT = "Bạn đã tạo quá nhiều mã thanh toán. Vui lòng thử lại sau ít phút hoặc dùng lại link đang chờ.";
+
 function PayosBillingContent({ token }: { token: string }) {
   const { t, i18n } = useTranslation("auth");
   const payosText = (key: keyof typeof payosCopy) => payosCopy[key][i18n?.language?.startsWith("en") ? "en" : "vi"];
@@ -88,10 +90,13 @@ function PayosBillingContent({ token }: { token: string }) {
         setTier(entitlement?.tier ?? "free");
         setQuota(quotaOf(entitlement));
       }
-    } catch {
+    } catch (error) {
       if (active.current && tokenRef.current === scope)
+        // 429: the API caps how many payment codes one account may create.
         setMessage(
-          "Không thể cập nhật thanh toán. Vui lòng kiểm tra kết nối và thử lại.",
+          (error as { status?: unknown } | null)?.status === 429
+            ? RATE_LIMIT_TEXT
+            : "Không thể cập nhật thanh toán. Vui lòng kiểm tra kết nối và thử lại.",
         );
     } finally {
       inFlight.current = false;
@@ -174,6 +179,24 @@ function PayosBillingContent({ token }: { token: string }) {
       }
     }
     await run(() => picketApi!.paymentAction(token, orderId, "refresh"));
+  }
+  /** Upgrade button: the same plan at the same price still has a live link, so
+      it is opened again instead of creating another order (orders are rate limited). */
+  function upgrade(plan: { sku: string; amount: number }) {
+    const code = promoCode.trim().toUpperCase() || undefined;
+    const reusable = code
+      ? undefined
+      : data?.orders.find(
+          (o) =>
+            o.status === "pending" &&
+            o.sku === plan.sku &&
+            o.amount === plan.amount &&
+            o.checkout_url &&
+            paymentOrderPhase(o, Date.now()) === "pending",
+        );
+    if (reusable) return void openCheckout(reusable.id, reusable.checkout_url!);
+    if (open) setConfirmSku(plan.sku);
+    else checkout(plan.sku);
   }
   function checkout(sku: string) {
     setConfirmSku(null);
@@ -263,7 +286,7 @@ function PayosBillingContent({ token }: { token: string }) {
             fullWidth
             label={t("Nâng cấp lên {{name}}", { name: tierName(selected.tier) })}
             disabled={busy || tier === null}
-            onPress={() => (open ? setConfirmSku(selected.sku) : checkout(selected.sku))}
+            onPress={() => upgrade(selected)}
           />
         )}
         {confirmSku && open && (

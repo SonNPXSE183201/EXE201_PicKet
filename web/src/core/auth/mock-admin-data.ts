@@ -43,6 +43,7 @@ export function mockAdminPortal(section: string, filters: Record<string, string 
         id, email, phone: i === 2 ? "+84912345678" : null, created_at: ago(d * 1440 + 30), email_confirmed_at: verified ? ago(d * 1440) : null,
         last_sign_in_at: active === null ? null : ago(active), last_activity_at: active === null ? null : ago(active), app_version: version,
         banned_until: i === 4 ? new Date(now + 30 * 86400000).toISOString() : null, role: null, play_tier: tier, payos_tier: null, grant: null,
+        plan: tier === "free" ? null : { tier, source: i % 2 ? "payos" : "google_play", expires_at: new Date(now + 20 * 86400000).toISOString() },
       }));
       const detail = filters.userId ? {
         timeline: [

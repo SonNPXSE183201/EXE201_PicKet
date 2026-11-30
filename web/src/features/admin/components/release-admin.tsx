@@ -65,7 +65,7 @@ const VERIFIED_LABELS: Record<string, string> = {
   manual: "Nhập tay",
 };
 const CARD_TONES = ["is-lilac", "is-mint", "is-blue", "is-peach", "is-coral", "is-cream"];
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 /** Landing uploads merged into the history (the RPC pages at most 50; older uploads stay in the registry rows). */
 const LANDING_HISTORY_LIMIT = 50;
 const time = (iso: string | null) => (iso ? formatDateTime(iso) : "—");
@@ -117,10 +117,10 @@ export async function ReleaseAdmin({ query }: { query: Query }) {
     { key: "rollout", label: "Rollout", align: "right", render: (r) => (r.release?.rollout_percent === null || r.release?.rollout_percent === undefined ? "—" : `${r.release.rollout_percent}%`) },
     { key: "min", label: "Bắt buộc từ", align: "right", render: (r) => r.release?.min_supported_code ?? "—" },
     { key: "bytes", label: "Dung lượng", align: "right", render: (r) => formatMegabytes(r.bytes) },
-    { key: "uploaded", label: "Tải lên", align: "right", render: (r) => (r.landing
-      ? <span className="am-apk-status">{formatDateTime(r.landing.createdAt)}{r.landing.createdBy && <small>{r.landing.createdBy}</small>}</span>
+    { key: "uploaded", label: "Tải lên", render: (r) => (r.landing
+      ? <span className="am-apk-uploaded"><span>{formatDateTime(r.landing.createdAt)}</span>{r.landing.createdBy && <span title={r.landing.createdBy}>{r.landing.createdBy}</span>}</span>
       : "—") },
-    { key: "verified", label: "Xác minh", muted: true, render: (r) => (r.release ? `${r.release.verified_by ? VERIFIED_LABELS[r.release.verified_by] ?? r.release.verified_by : "Chưa"} · ${relativeTime(r.release.verified_at)}` : "—") },
+    { key: "verified", label: "Xác minh", muted: true, render: (r) => <span className="am-apk-verified">{r.release ? `${r.release.verified_by ? VERIFIED_LABELS[r.release.verified_by] ?? r.release.verified_by : "Chưa"} · ${relativeTime(r.release.verified_at)}` : "—"}</span> },
     { key: "actions", label: "Thao tác", align: "right", render: (r) => {
       const action = r.landing && landing ? landingRowAction(r.landing, landing.current, publishing) : null;
       return (
