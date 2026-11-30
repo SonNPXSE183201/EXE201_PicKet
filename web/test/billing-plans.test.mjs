@@ -65,3 +65,25 @@ test("the transfer content is read from the VietQR additional-data field", () =>
   assert.doesNotMatch(dialog, /Tôi đã thanh toán|name="sparkle"/);
   assert.match(dialog, /download=\{`picket-qr-\$\{order\.order_code\}\.png`\}/);
 });
+
+test("the QR can be closed and reopened, and a live code of the same plan is reused", () => {
+  const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
+  assert.equal((dialog.match(/<ModalDialog labelledBy="payment-qr-title" onClose=\{onClose\}>/g) ?? []).length, 3);
+  assert.match(dialog, /className="payment-dialog-close" aria-label="Đóng"/);
+  const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /Mở lại mã QR/);
+  assert.doesNotMatch(panel, />\s*Tiếp tục thanh toán\s*</);
+  assert.match(panel, /setQrOrderId\(reusable\.id\)/);
+  assert.match(panel, /instanceof RateLimitedError \? RATE_LIMIT_TEXT/);
+  const actions = readFileSync(new URL("../src/features/billing/payment-actions.ts", import.meta.url), "utf8");
+  assert.match(actions, /error\.status === 429\) return \{ rateLimited: true \}/);
+});
+
+test("checkout reservations are rate limited in the database", () => {
+  const sql = readFileSync(new URL("../../supabase/migrations/20261130170000_payment_reserve_rate_limit.sql", import.meta.url), "utf8");
+  assert.match(sql, /interval '1 hour'\)>=5/);
+  assert.match(sql, /interval '1 day'\)>=10/);
+  assert.match(sql, /raise exception 'PAYMENT_RATE_LIMITED'/);
+  // The limit sits after the idempotent-retry branch, so a retry is never refused.
+  assert.ok(sql.indexOf("PAYMENT_RATE_LIMITED'") > sql.indexOf("if found then"));
+});

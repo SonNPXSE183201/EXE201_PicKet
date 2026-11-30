@@ -2416,6 +2416,12 @@ class SupabaseGateway {
           'Resource already exists.',
         );
       }
+      if (body is Map && body['message'] == 'PAYMENT_RATE_LIMITED') {
+        throw const GatewayException(
+          HttpStatus.tooManyRequests,
+          'Too many payment codes. Try again later.',
+        );
+      }
       if (body is Map && body['message'] == 'OCR_QUOTA_EXCEEDED') {
         throw const GatewayException(
           HttpStatus.tooManyRequests,

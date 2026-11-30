@@ -193,9 +193,16 @@
 .payment-qr-actions { gap: 12px; }
 .payment-qr-actions .button { display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; font-size: 14px; font-weight: 800; white-space: nowrap; text-decoration: none; }
 .payment-qr-actions .button.secondary { border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); }
+.payment-dialog-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--muted) 12%, var(--paper)); color: var(--muted); cursor: pointer; }
+.payment-dialog-close svg { width: 18px; height: 18px; }
+.payment-dialog-close:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
+.payment-dialog:has(.payment-dialog-close) .payment-dialog-head { padding-right: 44px; }
+.payment-reopen { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pocket-lilac); color: var(--mauve); font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.payment-reopen svg { width: 18px; height: 18px; }
+.payment-reopen:disabled { opacity: .6; cursor: default; }
+.payment-reopen:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
 .payment-qr-column { display: grid; gap: 8px; justify-items: center; }
 .payment-qr-download { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; font-size: 13px; line-height: 18px; font-weight: 800; color: var(--mauve); text-decoration: none; }
-.payment-qr-download:hover { background: var(--pocket-lilac); }
 .payment-qr-download:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
 .payment-qr-download svg { width: 16px; height: 16px; }
 .payment-qr-actions .button.payment-qr-cancel { color: var(--expense); }

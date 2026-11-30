@@ -1,6 +1,7 @@
 "use server";
 
 import type { PaymentCustomer } from "@picket/domain";
+import { ApiError } from "@picket/api-client";
 import { requireApiSession } from "@/core/auth/require-api-session";
 
 // Payment calls run on the web server, not in the browser: the API only allows
@@ -11,12 +12,26 @@ const SKU = /^[a-z0-9_]{3,64}$/;
 const KEY = /^[A-Za-z0-9-]{8,120}$/;
 const CODE = /^[A-Za-z0-9_-]{3,32}$/;
 
-export async function checkoutPayment(sku: string, key: string, code?: string): Promise<PaymentCustomer> {
+/**
+ * The API caps how many payment codes a customer may create (anti-spam). That
+ * answer is returned, not thrown: thrown server-action errors are masked in
+ * production builds, so the page could not tell it apart from a failure.
+ */
+export async function checkoutPayment(
+  sku: string,
+  key: string,
+  code?: string,
+): Promise<PaymentCustomer | { rateLimited: true }> {
   if (!SKU.test(sku) || !KEY.test(key) || (code !== undefined && !CODE.test(code))) {
     throw new Error("Yêu cầu thanh toán không hợp lệ.");
   }
   const { api, accessToken } = await requireApiSession();
-  return api.paymentCheckout(accessToken, sku, key, code);
+  try {
+    return await api.paymentCheckout(accessToken, sku, key, code);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) return { rateLimited: true };
+    throw error;
+  }
 }
 
 export async function paymentOrderAction(id: string, action: "refresh" | "cancel"): Promise<PaymentCustomer> {

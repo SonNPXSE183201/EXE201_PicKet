@@ -27,6 +27,9 @@ import "./payment-panel.css";
 
 const POLL_MS = 4000;
 const ERROR_TEXT = "Không thể cập nhật thanh toán. Vui lòng thử lại; không tạo đơn mới nếu đang có đơn chờ.";
+const RATE_LIMIT_TEXT = "Bạn đã tạo quá nhiều mã thanh toán. Vui lòng thử lại sau ít phút hoặc dùng lại mã đang chờ.";
+
+class RateLimitedError extends Error {}
 
 const PHASE_TONE = {
   pending: "warning",
@@ -81,8 +84,8 @@ export function PaymentPanel({
         // Plan and quota are rendered by the server page: re-read them after every payment change.
         router.refresh();
         return next;
-      } catch {
-        setError(ERROR_TEXT);
+      } catch (cause) {
+        setError(cause instanceof RateLimitedError ? RATE_LIMIT_TEXT : ERROR_TEXT);
         return null;
       } finally {
         inFlight.current = false;
@@ -138,11 +141,29 @@ export function PaymentPanel({
   const hasYearly = data.catalog.some((plan) => plan.months === 12);
 
   async function checkout(plan: CatalogPlan, promo: string | undefined) {
+    // The same plan at the same price still has a live code: show it again
+    // instead of opening another PayOS link.
+    const reusable = promo
+      ? undefined
+      : data.orders.find(
+          (o) =>
+            o.status === "pending" &&
+            o.sku === plan.sku &&
+            o.amount === plan.amount &&
+            o.qr_code &&
+            paymentOrderPhase(o, Date.now()) === "pending",
+        );
+    if (reusable) {
+      setConfirmPlan(null);
+      setQrOrderId(reusable.id);
+      return;
+    }
     const scope = `${plan.sku}|${promo ?? ""}`;
     const next = await run(() => {
       const key = keys.current.get(scope) ?? crypto.randomUUID();
       keys.current.set(scope, key);
       return checkoutPayment(plan.sku, key, promo).then((result) => {
+        if ("rateLimited" in result) throw new RateLimitedError();
         // Each successful purchase gets a fresh key (new orderCode).
         keys.current.delete(scope);
         return result;
@@ -257,14 +278,14 @@ export function PaymentPanel({
                 {phase === "pending" ? (
                   <button
                     type="button"
-                    className="button primary"
+                    className="payment-reopen"
                     disabled={busy}
                     onClick={() => {
                       setError("");
                       setQrOrderId(order.id);
                     }}
                   >
-                    Tiếp tục thanh toán
+                    <Icon name="qr" /> Mở lại mã QR
                   </button>
                 ) : null}
               </li>

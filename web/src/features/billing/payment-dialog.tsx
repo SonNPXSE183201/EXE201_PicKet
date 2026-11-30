@@ -15,7 +15,16 @@ import { TIER_NAMES, periodLabel, vietQrTransferContent, type CatalogPlan } from
  * A modal `<dialog>`: everything behind it is inert. Escape and backdrop clicks
  * are ignored, so the payment can only be left through the dialog's own buttons.
  */
-function ModalDialog({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
+function ModalDialog({
+  labelledBy,
+  onClose,
+  children,
+}: {
+  labelledBy: string;
+  /** Shows the round close button; the order itself is left untouched. */
+  onClose?: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -29,6 +38,11 @@ function ModalDialog({ labelledBy, children }: { labelledBy: string; children: R
       aria-labelledby={labelledBy}
       onCancel={(event) => event.preventDefault()}
     >
+      {onClose ? (
+        <button type="button" className="payment-dialog-close" aria-label="Đóng" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      ) : null}
       {children}
     </dialog>
   );
@@ -176,7 +190,7 @@ export function QrPaymentDialog({
   const tierName = TIER_NAMES[order.tier];
   if (phase === "paid") {
     return (
-      <ModalDialog labelledBy="payment-qr-title">
+      <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
         <div className="payment-dialog-head">
           <span className="payment-dialog-icon is-success"><Icon name="check" /></span>
           <div>
@@ -193,7 +207,7 @@ export function QrPaymentDialog({
   if (phase !== "pending" && phase !== "verifying") {
     const review = phase === "review";
     return (
-      <ModalDialog labelledBy="payment-qr-title">
+      <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
         <div className="payment-dialog-head">
           <span className="payment-dialog-icon is-warning"><Icon name="alert" /></span>
           <div>
@@ -214,7 +228,7 @@ export function QrPaymentDialog({
     );
   }
   return (
-    <ModalDialog labelledBy="payment-qr-title">
+    <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
       <div className="payment-dialog-head">
         <div>
           <h2 id="payment-qr-title">Quét mã để thanh toán</h2>
