@@ -42,3 +42,12 @@ test("checkout shows the VietQR in a modal on the page instead of leaving for Pa
   assert.match(panel, /mergePaymentCustomer\(current, next\)/);
   assert.doesNotMatch(panel, /window\.confirm/);
 });
+
+test("payment calls go through server actions, never browser-to-API (CORS, token exposure)", () => {
+  const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(panel, /PicketApiClient|NEXT_PUBLIC_API_URL|supabase\/client|access_token/);
+  assert.match(panel, /from "\.\/payment-actions"/);
+  const actions = readFileSync(new URL("../src/features/billing/payment-actions.ts", import.meta.url), "utf8");
+  assert.match(actions, /^"use server";/);
+  assert.equal((actions.match(/await requireApiSession\(\)/g) ?? []).length, 3);
+});

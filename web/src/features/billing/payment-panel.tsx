@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PicketApiClient } from "@picket/api-client";
 import {
   formatPaymentCountdown,
   formatVnd,
@@ -11,7 +10,6 @@ import {
   paymentSecondsLeft,
   type PaymentCustomer,
 } from "@picket/domain";
-import { createClient } from "@/core/supabase/client";
 import { Icon } from "@/core/ui/workspace-icon";
 import {
   TIER_FEATURES,
@@ -24,20 +22,11 @@ import {
   type PlanTier,
 } from "./billing-plans";
 import { ConfirmPaymentDialog, QrPaymentDialog } from "./payment-dialog";
+import { checkoutPayment, paymentOrderAction, readPaymentOrder } from "./payment-actions";
 import "./payment-panel.css";
 
 const POLL_MS = 4000;
 const ERROR_TEXT = "Không thể cập nhật thanh toán. Vui lòng thử lại; không tạo đơn mới nếu đang có đơn chờ.";
-
-type Api = PicketApiClient;
-
-async function withSession<T>(action: (api: Api, token: string) => Promise<T>): Promise<T> {
-  const {
-    data: { session },
-  } = await createClient().auth.getSession();
-  if (!session) throw new Error("Vui lòng đăng nhập lại.");
-  return action(new PicketApiClient(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"), session.access_token);
-}
 
 const PHASE_TONE = {
   pending: "warning",
@@ -81,13 +70,13 @@ export function PaymentPanel({
   }, [hasPending]);
 
   const run = useCallback(
-    async (action: (api: Api, token: string) => Promise<PaymentCustomer>): Promise<PaymentCustomer | null> => {
+    async (action: () => Promise<PaymentCustomer>): Promise<PaymentCustomer | null> => {
       if (inFlight.current) return null;
       inFlight.current = true;
       setBusy(true);
       setError("");
       try {
-        const next = await withSession(action);
+        const next = await action();
         setData((current) => mergePaymentCustomer(current, next));
         // Plan and quota are rendered by the server page: re-read them after every payment change.
         router.refresh();
@@ -106,7 +95,7 @@ export function PaymentPanel({
   useEffect(() => {
     if (!autoVerifyId || verified.current.has(autoVerifyId)) return;
     verified.current.add(autoVerifyId);
-    void run((api, token) => api.paymentAction(token, autoVerifyId, "refresh"));
+    void run(() => paymentOrderAction(autoVerifyId, "refresh"));
   }, [autoVerifyId, run]);
 
   // A link that runs out is re-read at PayOS by the server before it is
@@ -117,7 +106,7 @@ export function PaymentPanel({
     );
     if (!overdue || inFlight.current) return;
     verified.current.add(overdue.id);
-    void run((api, token) => api.paymentAction(token, overdue.id, "refresh"));
+    void run(() => paymentOrderAction(overdue.id, "refresh"));
   }, [data, now, run]);
 
   const qrOrder = qrOrderId ? data.orders.find((o) => o.id === qrOrderId) ?? null : null;
@@ -130,7 +119,7 @@ export function PaymentPanel({
     let stopped = false;
     const timer = setInterval(() => {
       if (inFlight.current || document.hidden) return;
-      withSession((api, token) => api.paymentCustomer(token, qrOrderId))
+      readPaymentOrder(qrOrderId)
         .then((next) => {
           if (stopped) return;
           setData((current) => mergePaymentCustomer(current, next));
@@ -150,10 +139,10 @@ export function PaymentPanel({
 
   async function checkout(plan: CatalogPlan, promo: string | undefined) {
     const scope = `${plan.sku}|${promo ?? ""}`;
-    const next = await run((api, token) => {
+    const next = await run(() => {
       const key = keys.current.get(scope) ?? crypto.randomUUID();
       keys.current.set(scope, key);
-      return api.paymentCheckout(token, plan.sku, key, promo).then((result) => {
+      return checkoutPayment(plan.sku, key, promo).then((result) => {
         // Each successful purchase gets a fresh key (new orderCode).
         keys.current.delete(scope);
         return result;
@@ -304,9 +293,9 @@ export function PaymentPanel({
           now={now}
           busy={busy}
           error={error}
-          onCheck={() => void run((api, token) => api.paymentAction(token, qrOrder.id, "refresh"))}
+          onCheck={() => void run(() => paymentOrderAction(qrOrder.id, "refresh"))}
           onCancel={() =>
-            void run((api, token) => api.paymentAction(token, qrOrder.id, "cancel")).then((next) => {
+            void run(() => paymentOrderAction(qrOrder.id, "cancel")).then((next) => {
               if (next) setQrOrderId(null);
             })
           }
