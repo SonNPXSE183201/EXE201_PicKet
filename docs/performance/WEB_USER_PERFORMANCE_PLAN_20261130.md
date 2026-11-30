@@ -154,12 +154,16 @@ Các con số trên là số lượt gọi trên đường găng, suy ra từ m�
 **Giai đoạn 1 — đã làm trong nhánh này, triển khai ngay**
 - Ghi nhớ xác thực trong một yêu cầu và client HTTP giữ kết nối (API).
 - Đọc giao dịch và phần chia song song có giới hạn; bỏ thác nước cài đặt dự báo; làm nóng lại trang sau khi ghi (web).
-- Việc cần làm thêm khi triển khai: triển khai API và web cùng lúc (không phụ thuộc thứ tự); sau triển khai đo lại thời gian chuyển trang trên tài khoản QA nhiều giao dịch; thêm Cache Rule cho `/_next/static/*` trên Cloudflare.
+- Việc cần làm thêm khi triển khai: triển khai API và web cùng lúc (không phụ thuộc thứ tự); sau triển khai đo lại thời gian chuyển trang trên tài khoản QA nhiều giao dịch; Cloudflare đã đệm sẵn `/_next/static/*` (kiểm tra 30/11/2026: `cf-cache-status: HIT`, `cache-control: public, max-age=31536000, immutable`), không cần thêm Cache Rule.
 
-**Giai đoạn 2 — 1 đến 2 tuần**
-- Thêm `Server-Timing`/log thời gian ở API và web để có số đo p50/p95.
-- Xác thực JWT cục bộ bằng JWKS trong API (3 → 2 lượt mỗi yêu cầu).
-- RPC tổng hợp cho `/dashboard`, `/budgets`, `/insights`; phân trang keyset phía máy chủ cho `/transactions`; nâng `limit` có đường lùi.
+**Giai đoạn 2a — đã làm tiếp trong nhánh này**
+- API trả header `server-timing: app;dur=…` cho mọi yêu cầu (cùng số đo với log `durationMs`), xem được trong DevTools.
+- Bộ nhớ đệm token đã xác thực trong tiến trình API: khoá là SHA-256 của token, sống tối đa 30 giây và không quá `exp` của token, tối đa 2000 mục. Một lượt dựng trang gọi API nhiều lần nay chỉ hỏi `/auth/v1/user` một lần, mỗi yêu cầu còn 2 lượt gọi Supabase như trang quản trị. Kiểm tra `account_access` vẫn chạy mọi yêu cầu, mọi truy vấn vẫn gửi token cho PostgREST kiểm chữ ký và hạn. Đánh đổi: phiên vừa đăng xuất ở nơi khác còn được chấp nhận tối đa 30 giây. Cách này thay cho xác thực JWT cục bộ bằng JWKS (cùng hiệu quả, ít mã mật mã hơn).
+- Trang giao dịch tối đa 1000 dòng (bằng giới hạn `max_rows` của PostgREST). Web đọc trang 1000 dòng trước, nên đa số lịch sử chỉ cần một yêu cầu; nếu API cũ trả 400 trong lúc triển khai lệch phiên bản, web lùi về trang 100 dòng trong 5 phút.
+
+**Giai đoạn 2b — 1 đến 2 tuần**
+- RPC tổng hợp cho `/dashboard`, `/budgets`, `/insights` (cần migration, người dùng chạy `db push`).
+- Phân trang keyset phía máy chủ cho `/transactions` thay vì tải toàn bộ lịch sử.
 
 **Giai đoạn 3 — khi có số đo cho thấy cần**
 - Thử `cacheComponents`/PPR trên nhánh riêng.
@@ -171,4 +175,4 @@ Các con số trên là số lượt gọi trên đường găng, suy ra từ m�
 - Đọc song song làm tăng số yêu cầu đồng thời tới API (tối đa 4 cho mỗi lượt dựng trang); tổng số yêu cầu không tăng, lãng phí tối đa 3 yêu cầu ở trang cuối.
 - Làm nóng lại sau mỗi lần ghi tạo thêm tải nền (tối đa 11 lượt dựng trang, 2 trang mỗi giây, chỉ khi trình duyệt rảnh, bỏ qua khi tiết kiệm dữ liệu). Hầu hết lượt đọc trùng nhau được bộ nhớ đệm dữ liệu 15 giây theo phiên phục vụ.
 - Client HTTP dùng chung: kết nối nhàn rỗi đóng sau 10 giây để tránh dùng lại socket đã bị phía máy chủ đóng.
-- Ghi nhớ xác thực chỉ trong một yêu cầu: không thay đổi thời điểm phát hiện token bị thu hồi so với trước.
+- Ghi nhớ xác thực trong một yêu cầu không đổi thời điểm phát hiện token bị thu hồi; bộ nhớ đệm token giữa các yêu cầu làm chậm việc này tối đa 30 giây (xem giai đoạn 2a).
