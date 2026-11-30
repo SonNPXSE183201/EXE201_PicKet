@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
 import { routes } from "@/core/navigation/routes";
-import { authErrorMessage } from "@/features/auth/auth-errors";
+import { authErrorMessage, hasAccentedInput, vietnameseImeMessage } from "@/features/auth/auth-errors";
 import { passwordLoginCredentials } from "@picket/domain";
 import {
   AuthButton,
@@ -51,6 +51,10 @@ export default function LoginScreen() {
   }
 
   function submit() {
+    if (hasAccentedInput(identifier)) {
+      setInvalidIdentifier(true);
+      return setMessage(vietnameseImeMessage);
+    }
     try {
       passwordLoginCredentials(identifier, password);
     } catch {
@@ -109,6 +113,8 @@ export default function LoginScreen() {
           onChangeText={setPassword}
           onSubmitEditing={submit}
           secureTextEntry={!visible}
+          // Shown password: a password keyboard still, so Telex/VNI cannot add accents.
+          keyboardType={visible ? "visible-password" : "default"}
           textContentType="password"
           trailing={<PasswordVisibilityToggle visible={visible} onToggle={() => setVisible(!visible)} />}
           value={password}

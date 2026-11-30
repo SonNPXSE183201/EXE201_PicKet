@@ -27,7 +27,19 @@ export function authErrorMessage(error: unknown): string {
   }
 }
 
+/**
+ * Vietnamese keyboards (Telex/VNI) turn letters into accented ones as you type: "anhson"
+ * becomes "ánhon". Emails and phone numbers never contain them, so such input is stopped
+ * with the reason instead of failing later as a wrong address or password.
+ */
+export const vietnameseImeMessage = "Có chữ tiếng Việt có dấu (do bộ gõ Telex/VNI). Hãy tắt gõ tiếng Việt rồi nhập lại.";
+
+export function hasAccentedInput(value: string): boolean {
+  return /[^\x20-\x7E]/.test(value.trim());
+}
+
 export function validateEmail(email: string): string | null {
+  if (hasAccentedInput(email)) return vietnameseImeMessage;
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
     ? null
     : "Email chưa hợp lệ.";
