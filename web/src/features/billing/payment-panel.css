@@ -190,8 +190,14 @@
 
 .payment-qr-body { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: center; margin-top: 20px; }
 .payment-qr-body .payment-order-lines { margin: 0; }
-.payment-qr-column { display: grid; gap: 10px; justify-items: center; }
-.payment-qr-download { width: 100%; justify-content: center; text-decoration: none; }
+.payment-qr-actions { gap: 12px; }
+.payment-qr-actions .button { display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; font-size: 14px; font-weight: 800; white-space: nowrap; text-decoration: none; }
+.payment-qr-actions .button.secondary { border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); }
+.payment-qr-actions .button.payment-qr-download { border-color: var(--mauve); color: var(--mauve); }
+.payment-qr-actions .button.payment-qr-download:hover { background: var(--pocket-lilac); }
+.payment-qr-download svg { width: 18px; height: 18px; }
+.payment-qr-actions .button.payment-qr-cancel { color: var(--expense); }
+.payment-qr-actions .button.payment-qr-cancel:hover:not(:disabled) { border-color: var(--expense); background: var(--coral); }
 .payment-transfer-content { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; word-break: break-all; user-select: all; }
 .payment-qr { display: block; width: 240px; height: 240px; border-radius: 16px; background: #fff; image-rendering: pixelated; }
 .payment-qr.is-loading { background: linear-gradient(90deg, var(--paper), var(--elevated), var(--paper)); background-size: 200% 100%; animation: payment-qr-shimmer 1.2s linear infinite; }
@@ -201,7 +207,6 @@
 @media (max-width: 640px) {
   .payment-qr-body { grid-template-columns: 1fr; justify-items: center; }
   .payment-qr-body .payment-order-lines { width: 100%; }
-  .payment-qr-column { width: 240px; }
   .payment-dialog-actions { flex-direction: column-reverse; gap: 10px; }
   .payment-plan { min-height: 0; }
 }

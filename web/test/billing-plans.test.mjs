@@ -61,5 +61,7 @@ test("the transfer content is read from the VietQR additional-data field", () =>
   assert.equal(vietQrTransferContent(null), null);
   const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
   assert.match(dialog, /Nội dung thanh toán/);
+  assert.match(dialog, /"Kiểm tra thanh toán"/);
+  assert.doesNotMatch(dialog, /Tôi đã thanh toán|name="sparkle"/);
   assert.match(dialog, /download=\{`picket-qr-\$\{order\.order_code\}\.png`\}/);
 });

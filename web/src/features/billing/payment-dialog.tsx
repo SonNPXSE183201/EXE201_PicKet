@@ -216,21 +216,13 @@ export function QrPaymentDialog({
   return (
     <ModalDialog labelledBy="payment-qr-title">
       <div className="payment-dialog-head">
-        <span className="payment-dialog-icon"><Icon name="sparkle" /></span>
         <div>
           <h2 id="payment-qr-title">Quét mã để thanh toán</h2>
           <p>Mở ứng dụng ngân hàng hoặc ví điện tử và quét mã VietQR bên dưới.</p>
         </div>
       </div>
       <div className="payment-qr-body">
-        <div className="payment-qr-column">
-          <PaymentQr src={qrSrc} />
-          {qrSrc ? (
-            <a className="button secondary payment-qr-download" href={qrSrc} download={`picket-qr-${order.order_code}.png`}>
-              <Icon name="download" /> Tải ảnh QR
-            </a>
-          ) : null}
-        </div>
+        <PaymentQr src={qrSrc} />
         <dl className="payment-order-lines">
           <div><dt>Gói</dt><dd>{tierName}</dd></div>
           <div><dt>Mã đơn</dt><dd>#{order.order_code}</dd></div>
@@ -262,7 +254,7 @@ export function QrPaymentDialog({
       {error ? <p className="payment-dialog-error" role="alert">{error}</p> : null}
       {confirmCancel ? (
         <div className="payment-dialog-confirm" role="group" aria-label="Xác nhận hủy thanh toán">
-          <p>Hủy mã thanh toán này? Nếu bạn đã chuyển tiền, hãy bấm “Tôi đã thanh toán” thay vì hủy.</p>
+          <p>Hủy mã thanh toán này? Nếu bạn đã chuyển tiền, hãy bấm “Kiểm tra thanh toán” thay vì hủy.</p>
           <div className="payment-dialog-actions">
             <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmCancel(false)}>
               Tiếp tục thanh toán
@@ -273,12 +265,17 @@ export function QrPaymentDialog({
           </div>
         </div>
       ) : (
-        <div className="payment-dialog-actions">
-          <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmCancel(true)}>
+        <div className="payment-dialog-actions payment-qr-actions">
+          {qrSrc ? (
+            <a className="button secondary payment-qr-download" href={qrSrc} download={`picket-qr-${order.order_code}.png`}>
+              <Icon name="download" /> Tải ảnh QR
+            </a>
+          ) : null}
+          <button type="button" className="button secondary payment-qr-cancel" disabled={busy} onClick={() => setConfirmCancel(true)}>
             Hủy thanh toán
           </button>
           <button type="button" className="button primary" disabled={busy} onClick={onCheck}>
-            <Icon name="check" /> {busy ? "Đang kiểm tra…" : "Tôi đã thanh toán"}
+            {busy ? "Đang kiểm tra…" : "Kiểm tra thanh toán"}
           </button>
         </div>
       )}
