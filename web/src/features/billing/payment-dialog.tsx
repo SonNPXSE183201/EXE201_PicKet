@@ -222,7 +222,14 @@ export function QrPaymentDialog({
         </div>
       </div>
       <div className="payment-qr-body">
-        <PaymentQr src={qrSrc} />
+        <div className="payment-qr-column">
+          <PaymentQr src={qrSrc} />
+          {qrSrc ? (
+            <a className="payment-qr-download" href={qrSrc} download={`picket-qr-${order.order_code}.png`}>
+              <Icon name="download" /> Tải ảnh QR
+            </a>
+          ) : null}
+        </div>
         <dl className="payment-order-lines">
           <div><dt>Gói</dt><dd>{tierName}</dd></div>
           <div><dt>Mã đơn</dt><dd>#{order.order_code}</dd></div>
@@ -266,11 +273,6 @@ export function QrPaymentDialog({
         </div>
       ) : (
         <div className="payment-dialog-actions payment-qr-actions">
-          {qrSrc ? (
-            <a className="button secondary payment-qr-download" href={qrSrc} download={`picket-qr-${order.order_code}.png`}>
-              <Icon name="download" /> Tải ảnh QR
-            </a>
-          ) : null}
           <button type="button" className="button secondary payment-qr-cancel" disabled={busy} onClick={() => setConfirmCancel(true)}>
             Hủy thanh toán
           </button>

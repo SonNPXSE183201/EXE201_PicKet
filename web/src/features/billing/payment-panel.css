@@ -193,9 +193,11 @@
 .payment-qr-actions { gap: 12px; }
 .payment-qr-actions .button { display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; font-size: 14px; font-weight: 800; white-space: nowrap; text-decoration: none; }
 .payment-qr-actions .button.secondary { border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); }
-.payment-qr-actions .button.payment-qr-download { border-color: var(--mauve); color: var(--mauve); }
-.payment-qr-actions .button.payment-qr-download:hover { background: var(--pocket-lilac); }
-.payment-qr-download svg { width: 18px; height: 18px; }
+.payment-qr-column { display: grid; gap: 8px; justify-items: center; }
+.payment-qr-download { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; font-size: 13px; line-height: 18px; font-weight: 800; color: var(--mauve); text-decoration: none; }
+.payment-qr-download:hover { background: var(--pocket-lilac); }
+.payment-qr-download:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
+.payment-qr-download svg { width: 16px; height: 16px; }
 .payment-qr-actions .button.payment-qr-cancel { color: var(--expense); }
 .payment-qr-actions .button.payment-qr-cancel:hover:not(:disabled) { border-color: var(--expense); background: var(--coral); }
 .payment-transfer-content { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; word-break: break-all; user-select: all; }
