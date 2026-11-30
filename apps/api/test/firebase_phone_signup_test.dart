@@ -165,6 +165,7 @@ void main() {
       bool quota = true,
       Object? owner,
       int tokenStatus = 200,
+      String? startStatus,
     }) {
       calls = [];
       created = {};
@@ -175,7 +176,9 @@ void main() {
         switch (path) {
           case '/rest/v1/rpc/auth_phone_signup_start':
             starts.add(jsonDecode(request.body) as Map<String, Object?>);
-            final status = !smsEnabled
+            final status = startStatus != null
+                ? startStatus
+                : !smsEnabled
                 ? 'sms_disabled'
                 : !allowed
                 ? 'rate_limited'
@@ -281,6 +284,26 @@ void main() {
       await expectLater(
         service(quota: false).start('+84912345678', 'ip'),
         status(429),
+      );
+    });
+
+    test('reset-start says when no account uses the number', () async {
+      expect(
+        await service().start('+84912345678', 'ip', purpose: 'reset'),
+        {'ok': true},
+      );
+      expect(starts.single['p_purpose'], 'reset');
+      await expectLater(
+        service(
+          startStatus: 'no_account',
+        ).start('+84912345678', 'ip', purpose: 'reset'),
+        status(404),
+      );
+      await expectLater(
+        service(
+          smsEnabled: false,
+        ).start('+84912345678', 'ip', purpose: 'reset'),
+        status(403),
       );
     });
 

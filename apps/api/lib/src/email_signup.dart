@@ -49,6 +49,32 @@ class EmailSignupService {
     throw const GatewayException(502, 'Email verification unavailable.');
   }
 
+  /// Password recovery: called before the app asks Supabase to send the
+  /// 6-digit sign-in code. 404 when no finished account uses the address (the
+  /// app says so instead of sending nothing), 403 when admins switched email
+  /// off. Separate limiter keys from sign-up.
+  Future<Map<String, Object>> resetStart(String email, String client) async {
+    final status = await store.authRpc('auth_email_reset_start', {
+      'p_email': email,
+      'p_email_key': _hash('email-reset|$email'),
+      'p_client_key': _hash(client),
+    });
+    switch (status) {
+      case 'ok':
+        return {'ok': true};
+      case 'email_disabled':
+        throw const GatewayException(403, 'Email recovery is disabled.');
+      case 'rate_limited':
+        throw const GatewayException(
+          429,
+          'Too many requests. Try again later.',
+        );
+      case 'no_account':
+        throw const GatewayException(404, 'No account uses this email.');
+    }
+    throw const GatewayException(502, 'Email verification unavailable.');
+  }
+
   /// The caller left the create-password step: deletes their account if it is
   /// still a pending email sign-up (no password, email only, created in the
   /// last 24 hours). [userId] must come from a verified access token. A
