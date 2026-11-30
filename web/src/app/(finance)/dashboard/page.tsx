@@ -10,7 +10,7 @@ import {
   vietnamDate,
 } from "@/core/finance/overview";
 import { Icon } from "@/core/ui/workspace-shell";
-import { loadForecast } from "@/features/forecast/load-forecast";
+import { loadForecast, loadForecastSettings } from "@/features/forecast/load-forecast";
 import { ForecastHomeCard } from "@/features/forecast/forecast-home-card";
 import { ReceiptCalendar } from "@/core/ui/receipt-calendar";
 import {
@@ -25,6 +25,8 @@ export default async function DashboardPage({
   searchParams: Promise<{ month?: string }>;
 }) {
   const { api, accessToken } = await requireApiSession();
+  // Independent of the reads below: start it now instead of after them.
+  const forecastSettings = loadForecastSettings(api, accessToken);
   const [{ profile }, { accounts }, transactions, query, { receipts }] =
     await Promise.all([
       api.currentProfile(accessToken),
@@ -34,7 +36,7 @@ export default async function DashboardPage({
       api.listReceipts(accessToken),
     ]);
   if (!profile?.onboardingCompleted) redirect("/onboarding");
-  const forecastData = await loadForecast(api, accessToken, profile, accounts, transactions);
+  const forecastData = await loadForecast(api, accessToken, profile, accounts, transactions, forecastSettings);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month ?? "")
     ? query.month!
     : vietnamDate(new Date().toISOString()).slice(0, 7);

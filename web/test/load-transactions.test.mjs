@@ -36,3 +36,49 @@ test("balance loader propagates failures instead of returning an incomplete tota
   };
   await assert.rejects(loadAllTransactions(api, "qa-token"), /offline/);
 });
+
+function pagedApi(total, { delayMs = 0 } = {}) {
+  const calls = [];
+  let inFlight = 0;
+  let peak = 0;
+  return {
+    calls,
+    peak: () => peak,
+    api: {
+      listTransactions: async (_token, { limit, offset }) => {
+        calls.push(offset);
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight--;
+        const count = Math.max(0, Math.min(limit, total - offset));
+        return { transactions: Array.from({ length: count }, (_, i) => ({ id: String(offset + i) })) };
+      },
+    },
+  };
+}
+
+test("short histories cost one request and never over-fetch", async () => {
+  const short = pagedApi(37);
+  assert.equal((await loadAllTransactions(short.api, "t")).length, 37);
+  assert.deepEqual(short.calls, [0]);
+  const two = pagedApi(150);
+  assert.equal((await loadAllTransactions(two.api, "t")).length, 150);
+  assert.deepEqual(two.calls, [0, 100]);
+});
+
+test("long histories read pages concurrently, bounded, in order", async () => {
+  const long = pagedApi(2050, { delayMs: 2 });
+  const rows = await loadAllTransactions(long.api, "t");
+  assert.equal(rows.length, 2050);
+  assert.deepEqual(rows.map((row) => Number(row.id)), Array.from({ length: 2050 }, (_, i) => i));
+  assert.ok(long.peak() > 1 && long.peak() <= 4, `peak concurrency ${long.peak()}`);
+  // 21 pages hold the history; at most three requests past the end are wasted.
+  assert.ok(long.calls.length >= 21 && long.calls.length <= 24, `calls ${long.calls.length}`);
+});
+
+test("an exact multiple of the page size still stops at the empty page", async () => {
+  const exact = pagedApi(200);
+  assert.equal((await loadAllTransactions(exact.api, "t")).length, 200);
+  assert.deepEqual(exact.calls.slice(0, 3), [0, 100, 200]);
+});
