@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { PaymentPanel } from "@/features/billing/payment-panel";
+import { tierOf } from "@/features/billing/billing-plans";
 import { AppHandoff } from "./app-handoff";
 
 const ORDER_ID = /^[a-f0-9-]{36}$/i;
@@ -26,7 +27,7 @@ export default async function PaymentReturn({
         Hệ thống đang kiểm tra giao dịch với nhà cung cấp và sẽ cập nhật gói
         {entitlements.tier !== "free" ? ` ${entitlements.tier.toUpperCase()}` : ""} của bạn.
       </p>
-      <PaymentPanel initial={data} paid={entitlements.tier !== "free"} autoVerifyId={id} />
+      <PaymentPanel initial={data} tier={tierOf(entitlements.tier)} autoVerifyId={id} showPlans={false} />
       <Link href="/billing">Về gói của bạn</Link>
     </>
   );

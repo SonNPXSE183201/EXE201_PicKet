@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { mergePaymentCustomer, plansForCadence, tierOf } from "../src/features/billing/billing-plans.ts";
+
+const order = (id, created_at, status = "pending") => ({
+  id, created_at, status, order_code: 1, sku: "picket_plus_monthly", tier: "plus", amount: 39000, currency: "VND",
+  payment_link_id: null, checkout_url: null, qr_code: null, expires_at: created_at,
+});
+const catalog = [
+  { sku: "picket_pro_yearly", tier: "pro", months: 12, amount: 990000 },
+  { sku: "picket_pro_monthly", tier: "pro", months: 1, amount: 99000 },
+  { sku: "picket_plus_monthly", tier: "plus", months: 1, amount: 39000 },
+  { sku: "picket_plus_yearly", tier: "plus", months: 12, amount: 390000 },
+];
+
+test("a single-order response is merged into the history instead of replacing it", () => {
+  const current = { catalog, orders: [order("b", "2026-11-30T02:00:00Z"), order("a", "2026-11-29T02:00:00Z", "paid")] };
+  const merged = mergePaymentCustomer(current, { catalog, orders: [order("b", "2026-11-30T02:00:00Z", "cancelled")] });
+  assert.deepEqual(merged.orders.map((o) => `${o.id}:${o.status}`), ["b:cancelled", "a:paid"]);
+  const created = mergePaymentCustomer(current, { catalog: [], orders: [order("c", "2026-11-30T03:00:00Z")] });
+  assert.deepEqual(created.orders.map((o) => o.id), ["c", "b", "a"]);
+  assert.equal(created.catalog, catalog, "an empty catalog never wipes the plans on screen");
+});
+
+test("plans are filtered by cadence and ordered Plus then Pro", () => {
+  assert.deepEqual(plansForCadence(catalog, "monthly").map((p) => p.sku), ["picket_plus_monthly", "picket_pro_monthly"]);
+  assert.deepEqual(plansForCadence(catalog, "yearly").map((p) => p.sku), ["picket_plus_yearly", "picket_pro_yearly"]);
+  const monthlyOnly = catalog.filter((p) => p.months === 1);
+  assert.equal(plansForCadence(monthlyOnly, "yearly").length, 2);
+  assert.equal(tierOf("pro"), "pro");
+  assert.equal(tierOf("enterprise"), "free");
+});
+
+test("checkout shows the VietQR in a modal on the page instead of leaving for PayOS", () => {
+  const dialog = readFileSync(new URL("../src/features/billing/payment-dialog.tsx", import.meta.url), "utf8");
+  assert.match(dialog, /showModal\(\)/);
+  assert.match(dialog, /onCancel=\{\(event\) => event\.preventDefault\(\)\}/, "Escape must not close the payment");
+  assert.match(dialog, /QRCode\.toDataURL\(value/);
+  const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /setQrOrderId\(created\.id\)/);
+  assert.match(panel, /mergePaymentCustomer\(current, next\)/);
+  assert.doesNotMatch(panel, /window\.confirm/);
+});
