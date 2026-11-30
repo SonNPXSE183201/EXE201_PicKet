@@ -4,6 +4,7 @@ export const authEn = {
   "Email, số điện thoại hoặc mật khẩu không đúng.":"Incorrect email, phone number or password.",
   "Gói dịch vụ":"Plans",
   "Không thể cập nhật thanh toán. Vui lòng kiểm tra kết nối và thử lại.":"Could not update payment. Check your connection and try again.",
+  "Bạn đã tạo quá nhiều mã thanh toán. Vui lòng thử lại sau ít phút hoặc dùng lại link đang chờ.":"You have created too many payment codes. Try again in a few minutes or reuse the pending link.",
   "Không thể tải gói thanh toán.":"Could not load payment plans.",
   "Đang tải…":"Loading…",
   "1 năm":"1 year",
