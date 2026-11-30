@@ -22,13 +22,14 @@ const maxOffset = 100000;
 export async function loadAllTransactions(
   api: Pick<PicketApiClient, "listTransactions">,
   token: string,
-  options: { pageSize?: number } = {},
+  options: { pageSize?: number; range?: TransactionRange } = {},
 ) {
+  const range = options.range ?? {};
   let pageSize = options.pageSize ?? (Date.now() < legacyUntil ? legacyTransactionPageSize : transactionPageSize);
   let first: readonly Transaction[] | undefined;
   if (pageSize > legacyTransactionPageSize) {
     try {
-      first = (await api.listTransactions(token, { limit: pageSize, offset: 0 })).transactions;
+      first = (await api.listTransactions(token, { ...range, limit: pageSize, offset: 0 })).transactions;
       if (first.length < pageSize) return dedupe(first);
     } catch (error) {
       // An older API rejects limits above 100 with 400: fall back for a while.
@@ -37,8 +38,11 @@ export async function loadAllTransactions(
       pageSize = legacyTransactionPageSize;
     }
   }
-  return loadPages(api, token, pageSize, first);
+  return loadPages(api, token, pageSize, range, first);
 }
+
+/** Inclusive bounds on occurredAt, as ISO-8601 instants with a zone. */
+export type TransactionRange = { from?: string; to?: string };
 
 function dedupe(transactions: readonly Transaction[]) {
   const ids = new Set<string>();
@@ -49,6 +53,7 @@ async function loadPages(
   api: Pick<PicketApiClient, "listTransactions">,
   token: string,
   pageSize: number,
+  range: TransactionRange,
   first?: readonly Transaction[],
 ) {
   const rows: Transaction[] = first ? dedupe(first) : [];
@@ -64,7 +69,7 @@ async function loadPages(
     // Promise.all rejects on any failed page: an incomplete history is an error.
     const pages = await Promise.all(
       offsets.map((pageOffset) =>
-        api.listTransactions(token, { limit: pageSize, offset: pageOffset }),
+        api.listTransactions(token, { ...range, limit: pageSize, offset: pageOffset }),
       ),
     );
     for (const { transactions } of pages) {

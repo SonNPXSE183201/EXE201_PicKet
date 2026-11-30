@@ -6,6 +6,7 @@ export const financeReadCacheSeconds = 15;
 const cachedPaths = [
   "/v1/me",
   "/v1/accounts",
+  "/v1/accounts/balances",
   "/v1/categories",
   "/v1/transactions",
   "/v1/transaction-splits",

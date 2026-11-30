@@ -3,7 +3,7 @@ import { formatVnd } from "@picket/domain";
 import Link from "next/link";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import { loadTransactionById } from "@/core/finance/load-window";
 
 import { setTransactionSplits } from "../../../actions";
 import { FinancePageHeader, MutationError } from "../../../finance-ui";
@@ -16,12 +16,11 @@ interface PageProps {
 export default async function SplitsPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   const { accessToken, api } = await requireApiSession();
-  const [transactions, { categories }, { splits }] = await Promise.all([
-    loadAllTransactions(api, accessToken),
+  const [transaction, { categories }, { splits }] = await Promise.all([
+    loadTransactionById(api, accessToken, id),
     api.listCategories(accessToken),
     api.listTransactionSplits(accessToken, id),
   ]);
-  const transaction = transactions.find((item) => item.id === id);
   const { error } = await searchParams;
 
   if (

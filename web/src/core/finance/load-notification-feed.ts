@@ -2,7 +2,7 @@ import "server-only";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { createClient } from "@/core/supabase/server";
-import { loadAllTransactions } from "@/core/finance/load-transactions";
+import { loadTransactionsInRange, monthEnd, monthStart } from "@/core/finance/load-window";
 import { loadSpendingSplits } from "@/core/finance/load-spending-splits";
 import { categorySpending, vietnamDate } from "@/core/finance/overview";
 import { buildReminders, type WebReminder } from "@/core/finance/reminders";
@@ -33,7 +33,12 @@ export async function loadNotificationFeed(): Promise<{
     api.listSubscriptions(accessToken),
     api.listKeepsakes(accessToken),
     api.listBudgets(accessToken),
-    loadAllTransactions(api, accessToken),
+    loadTransactionsInRange(
+      api,
+      accessToken,
+      { from: monthStart(month), to: monthEnd(month) },
+      { refundOriginals: true },
+    ),
     api.getPlanning(accessToken, month),
     api.listAccounts(accessToken),
     client

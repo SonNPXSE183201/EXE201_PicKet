@@ -161,9 +161,15 @@ Các con số trên là số lượt gọi trên đường găng, suy ra từ m�
 - Bộ nhớ đệm token đã xác thực trong tiến trình API: khoá là SHA-256 của token, sống tối đa 30 giây và không quá `exp` của token, tối đa 2000 mục. Một lượt dựng trang gọi API nhiều lần nay chỉ hỏi `/auth/v1/user` một lần, mỗi yêu cầu còn 2 lượt gọi Supabase như trang quản trị. Kiểm tra `account_access` vẫn chạy mọi yêu cầu, mọi truy vấn vẫn gửi token cho PostgREST kiểm chữ ký và hạn. Đánh đổi: phiên vừa đăng xuất ở nơi khác còn được chấp nhận tối đa 30 giây. Cách này thay cho xác thực JWT cục bộ bằng JWKS (cùng hiệu quả, ít mã mật mã hơn).
 - Trang giao dịch tối đa 1000 dòng (bằng giới hạn `max_rows` của PostgREST). Web đọc trang 1000 dòng trước, nên đa số lịch sử chỉ cần một yêu cầu; nếu API cũ trả 400 trong lúc triển khai lệch phiên bản, web lùi về trang 100 dòng trong 5 phút.
 
-**Giai đoạn 2b — 1 đến 2 tuần**
-- RPC tổng hợp cho `/dashboard`, `/budgets`, `/insights` (cần migration, người dùng chạy `db push`).
-- Phân trang keyset phía máy chủ cho `/transactions` thay vì tải toàn bộ lịch sử.
+**Giai đoạn 2b — đã làm trong nhánh này**
+- Số dư ví tính trong Postgres: RPC `finance_wallet_balances()` (migration `20261130180000_finance_wallet_balances.sql`, `security invoker` nên RLS của người gọi vẫn áp dụng, dùng chỉ mục `transactions_active_owner_occurred_idx`) và `GET /v1/accounts/balances`. Trang Tổng quan, Ví, Dự báo không còn tải toàn bộ lịch sử chỉ để cộng số dư.
+- `GET /v1/transactions` nhận thêm bộ lọc `from`, `to` (mốc thời gian có múi giờ), `kind`, `wallet`, `category`, `ids` (tối đa 100) và `count=exact` (trả `total` từ `Content-Range`). OpenAPI đã cập nhật.
+- Web chỉ tải đúng khoảng thời gian cần: Ngân sách, Báo cáo, thông báo chỉ đọc tháng đang xem (kèm giao dịch gốc của các khoản hoàn tiền để chia danh mục đúng); Tổng quan và Dự báo đọc 7 tháng gần nhất (dự báo nhìn lại tối đa 6 tháng), số dư đầu kỳ được "dời gốc" từ số dư thật nên kết quả dự báo không đổi.
+- Trang Giao dịch phân trang trong cơ sở dữ liệu (30 dòng, có tổng số) khi không tìm theo chữ; tìm theo chữ vẫn lọc trong web vì cần bỏ dấu tiếng Việt. Trang chi tiết và chia giao dịch đọc đúng một giao dịch theo `ids`.
+- Phân trang dùng `offset` có chỉ mục `(user_id, occurred_at desc, id desc)`; keyset chưa cần vì mỗi trang chỉ 30 dòng và người dùng hiếm khi lật quá vài chục trang.
+- Tương thích khi triển khai lệch phiên bản: API cũ bỏ qua bộ lọc nên web lọc lại kết quả; thiếu endpoint số dư hoặc RPC (chưa `db push`) thì web tự quay về cộng từ toàn bộ lịch sử như trước; API cũ không trả `total` thì trang Giao dịch lọc trong web như trước. Không có trang nào sai số liệu trong lúc chuyển tiếp.
+- Còn đọc toàn bộ lịch sử (ít dùng): đối soát, hộp duyệt, nhập hàng loạt, hoàn tiền, xuất dữ liệu và tìm kiếm theo chữ.
+- Thứ tự triển khai khuyến nghị: `db push` → API → web.
 
 **Giai đoạn 3 — khi có số đo cho thấy cần**
 - Thử `cacheComponents`/PPR trên nhánh riêng.

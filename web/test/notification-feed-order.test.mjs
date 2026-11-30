@@ -42,7 +42,11 @@ function loadFeed({ partial = false } = {}) {
       };
       return query;
     } }) },
-    "@/core/finance/load-transactions": { loadAllTransactions: async () => [] },
+    "@/core/finance/load-window": {
+      loadTransactionsInRange: async () => [],
+      monthStart: (month) => `${month}-01T00:00:00+07:00`,
+      monthEnd: (month) => `${month}-30T23:59:59.999+07:00`,
+    },
     "@/core/finance/load-spending-splits": { loadSpendingSplits: async () => [] },
     "@/core/finance/overview": { vietnamDate: () => "2026-11-24" },
     "@/core/finance/reminders": { buildReminders },
