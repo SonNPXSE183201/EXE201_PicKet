@@ -20,11 +20,14 @@ test("backend diagnostics (up to 300 rows) are paged on the health and OCR scree
   assert.match(read("views/growth.tsx"), /rows=\{visibleDiagnostics\}[\s\S]*pageParam="diagPage"/);
 });
 
-test("the release upload column keeps time and uploader on one line, wrapping only when stacked", () => {
-  assert.match(read("components/release-admin.tsx"), /key: "uploaded", label: "Tải lên", render:/);
+test("release Upload and Verified columns keep fixed widths, released only when rows stack", () => {
+  const view = read("components/release-admin.tsx");
+  assert.match(view, /key: "uploaded", label: "Tải lên", render:/);
+  assert.match(view, /<span className="am-apk-verified">/);
+  assert.doesNotMatch(view, /am-apk-uploaded">[^\n]*<small/);
   const css = read("components/modules.css");
-  assert.match(css, /\.am-apk-uploaded \{[^}]*justify-items: start; text-align: left; \}/);
-  assert.match(css, /\.am-apk-uploaded > span \{ display: block; white-space: nowrap; \}/);
-  assert.match(css, /\.ap-table\.is-stack \.am-apk-uploaded > span \{ white-space: normal; overflow-wrap: anywhere; \}/);
-  assert.doesNotMatch(read("components/release-admin.tsx"), /am-apk-uploaded">[^\n]*<small/);
+  assert.match(css, /\.am-apk-uploaded \{[^}]*width: 220px;/);
+  assert.match(css, /\.am-apk-uploaded > span \{[^}]*text-overflow: ellipsis; white-space: nowrap; \}/);
+  assert.match(css, /\.am-apk-verified \{ display: block; width: 150px; \}/);
+  assert.match(css, /\.is-stack \.am-apk-uploaded, \.am-history \.ap-table\.is-stack \.am-apk-verified \{ width: auto; \}/);
 });
