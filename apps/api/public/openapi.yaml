@@ -509,6 +509,25 @@ paths:
         '400': {description: Invalid account data}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '409': {description: Idempotency or business rule conflict}
+  /v1/accounts/balances:
+    get:
+      operationId: listAccountBalances
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current balance of each live wallet (opening balance plus active transactions), keyed by wallet id
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [balances]
+                properties:
+                  balances:
+                    type: object
+                    additionalProperties: {type: integer}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/accounts/{id}:
     parameters:
       - name: id
@@ -871,10 +890,47 @@ paths:
         - name: limit
           in: query
           required: false
-          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 100}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound on occurredAt; ISO-8601 instant with Z or an offset.
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound on occurredAt; ISO-8601 instant with Z or an offset.
+          schema: {type: string, format: date-time}
+        - name: kind
+          in: query
+          required: false
+          schema: {type: string, enum: [expense, income, transfer, refund]}
+        - name: wallet
+          in: query
+          required: false
+          description: Source wallet id.
+          schema: {type: string, format: uuid}
+        - name: category
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: ids
+          in: query
+          required: false
+          description: Comma-separated transaction ids (1-100).
+          schema: {type: string}
+        - name: count
+          in: query
+          required: false
+          description: exact adds the total number of matching rows.
+          schema: {type: string, enum: [exact]}
       responses:
         '200':
-          description: Recent active transactions owned by the current user
+          description: Active transactions owned by the current user, newest first
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TransactionsResponse'}
@@ -1727,6 +1783,10 @@ components:
         transactions:
           type: array
           items: {$ref: '#/components/schemas/Transaction'}
+        total:
+          type: integer
+          minimum: 0
+          description: Matching rows across all pages; present only with count=exact.
     TransactionResponse:
       type: object
       additionalProperties: false

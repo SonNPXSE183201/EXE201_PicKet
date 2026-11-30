@@ -112,6 +112,12 @@ final http.Client _sharedSupabaseClient = IOClient(
   HttpClient()..idleTimeout = const Duration(seconds: 10),
 );
 
+/// Total from a PostgREST `Content-Range` header (`0-29/123`, `*/0`).
+int? contentRangeTotal(String? header) {
+  final total = header?.split('/').last;
+  return total == null ? null : int.tryParse(total);
+}
+
 class SupabaseGateway {
   SupabaseGateway(ApiConfig config, {http.Client? client})
     : this._(config, client ?? _defaultClient());
@@ -1651,8 +1657,32 @@ class SupabaseGateway {
     String accessToken, {
     int limit = 100,
     int offset = 0,
+  }) async => (await queryTransactions(
+    accessToken,
+    limit: limit,
+    offset: offset,
+  )).transactions;
+
+  /// One page of the owner's live transactions, newest first. Every filter is
+  /// optional; [count] also asks PostgREST for the total matching rows.
+  Future<({List<TransactionResource> transactions, int? total})>
+  queryTransactions(
+    String accessToken, {
+    int limit = 100,
+    int offset = 0,
+    DateTime? from,
+    DateTime? to,
+    String? kind,
+    String? walletId,
+    String? categoryId,
+    List<String>? ids,
+    bool count = false,
   }) async {
     await authenticate(accessToken);
+    final range = [
+      if (from != null) 'occurred_at.gte.${from.toUtc().toIso8601String()}',
+      if (to != null) 'occurred_at.lte.${to.toUtc().toIso8601String()}',
+    ];
     final response = await _client
         .get(
           _uri('/rest/v1/transactions', {
@@ -1661,12 +1691,50 @@ class SupabaseGateway {
             'order': 'occurred_at.desc,id.desc',
             'limit': '$limit',
             'offset': '$offset',
+            if (range.isNotEmpty) 'and': '(${range.join(',')})',
+            if (kind != null) 'kind': 'eq.$kind',
+            if (walletId != null) 'wallet_id': 'eq.$walletId',
+            if (categoryId != null) 'category_id': 'eq.$categoryId',
+            if (ids != null) 'id': 'in.(${ids.join(',')})',
           }),
-          headers: _headers(accessToken),
+          headers: {
+            ..._headers(accessToken),
+            if (count) 'Prefer': 'count=exact',
+          },
         )
         .timeout(const Duration(seconds: 20));
     _ensureSuccess(response);
-    return _transactionList(response.body);
+    return (
+      transactions: _transactionList(response.body),
+      total: count
+          ? contentRangeTotal(response.headers['content-range'])
+          : null,
+    );
+  }
+
+  /// Current balance of each live wallet, summed in Postgres instead of
+  /// shipping the whole history to the client.
+  Future<Map<String, int>> walletBalances(String accessToken) async {
+    await authenticate(accessToken);
+    final response = await _client
+        .post(
+          _uri('/rest/v1/rpc/finance_wallet_balances'),
+          headers: _headers(accessToken),
+          body: '{}',
+        )
+        .timeout(const Duration(seconds: 20));
+    _ensureSuccess(response);
+    final body = jsonDecode(response.body);
+    if (body is! List) {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'Supabase returned invalid balances.',
+      );
+    }
+    return {
+      for (final row in body.cast<Map<String, dynamic>>())
+        row['wallet_id'] as String: (row['balance'] as num).toInt(),
+    };
   }
 
   Future<Map<String, dynamic>> resolveTransactionAttempt(

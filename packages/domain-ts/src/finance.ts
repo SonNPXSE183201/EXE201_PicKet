@@ -155,6 +155,8 @@ export interface Transaction extends VersionedEntity {
 
 export interface TransactionsResponse {
   transactions: Transaction[];
+  /** Matching rows across all pages; only when the request asked for count=exact. */
+  total?: number;
 }
 
 export interface TransactionResponse {
