@@ -58,7 +58,7 @@ reset role;
 do $$declare o public.billing_orders; r jsonb;begin
  select * into strict o from public.billing_orders where idempotency_key='fixture-key-0001';
  perform public.payment_attach(o.id,jsonb_build_object('paymentLinkId','fixture-link','checkoutUrl','https://pay.payos.vn/fixture','qrCode','fixture'));
- r:=jsonb_build_object('orderCode',o.order_code,'paymentLinkId','fixture-link','amount',2000,'currency','VND','code','00','reference','fixture-ref','accountNumber','fixture-bank','transactionDateTime',now()::text);
+ r:=jsonb_build_object('orderCode',o.order_code,'paymentLinkId','fixture-link','amount',2000,'currency','VND','code','00','reference','fixture-ref','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS'));
  begin perform public.payment_receive(r-'code','fixture-bank');raise exception 'Unsigned success code not required';exception when invalid_parameter_value then null;end;
  begin perform public.payment_receive(r||'{"currency":"USD"}','fixture-bank');raise exception 'Wrong currency accepted';exception when invalid_parameter_value then null;end;
  begin perform public.payment_receive(r||'{"accountNumber":"other-bank"}','fixture-bank');raise exception 'Wrong receiver accepted';exception when invalid_parameter_value then null;end;
