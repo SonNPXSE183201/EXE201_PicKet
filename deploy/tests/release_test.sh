@@ -18,6 +18,32 @@ cat > "$STUBS/docker" <<'EOF'
 # Logs "docker <args>" and simulates success unless a STUB_* variable says otherwise.
 echo "docker $*" >> "$STUB_LOG"
 args=" $* "
+if [[ $1 == run ]]; then
+  # Landing render: write pages for the filename in the mounted release.json into the /out mount.
+  [[ ${STUB_LANDING_FAIL:-0} == 1 ]] && { echo "render boom"; exit 1; }
+  out= manifest= prev=
+  for a in "$@"; do
+    if [[ $prev == -v ]]; then
+      case $a in
+        *:/out) out=${a%:/out} ;;
+        *:/release.json:ro) manifest=${a%:/release.json:ro} ;;
+      esac
+    fi
+    prev=$a
+  done
+  name=$(sed -n 's/.*"filename": *"\([^"]*\)".*/\1/p' "$manifest")
+  mkdir -p "$out/launch-assets"
+  for p in index.html privacy.html account-deletion.html terms.html; do
+    echo "page $p $name ${STUB_LANDING_VERSION:-v2}" > "$out/$p"
+  done
+  echo "asset ${STUB_LANDING_VERSION:-v2}" > "$out/launch-assets/app.js"
+  # Simulate an admin APK publish landing between the first render and the sync.
+  if [[ ${STUB_LANDING_RACE:-0} == 1 && ! -e $STUB_LOG.raced ]]; then
+    touch "$STUB_LOG.raced"
+    printf '{"filename": "picket-2.0.0-99.apk"}\n' > "$PICKET_BASE/apps/landing/dist/release.json"
+  fi
+  exit 0
+fi
 case $args in
   *" config --quiet "*) [[ ${STUB_CONFIG_FAIL:-0} == 1 ]] && { echo "invalid compose" >&2; exit 1; }; exit 0 ;;
   *" config --hash "*) echo "${*: -1} hash"; exit 0 ;;
@@ -68,7 +94,13 @@ make_case() {
   printf 'cache\n' > "$base/deploy/admin-worker/__pycache__/worker.pyc"
   printf 'top secret\n' > "$base/deploy/secrets/play-reporting.json"
   printf 'backup\n' > "$base/deploy/backups/db.sql"
+  mkdir -p "$base/apps/landing/dist/downloads" "$base/apps/landing/dist/launch-assets"
   printf 'landing\n' > "$base/apps/landing/dist/index.html"
+  printf 'privacy\n' > "$base/apps/landing/dist/privacy.html"
+  printf 'old asset\n' > "$base/apps/landing/dist/launch-assets/app.js"
+  printf 'font\n' > "$base/apps/landing/dist/launch-assets/font.ttf"
+  printf 'apk bytes\n' > "$base/apps/landing/dist/downloads/picket-1.4.2-41.apk"
+  [[ ${NO_LANDING_RELEASE:-0} == 1 ]] || printf '{"filename": "picket-1.4.2-41.apk"}\n' > "$base/apps/landing/dist/release.json"
   {
     echo 'SUPABASE_SECRET_KEY=keep-me'
     echo 'PICKET_API_IMAGE=picket-api:prev'
@@ -77,7 +109,8 @@ make_case() {
     printf 'LAST_LINE=no-newline'
   } > "$base/deploy/.env.production"
 
-  mkdir -p "$src/deploy/admin-worker" "$src/web" "$src/apps/api"
+  mkdir -p "$src/deploy/admin-worker" "$src/web" "$src/apps/api" "$src/apps/landing/scripts"
+  printf '// build\n' > "$src/apps/landing/scripts/build.mjs"
   printf 'services: {new: 1}\n' > "$src/compose.production.yml"
   if [[ ${SAME_CADDY:-0} == 1 ]]; then cp "$base/deploy/Caddyfile" "$src/deploy/Caddyfile"; else printf 'new caddy\n' > "$src/deploy/Caddyfile"; fi
   printf 'FROM new\n' > "$src/deploy/admin-worker/Dockerfile"
@@ -115,6 +148,7 @@ live_matches_snapshot() {
   local d=$WORK/$CASE
   diff -r "$d/snapshot" "$d/base" -x releases -x .release.lock -x __pycache__ > /dev/null
 }
+landing() { cat "$WORK/$CASE/base/apps/landing/dist/$1"; }
 same() { cmp -s "$1" "$2"; }
 env_has() { grep -qxF -- "$1" "$WORK/$CASE/base/deploy/.env.production"; }
 
@@ -137,7 +171,18 @@ check "env web tag" env_has 'PICKET_WEB_IMAGE=picket-web:main-202611300000-abcde
 check "env worker tag" env_has 'PICKET_ADMIN_WORKER_IMAGE=picket-admin-worker:main-202611300000-abcdef12'
 check "env secrets untouched" env_has 'SUPABASE_SECRET_KEY=keep-me'
 check "secrets/backups/landing untouched" diff -r "$WORK/$CASE/snapshot/deploy/secrets" "$B/deploy/secrets"
-check "landing dist untouched" diff -r "$WORK/$CASE/snapshot/apps/landing/dist" "$B/apps/landing/dist"
+check "landing pages rendered for the live APK" test "$(landing index.html)" = "page index.html picket-1.4.2-41.apk v2"
+check "all four landing pages synced" test "$(landing terms.html)" = "page terms.html picket-1.4.2-41.apk v2"
+check "landing assets synced" test "$(landing launch-assets/app.js)" = "asset v2"
+check "unrelated landing asset kept" test "$(landing launch-assets/font.ttf)" = "font"
+check "landing release.json untouched" same "$WORK/$CASE/snapshot/apps/landing/dist/release.json" "$B/apps/landing/dist/release.json"
+check "published APK untouched" diff -r "$WORK/$CASE/snapshot/apps/landing/dist/downloads" "$B/apps/landing/dist/downloads"
+check "no temp page files left" bash -c "! ls -A '$B/apps/landing/dist' | grep -q '\.deploy$'"
+check "landing backup kept" test "$(cat "$B/releases/main-202611300000-abcdef12/backup/landing/index.html")" = "landing"
+check "landing rendered offline in node, pages only" bash -c "grep -q 'docker run --rm --network none .*PICKET_LANDING_PAGES_ONLY=1.* node:22-alpine node /landing/scripts/build.mjs' '$WORK/$CASE/calls.log'"
+check "landing rendered before switch" before 'docker run' 'up -d --no-deps --no-build api web'
+check "landing health checked" has_call 'curl https://picketfinance.com/'
+check "summary says landing changed" grep -q 'landing pages/assets: *changed' "$WORK/$CASE/out.log"
 check "config validated before builds" before 'config --quiet' ' build api'
 check "new Caddyfile validated before builds" before 'caddy validate --config /tmp/Caddyfile.candidate' ' build api'
 check "builds api, web, admin-worker" bash -c "grep -q ' build api$' '$WORK/$CASE/calls.log' && grep -q ' build web$' '$WORK/$CASE/calls.log' && grep -q ' build admin-worker$' '$WORK/$CASE/calls.log'"
@@ -222,6 +267,58 @@ check "exit 0" test "$RC" -eq 0
 check "worker line appended" env_has 'PICKET_ADMIN_WORKER_IMAGE=picket-admin-worker:main-202611300007-abcdef12'
 check "last line kept intact" env_has 'LAST_LINE=no-newline'
 check "no prune when PICKET_PRUNE=0" bash -c "! grep -q 'builder prune' '$WORK/$CASE/calls.log'"
+
+# --- 9. landing render failure -> nothing live changes ---------------------------------------
+CASE=landing-render-fail
+echo "case: $CASE"
+make_case "$CASE"
+run_case "$CASE" main-202611300008-abcdef12 STUB_LANDING_FAIL=1
+check "exit 6" test "$RC" -eq 6
+check "live tree untouched" live_matches_snapshot
+check "render log tail printed" grep -q 'render boom' "$WORK/$CASE/out.log"
+check "no up/reload" bash -c "! grep -qE ' up |caddy reload' '$WORK/$CASE/calls.log'"
+
+# --- 10. health failure -> landing restored exactly -------------------------------------------
+CASE=landing-health-fail
+echo "case: $CASE"
+make_case "$CASE"
+run_case "$CASE" main-202611300009-abcdef12 STUB_HTTP_CODE=502
+check "exit 8" test "$RC" -eq 8
+check "landing (pages, assets) restored with the rest" live_matches_snapshot
+check "restore reported" grep -q 'restored landing pages and launch-assets' "$WORK/$CASE/out.log"
+
+# --- 11. APK published during the deploy -> pages rendered again for the new release -----------
+CASE=landing-race
+echo "case: $CASE"
+make_case "$CASE"
+run_case "$CASE" main-202611300010-abcdef12 STUB_LANDING_RACE=1 PICKET_PRUNE=0
+check "exit 0" test "$RC" -eq 0
+check "rendered twice" test "$(count_calls 'docker run')" -eq 2
+check "pages point at the newly published APK" test "$(landing index.html)" = "page index.html picket-2.0.0-99.apk v2"
+check "new release.json kept" grep -q 'picket-2.0.0-99.apk' "$WORK/$CASE/base/apps/landing/dist/release.json"
+
+# --- 12. landing already up to date -> nothing copied -----------------------------------------
+CASE=landing-unchanged
+echo "case: $CASE"
+make_case "$CASE"
+D=$WORK/$CASE/base/apps/landing/dist
+for p in index.html privacy.html account-deletion.html terms.html; do echo "page $p picket-1.4.2-41.apk v2" > "$D/$p"; done
+echo "asset v2" > "$D/launch-assets/app.js"
+touch -d '2001-01-01' "$D/index.html"
+run_case "$CASE" main-202611300011-abcdef12 PICKET_PRUNE=0
+check "exit 0" test "$RC" -eq 0
+check "summary says landing unchanged" grep -q 'landing pages/assets: *unchanged' "$WORK/$CASE/out.log"
+check "page not rewritten" test "$(date -r "$D/index.html" +%Y)" = 2001
+
+# --- 13. no live release.json -> landing skipped with a warning --------------------------------
+CASE=landing-missing
+echo "case: $CASE"
+NO_LANDING_RELEASE=1 make_case "$CASE"
+run_case "$CASE" main-202611300012-abcdef12 PICKET_PRUNE=0
+check "exit 0" test "$RC" -eq 0
+check "landing untouched" diff -r "$WORK/$CASE/snapshot/apps/landing/dist" "$WORK/$CASE/base/apps/landing/dist"
+check "no render" bash -c "! grep -q 'docker run' '$WORK/$CASE/calls.log'"
+check "warning printed" grep -q 'WARNING: landing skipped' "$WORK/$CASE/out.log"
 
 if ((FAILURES)); then
   echo "$FAILURES check(s) failed"
