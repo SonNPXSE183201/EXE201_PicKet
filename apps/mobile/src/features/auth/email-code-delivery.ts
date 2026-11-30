@@ -93,6 +93,14 @@ export function emailCodeStateFor(snapshot: EmailCodeSnapshot, email: string): "
 /** One email sign-up send at a time, shared by register → OTP. */
 export const emailCodeDelivery = createEmailCodeDelivery();
 
-export function useEmailCodeDelivery(): EmailCodeSnapshot {
-  return useSyncExternalStore(emailCodeDelivery.subscribe, emailCodeDelivery.snapshot, emailCodeDelivery.snapshot);
+/** One email password-recovery send at a time, shared by forgot-password → OTP. */
+export const emailResetDelivery = createEmailCodeDelivery();
+
+export function emailDelivery(purpose: "signup" | "reset"): EmailCodeDelivery {
+  return purpose === "reset" ? emailResetDelivery : emailCodeDelivery;
+}
+
+export function useEmailCodeDelivery(purpose: "signup" | "reset" = "signup"): EmailCodeSnapshot {
+  const delivery = emailDelivery(purpose);
+  return useSyncExternalStore(delivery.subscribe, delivery.snapshot, delivery.snapshot);
 }

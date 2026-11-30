@@ -23,14 +23,11 @@ import { AuthCallbackError, parseAuthCallbackUrl } from "@/features/auth/auth-ca
 import { recoverDeviceSession } from "@/features/auth/session-recovery";
 import { createAuthMutationQueue, signOutDeviceSession } from "@/features/auth/device-sign-out";
 import { nativeGoogleOutcome, shouldUseNativeGoogle } from "@/features/auth/google-sign-in-policy";
-import { passwordSetupMetadataKey, requiresPasswordSetup } from "@/features/auth/password-setup-gate";
+import { passwordSetupMetadataKey, requiresPasswordReset, requiresPasswordSetup } from "@/features/auth/password-setup-gate";
 
 WebBrowser.maybeCompleteAuthSession();
 
 const authCallbackUrl = Linking.createURL("auth/callback", {
-  scheme: "com.picket.mobile",
-});
-const passwordRecoveryUrl = Linking.createURL("auth/reset-password", {
   scheme: "com.picket.mobile",
 });
 
@@ -42,6 +39,8 @@ interface AuthContextValue {
   localMode: boolean;
   /** Email OTP account that has not chosen a password yet. */
   passwordSetupRequired: boolean;
+  /** Signed in with an email recovery code: the new password comes before the app. */
+  passwordResetRequired: boolean;
   enterLocalMode(): Promise<void>;
   leaveLocalMode(): Promise<void>;
   signIn(identifier: string, password: string): Promise<void>;
@@ -54,7 +53,10 @@ interface AuthContextValue {
   completePasswordSetup(password: string): Promise<void>;
   /** Applies Supabase tokens issued by the PicKet API (SMS sign-up). */
   applySessionTokens(tokens: { access_token: string; refresh_token: string }): Promise<void>;
-  requestPasswordReset(email: string): Promise<void>;
+  /** Sends (or resends) the 6-digit recovery code to an existing account (no account is created). */
+  sendPasswordResetCode(email: string): Promise<void>;
+  /** Signs in with the recovery code; `passwordResetRequired` holds the app until a new password is set. */
+  verifyPasswordResetCode(email: string, token: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;
@@ -171,6 +173,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [recovery, setRecovery] = useState(false);
   // Owner the API refused with "Password setup required" (metadata flag missing or edited).
   const [serverSetupOwner, setServerSetupOwner] = useState<string | null>(null);
+  // Owner who signed in with an email recovery code and has not set the new password.
+  // Set in the same auth event as the session, so the app never mounts in between.
+  const [resetOwner, setResetOwner] = useState<string | null>(null);
+  const resetCodePending = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -210,6 +216,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return;
       }
       setSession(next);
+      if (event === "SIGNED_IN" && next && resetCodePending.current) setResetOwner(next.user.id);
+      if (!next) setResetOwner(null);
       if (next) {
         setLocalMode(false);
         void SecureStore.setItemAsync(localModeStorageKey, "false").catch(() => undefined);
@@ -250,6 +258,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       session,
       localMode: localMode && !session,
       passwordSetupRequired: requiresPasswordSetup(session, serverSetupOwner),
+      passwordResetRequired: requiresPasswordReset(session, resetOwner),
       markPasswordSetupRequired() {
         const owner = session?.user.id;
         if (owner) setServerSetupOwner(owner);
@@ -306,17 +315,33 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const { error } = await mutateAuth(() => requireClient().auth.setSession(tokens));
         if (error) throw error;
       },
-      async requestPasswordReset(email) {
-        const { error } = await requireClient().auth.resetPasswordForEmail(
-          email.trim().toLowerCase(),
-          { redirectTo: passwordRecoveryUrl },
-        );
+      async sendPasswordResetCode(email) {
+        // The API checked that the account exists; never create one from this screen.
+        const { error } = await mutateAuth(() => requireClient().auth.signInWithOtp({
+          email: email.trim().toLowerCase(),
+          options: { shouldCreateUser: false },
+        }));
         if (error) throw error;
+      },
+      async verifyPasswordResetCode(email, token) {
+        resetCodePending.current = true;
+        try {
+          const { data, error } = await mutateAuth(() => requireClient().auth.verifyOtp({
+            email: email.trim().toLowerCase(),
+            token: token.trim(),
+            type: "email",
+          }));
+          if (error) throw error;
+          if (data.session) setResetOwner(data.session.user.id);
+        } finally {
+          resetCodePending.current = false;
+        }
       },
       async updatePassword(password) {
         const { error } = await mutateAuth(() => requireClient().auth.updateUser({ password }));
         if (error) throw error;
         setRecovery(false);
+        setResetOwner(null);
       },
       async signInWithGoogle() {
         const clientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
@@ -375,6 +400,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           storage: secureAuthStorage,
         }));
         setServerSetupOwner(null);
+        setResetOwner(null);
         if (Platform.OS === "android") {
           try {
             const GoogleSignin = await loadGoogleSignin();
@@ -386,7 +412,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tokenVersion re-publishes the refreshed token
-    [loading, localMode, localModeLoading, recovery, requireClient, serverSetupOwner, session, tokenVersion],
+    [loading, localMode, localModeLoading, recovery, requireClient, resetOwner, serverSetupOwner, session, tokenVersion],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

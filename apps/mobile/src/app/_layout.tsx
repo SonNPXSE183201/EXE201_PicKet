@@ -80,7 +80,7 @@ export default function RootLayout() {
 function SessionReadyTree() {
   const { theme, colors } = useAppTheme();
   const { t } = useTranslation("common");
-  const { loading, passwordSetupRequired } = useAuth();
+  const { loading, passwordResetRequired, passwordSetupRequired } = useAuth();
   if (!canMountSessionRoutes(loading)) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.canvas }}>
     <ActivityIndicator accessibilityLabel={t("Đang khôi phục phiên PicKet")} color={colors.link} />
   </View>;
@@ -89,6 +89,11 @@ function SessionReadyTree() {
   if (passwordSetupRequired) return <MaintenanceGate>
     <StatusBar style={theme === "dark" ? "light" : "dark"} />
     <CreatePasswordScreen />
+  </MaintenanceGate>;
+  // Signed in with an email recovery code: the new password comes first, same gate.
+  if (passwordResetRequired) return <MaintenanceGate>
+    <StatusBar style={theme === "dark" ? "light" : "dark"} />
+    <CreatePasswordScreen purpose="reset" />
   </MaintenanceGate>;
   return (
         <MaintenanceGate><MobileAccessBoundary><DeviceLockProvider>

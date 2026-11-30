@@ -14,7 +14,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { authErrorMessage } from "@/features/auth/auth-errors";
 import { AlertDialog } from "@/core/ui/figma-ui";
 import { AuthButton, AuthError, AuthHint, AuthLink, AuthOverline, AuthPage, CodeCard, CodeDigits } from "@/features/auth/auth-figma";
-import { emailCodeDelivery, emailCodeErrorFor, emailCodeSentAtFor, emailCodeStateFor, useEmailCodeDelivery } from "@/features/auth/email-code-delivery";
+import { emailCodeErrorFor, emailCodeSentAtFor, emailCodeStateFor, emailDelivery, useEmailCodeDelivery } from "@/features/auth/email-code-delivery";
 import { canResendOtp, canSubmitOtp, formatCountdown, initialOtpState, otpExpiredMessage, otpLength, otpReducer, otpSecondsLeft, shouldAutoSubmitOtp } from "@/features/auth/otp-state";
 import { perfLog, perfStart } from "@/features/auth/perf-log";
 import { formatVietnamPhone } from "@/features/auth/phone-input";
@@ -35,11 +35,11 @@ function phoneDelivery(state: PhoneSignupSnapshot): Delivery {
 export default function VerifyCodeScreen() {
   const params = useLocalSearchParams<{ channel?: string; destination?: string; purpose?: string }>();
   const channel: Channel = params.channel === "phone" ? "phone" : "email";
-  // SMS password recovery reuses this screen (forgot-password → code → new password).
-  const purpose: PhoneFlowPurpose = channel === "phone" && params.purpose === "reset" ? "reset" : "signup";
+  // Password recovery reuses this screen (forgot-password → code → new password), by SMS or email.
+  const purpose: PhoneFlowPurpose = params.purpose === "reset" ? "reset" : "signup";
   const destination = params.destination ?? "";
   const phoneState = usePhoneFlow(purpose);
-  const emailState = useEmailCodeDelivery();
+  const emailState = useEmailCodeDelivery(purpose);
   // A lost SMS session (process restart) cannot be resumed: start again. Checked
   // once so "Đổi số" (which resets the session while leaving) does not redirect twice.
   const [lostPhoneSession] = useState(() => channel === "phone" && phoneState.step === "idle");
@@ -70,7 +70,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
 }) {
   const { t } = useTranslation("auth");
   const { colors, styles } = useMobileStyles(createStyles);
-  const { sendEmailCode, verifyEmailCode } = useAuth();
+  const { sendEmailCode, sendPasswordResetCode, verifyEmailCode, verifyPasswordResetCode } = useAuth();
   const [state, dispatch] = useReducer(otpReducer, undefined, initialOtpState);
   const [now, setNow] = useState(() => Date.now());
   const [resending, setResending] = useState(false);
@@ -80,6 +80,8 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
   const lastAutoSubmitted = useRef<string | null>(null);
   const appliedAutoCode = useRef<string | null>(null);
   const flow = phoneFlow(purpose);
+  const emailFlow = emailDelivery(purpose);
+  const sendEmail = purpose === "reset" ? sendPasswordResetCode : sendEmailCode;
   const passwordRoute = purpose === "reset" ? routes.resetPasswordByPhone : routes.createPassword;
   const startRoute = purpose === "reset" ? routes.forgotPassword : routes.register;
   const sendErrorMessage = purpose === "reset" ? phoneResetSendErrorMessage : phoneSendErrorMessage;
@@ -155,11 +157,13 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
       } else {
         const startedAt = perfStart();
         try {
-          await verifyEmailCode(destination, code);
+          if (purpose === "reset") await verifyPasswordResetCode(destination, code);
+          else await verifyEmailCode(destination, code);
         } finally {
           perfLog("email-verify", startedAt);
         }
-        // The session is flagged for password setup; the root gate shows create-password.
+        // Sign-up: the session is flagged for password setup. Recovery: the owner is held for
+        // a new password. Either way the root gate shows the password screen.
         dispatch({ type: "verified" });
       }
     } catch (error) {
@@ -169,7 +173,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
     } finally {
       verifying.current = false;
     }
-  }, [channel, destination, flow, passwordRoute, ready, verifyEmailCode]);
+  }, [channel, destination, flow, passwordRoute, purpose, ready, verifyEmailCode, verifyPasswordResetCode]);
 
   // Firebase verified the number without a code (Android instant verification).
   useEffect(() => {
@@ -203,14 +207,14 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
       if (channel === "phone") {
         if (!(await flow.resend())) return;
       } else {
-        emailCodeDelivery.start(destination, sendEmailCode);
+        emailFlow.start(destination, sendEmail);
       }
-      await (channel === "phone" ? flow.delivered() : emailCodeDelivery.delivered());
+      await (channel === "phone" ? flow.delivered() : emailFlow.delivered());
       // A failed resend leaves the expired code locked; say why the new one did not go out.
-      const resendError = channel === "phone" ? flow.snapshot().sendError : emailCodeDelivery.snapshot().error;
+      const resendError = channel === "phone" ? flow.snapshot().sendError : emailFlow.snapshot().error;
       const delivered = channel === "phone"
         ? flow.snapshot().step === "code-sent" && !resendError
-        : emailCodeDelivery.snapshot().status === "sent" && !resendError;
+        : emailFlow.snapshot().status === "sent" && !resendError;
       if (delivered) setNotice("Mã mới đã được gửi.");
       else if (resendError) dispatch({ type: "failed", message: channel === "phone" ? sendErrorMessage(resendError) : authErrorMessage(resendError) });
     } catch (error) {
@@ -222,7 +226,7 @@ function VerifyCode({ channel, purpose, destination, autoCode, delivery, sentAt,
 
   function changeDestination() {
     if (channel === "phone") flow.reset();
-    else emailCodeDelivery.reset();
+    else emailFlow.reset();
     if (router.canGoBack()) router.back();
     else router.replace(startRoute);
   }

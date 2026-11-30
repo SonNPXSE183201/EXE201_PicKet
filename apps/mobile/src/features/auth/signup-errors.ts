@@ -99,11 +99,12 @@ export function phoneSendErrorMessage(error: unknown): string {
   return firebaseErrorCode(error) ? firebasePhoneErrorMessage(error) : phoneSignupStartErrorMessage(error);
 }
 
-/** POST /v1/auth/phone-signup {action:"reset-start"} failures (never reveals whether the phone has an account). */
+/** POST /v1/auth/phone-signup {action:"reset-start"} failures (404: no account uses the number). */
 export function phoneResetStartErrorMessage(error: unknown): string {
   const status = errorStatus(error);
   if (status === 400) return invalidLocalPhoneMessage;
   if (status === 403) return "Khôi phục bằng SMS đang tạm tắt. Hãy dùng email.";
+  if (status === 404) return phoneNotRegisteredMessage;
   if (status === 429) {
     const message = error instanceof Error ? error.message : "";
     return /limit reached/i.test(message)
@@ -119,6 +120,20 @@ export function phoneResetSendErrorMessage(error: unknown): string {
 }
 
 export const phoneNotRegisteredMessage = "Không tìm thấy tài khoản dùng số này.";
+export const emailNotRegisteredMessage = "Không tìm thấy tài khoản dùng email này.";
+
+/**
+ * POST /v1/auth/email-signup {action:"reset-start"} failures. Unlike sign-up, any
+ * failure stops the send: the code goes out only to an address the server checked.
+ */
+export function emailResetStartErrorMessage(error: unknown): string {
+  const status = errorStatus(error);
+  if (status === 400) return "Email không hợp lệ.";
+  if (status === 403) return "Khôi phục bằng email đang tạm tắt. Hãy thử cách khác.";
+  if (status === 404) return emailNotRegisteredMessage;
+  if (status === 429) return "Bạn thao tác quá nhanh. Vui lòng chờ rồi thử lại.";
+  return networkMessage;
+}
 
 /** POST /v1/auth/phone-signup {action:"reset"} failures. */
 export function phoneResetErrorMessage(error: unknown): string {

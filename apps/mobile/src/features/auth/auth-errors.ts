@@ -20,6 +20,8 @@ export function authErrorMessage(error: unknown): string {
       return "Email, số điện thoại hoặc mật khẩu không đúng.";
     case "weak_password":
       return "Mật khẩu chưa đáp ứng yêu cầu bảo mật.";
+    case "same_password":
+      return "Mật khẩu mới phải khác mật khẩu cũ.";
     default:
       return "Không thể xác thực. Hãy kiểm tra thông tin và thử lại.";
   }

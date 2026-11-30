@@ -10,7 +10,7 @@ export const routes = {
   verifyCode: (channel: "email" | "phone", destination: string, purpose?: "reset") =>
     ({ pathname: "/(auth)/verify-code", params: purpose ? { channel, destination, purpose } : { channel, destination } }) as unknown as Href,
   createPassword: "/(auth)/create-password" as Href,
-  /** New password after SMS recovery (forgot-password → verify-code → here). */
+  /** New password after SMS recovery (forgot-password → verify-code → here); email recovery uses the root gate. */
   resetPasswordByPhone: ({ pathname: "/(auth)/create-password", params: { purpose: "reset" } }) as unknown as Href,
   forgotPassword: "/(auth)/forgot-password" as Href,
   authCallback: "/auth/callback" as Href,
