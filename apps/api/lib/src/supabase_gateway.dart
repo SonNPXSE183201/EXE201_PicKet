@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:picket_api/src/account_contract.dart';
 import 'package:picket_api/src/admin_action_contract.dart';
 import 'package:picket_api/src/admin_contract.dart';
@@ -32,12 +34,50 @@ class GatewayException implements Exception {
   final String message;
 }
 
+/// Runs one API request with a request-scoped memo of the access token that
+/// Supabase Auth has already accepted, so the account-access middleware and the
+/// route handler do not verify the same token twice. The memo never outlives
+/// the request and never applies to a different token.
+Future<T> withRequestAuthMemo<T>(Future<T> Function() body) =>
+    runZoned(body, zoneValues: {_verifiedSessionKey: _VerifiedSession()});
+
+const _verifiedSessionKey = #picketVerifiedSession;
+
+final class _VerifiedSession {
+  String? token;
+  String? userId;
+}
+
+/// One keep-alive HTTP client per isolate for Supabase calls. Creating a
+/// client per gateway opened a new TCP + TLS connection to Supabase twice per
+/// API request (middleware and handler). Idle sockets close after 10 s, well
+/// below the upstream keep-alive timeout, so a reused socket is not stale.
+final http.Client _sharedSupabaseClient = IOClient(
+  HttpClient()..idleTimeout = const Duration(seconds: 10),
+);
+
 class SupabaseGateway {
-  SupabaseGateway(this.config, {http.Client? client})
-    : _client = client ?? http.Client();
+  SupabaseGateway(ApiConfig config, {http.Client? client})
+    : this._(config, client ?? _defaultClient());
+
+  SupabaseGateway._(this.config, this._client)
+    : _ownsClient = !identical(_client, _sharedSupabaseClient);
+
+  /// The shared client, unless `http.runWithClient` supplies another one
+  /// (tests and callers that scope their own transport keep working).
+  static http.Client _defaultClient() {
+    final client = http.Client();
+    if (client is! IOClient) return client;
+    client.close();
+    return _sharedSupabaseClient;
+  }
 
   final ApiConfig config;
   final http.Client _client;
+
+  /// Other clients keep the previous ownership (closed with the gateway);
+  /// the shared client lives as long as the isolate.
+  final bool _ownsClient;
 
   Map<String, String> _headers(String accessToken) => {
     HttpHeaders.authorizationHeader: 'Bearer $accessToken',
@@ -50,6 +90,12 @@ class SupabaseGateway {
       config.supabaseUrl.resolve(path).replace(queryParameters: query);
 
   Future<String> authenticate(String accessToken) async {
+    final memo = Zone.current[_verifiedSessionKey];
+    if (memo is _VerifiedSession &&
+        memo.token == accessToken &&
+        memo.userId != null) {
+      return memo.userId!;
+    }
     final response = await _client
         .get(_uri('/auth/v1/user'), headers: _headers(accessToken))
         .timeout(const Duration(seconds: 10));
@@ -60,7 +106,13 @@ class SupabaseGateway {
     if (body is! Map || body['id'] is! String) {
       throw const GatewayException(HttpStatus.unauthorized, 'Unauthorized');
     }
-    return body['id'] as String;
+    final userId = body['id'] as String;
+    if (memo is _VerifiedSession) {
+      memo
+        ..token = accessToken
+        ..userId = userId;
+    }
+    return userId;
   }
 
   Future<Map<String, dynamic>> cashflowSchedules(
@@ -2328,5 +2380,7 @@ class SupabaseGateway {
     );
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }

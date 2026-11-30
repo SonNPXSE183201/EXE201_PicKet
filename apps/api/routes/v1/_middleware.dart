@@ -23,6 +23,17 @@ Handler middleware(Handler handler) => (context) async {
   }
   final token = bearerToken(context.request.headers['authorization']);
   if (token == null) return handler(context);
+  // The handler re-verifies the same token; within this request the result
+  // of the access check below is reused (see withRequestAuthMemo).
+  return withRequestAuthMemo(() => _guarded(context, handler, path, token));
+};
+
+Future<Response> _guarded(
+  RequestContext context,
+  Handler handler,
+  String path,
+  String token,
+) async {
   final gateway = SupabaseGateway(ApiConfig.fromEnvironment());
   try {
     final access = await gateway.accountAccess(token);
@@ -59,4 +70,4 @@ Handler middleware(Handler handler) => (context) async {
   } finally {
     gateway.close();
   }
-};
+}
