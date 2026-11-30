@@ -13,7 +13,7 @@ function nodes(value: any): Node[] {
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 function harness() {
   const slots: any[] = [];
-  let cursor = 0, uuid = 0, failCheckout = false;
+  let cursor = 0, uuid = 0, failCheckout = false, rateLimited = false;
   let customer: any = { catalog: [{ sku: "plus", tier: "plus", months: 1, amount: 19000 }], orders: [] };
   let tier = "free";
   let foreground: (state: string) => void = () => {};
@@ -36,6 +36,7 @@ function harness() {
     paymentCheckout: async (_token: string, sku: string, key: string, code?: string) => {
       calls.push(code ? { sku, key, code } : { sku, key });
       if (failCheckout) { failCheckout = false; throw new Error("Connection lost"); }
+      if (rateLimited) throw Object.assign(new Error("PAYMENT_RATE_LIMITED"), { status: 429 });
       customer = { ...customer, orders: [{ id: key, order_code: 1, amount: 19000, tier: "plus", status: "pending", expires_at: "2099-01-01", checkout_url: "https://pay.payos.vn/web/qa" }] };
       return customer;
     },
@@ -79,6 +80,7 @@ function harness() {
     render, calls,
     setTier: (value: string) => { tier = value; },
     failNextCheckout: () => { failCheckout = true; },
+    rateLimit: () => { rateLimited = true; },
     setOrders: (orders: any[]) => { customer = { ...customer, orders }; },
     setCatalog: (catalog: any[]) => { customer = { ...customer, catalog }; },
     typeCode(value: string) {
@@ -173,4 +175,30 @@ test("a live promotion shows the locked discount and a code is sent with checkou
   assert.match(app.text(), /11400/); assert.match(app.text(), /40%/); assert.match(app.text(), /19000/); assert.match(app.text(), /Sáng lập/); assert.match(app.text(), /7/);
   app.typeCode("founder"); app.press("Nâng cấp lên Plus"); await settle();
   assert.deepEqual(app.calls.find((call) => call.sku), { sku: "plus", key: "request-1", code: "FOUNDER" });
+});
+test("too many payment codes shows the limit instead of a connection error", async () => {
+  const app = harness(); app.render(); await settle(); app.rateLimit();
+  app.press("Nâng cấp lên Plus"); await settle();
+  assert.match(app.text(), /tạo quá nhiều mã thanh toán/);
+  assert.doesNotMatch(app.text(), /kiểm tra kết nối/);
+});
+test("a live link for the same plan and price is reopened instead of creating an order", async () => {
+  const app = harness();
+  app.setOrders([{ id: "live", sku: "plus", order_code: 1, amount: 19000, status: "pending", checkout_url: "https://pay.payos.vn/web/live", expires_at: new Date(Date.now() + 600_000).toISOString() }]);
+  app.render(); await settle();
+  app.press("Nâng cấp lên Plus"); await settle();
+  assert.equal(app.calls.filter((call) => call.sku).length, 0);
+  assert.deepEqual(app.calls.find((call) => call.url), { url: "https://pay.payos.vn/web/live" });
+  assert.doesNotMatch(app.text(), /sẽ bị hủy/);
+});
+test("a promo code or another price still creates a new order", async () => {
+  const app = harness();
+  app.setOrders([{ id: "live", sku: "plus", order_code: 1, amount: 25000, status: "pending", checkout_url: "https://pay.payos.vn/web/live", expires_at: new Date(Date.now() + 600_000).toISOString() }]);
+  app.render(); await settle();
+  app.press("Nâng cấp lên Plus"); await settle();
+  assert.match(app.text(), /sẽ bị hủy/, "a different price asks before replacing the link");
+  app.press("Giữ link hiện tại"); app.typeCode("founder"); await settle();
+  app.setOrders([{ id: "live", sku: "plus", order_code: 1, amount: 19000, status: "pending", checkout_url: "https://pay.payos.vn/web/live", expires_at: new Date(Date.now() + 600_000).toISOString() }]);
+  app.press("Nâng cấp lên Plus"); await settle();
+  assert.equal(app.calls.filter((call) => call.url).length, 0, "a code is never applied to an old link");
 });
