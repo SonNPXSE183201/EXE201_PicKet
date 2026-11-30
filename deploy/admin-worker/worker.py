@@ -101,13 +101,23 @@ def health():
     ingest('health', samples)
 
 
+REPORTS_BUCKET = re.compile(r'pubsite_prod_(rev_)?[a-z0-9_]{6,80}')
+
+
+def reports_bucket():
+    """Play Console's private report bucket. Older accounts use
+    pubsite_prod_rev_<id>, newer ones pubsite_prod_<developer id>."""
+    bucket = os.getenv('PLAY_REPORTS_BUCKET', '').strip()
+    if bucket and not REPORTS_BUCKET.fullmatch(bucket):
+        raise ValueError('Invalid reports bucket')
+    return bucket
+
+
 def play_reports(state):
-    bucket = os.getenv('PLAY_REPORTS_BUCKET', '')
+    bucket = reports_bucket()
     if not bucket:
         source_failure('google_play_installs', 'Reports bucket not configured', 'not_configured')
         return
-    if not bucket.startswith('pubsite_prod_rev_') or '/' in bucket:
-        raise ValueError('Invalid reports bucket')
     import google.auth
     from google.auth.transport.requests import AuthorizedSession
     credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/devstorage.read_only'])
@@ -173,7 +183,8 @@ def play_vitals(state):
 
 
 def play_financial(state):
-    if os.getenv('PLAY_FINANCIAL_ENABLED') != 'true' or not os.getenv('PLAY_REPORTS_BUCKET'):
+    bucket = reports_bucket()
+    if os.getenv('PLAY_FINANCIAL_ENABLED') != 'true' or not bucket:
         source_failure('google_play_financial', 'Financial report access not configured', 'not_configured')
         return
     import google.auth
@@ -183,7 +194,7 @@ def play_financial(state):
     month = dt.datetime.now(dt.timezone.utc).date().replace(day=1)
     for month in (month, (month-dt.timedelta(days=1)).replace(day=1)):
         key = f'sales/salesreport_{month:%Y%m}.zip'
-        url = f'https://storage.googleapis.com/storage/v1/b/{os.environ["PLAY_REPORTS_BUCKET"]}/o/{urllib.parse.quote(key, safe="")}'
+        url = f'https://storage.googleapis.com/storage/v1/b/{bucket}/o/{urllib.parse.quote(key, safe="")}'
         response = session.get(url, params={'alt': 'media'}, timeout=30)
         if response.status_code == 404:
             continue

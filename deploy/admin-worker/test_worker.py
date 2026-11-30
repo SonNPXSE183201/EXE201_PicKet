@@ -145,3 +145,16 @@ class ScheduleTests(unittest.TestCase):
             now += schedule.sleep_for(now)
         self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
         self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)
+
+
+class ReportsBucketTests(unittest.TestCase):
+    def test_both_play_bucket_name_formats_are_accepted_and_paths_refused(self):
+        for name in ['pubsite_prod_4749304870675482296', 'pubsite_prod_rev_01234567890123456789']:
+            with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': name}):
+                self.assertEqual(worker.reports_bucket(), name)
+        for name in ['pubsite_prod_1/../x', 'gs://pubsite_prod_123456', 'other_bucket_123456', 'pubsite_prod_']:
+            with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': name}):
+                with self.assertRaises(ValueError):
+                    worker.reports_bucket()
+        with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': ''}):
+            self.assertEqual(worker.reports_bucket(), '')
