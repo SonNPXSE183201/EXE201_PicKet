@@ -192,6 +192,7 @@ def play_financial(state):
     credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/devstorage.read_only'])
     session = AuthorizedSession(credentials)
     month = dt.datetime.now(dt.timezone.utc).date().replace(day=1)
+    found = False
     for month in (month, (month-dt.timedelta(days=1)).replace(day=1)):
         key = f'sales/salesreport_{month:%Y%m}.zip'
         url = f'https://storage.googleapis.com/storage/v1/b/{bucket}/o/{urllib.parse.quote(key, safe="")}'
@@ -199,6 +200,7 @@ def play_financial(state):
         if response.status_code == 404:
             continue
         response.raise_for_status()
+        found = True
         checksum = hashlib.sha256(response.content).hexdigest()
         if state.get(key) != checksum:
             rows = parse_sales_zip(response.content, month.isoformat())
@@ -208,6 +210,9 @@ def play_financial(state):
                 # Confirms estimated ledger rows by Order Number; idempotent per order.
                 call_rpc('revenue_ingest_play_report', {'p_rows': orders, 'p_report': f'{key}#{checksum[:16]}'})
             state[key] = checksum
+    if not found:
+        # Configured, but Google has not produced a sales report yet (no Play sales).
+        source_failure('google_play_financial', 'No monthly sales reports available yet', 'not_configured')
 
 
 def apk_logs(state):

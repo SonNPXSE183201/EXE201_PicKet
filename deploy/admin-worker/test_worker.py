@@ -158,3 +158,20 @@ class ReportsBucketTests(unittest.TestCase):
                     worker.reports_bucket()
         with patch.dict(worker.os.environ, {'PLAY_REPORTS_BUCKET': ''}):
             self.assertEqual(worker.reports_bucket(), '')
+
+
+class PlayFinancialTests(unittest.TestCase):
+    def test_enabled_without_sales_reports_says_none_yet(self):
+        class Missing:
+            status_code = 404
+        class Session:
+            def __init__(self, _credentials): pass
+            def get(self, *_args, **_kwargs): return Missing()
+        failures = []
+        env = {'PLAY_FINANCIAL_ENABLED': 'true', 'PLAY_REPORTS_BUCKET': 'pubsite_prod_4749304870675482296'}
+        with patch.dict(worker.os.environ, env), \
+             patch('google.auth.default', return_value=(object(), None)), \
+             patch('google.auth.transport.requests.AuthorizedSession', Session), \
+             patch.object(worker, 'source_failure', lambda *a: failures.append(a)):
+            worker.play_financial({})
+        self.assertEqual(failures, [('google_play_financial', 'No monthly sales reports available yet', 'not_configured')])
