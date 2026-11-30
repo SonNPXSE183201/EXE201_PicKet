@@ -7,12 +7,14 @@ import { accountAction, mutateAdmin } from "../actions";
 import { AdminIcon } from "../ui/admin-icon";
 import { AdminPager } from "../ui/admin-pager";
 import { Button, Card, Chip, Drawer, Field, Person, Table, Timeline, formatDate, formatDateTime, formatNumber, relativeTime, toneFor, type ChipTone, type Column } from "../ui/paper";
-import { can, label, num, rows, sectionHref, str, type Row, type ViewProps } from "./shared";
+import { can, label, num, object, rows, sectionHref, str, type Row, type ViewProps } from "./shared";
 import { userPhone, userPhoneVerified, userVerified } from "../user-contact";
 import "./views.css";
 
-const PAGE_SIZE = 25;
+// Matches the page size of the users section in picket_private.admin_portal.
+const PAGE_SIZE = 10;
 const tierTone: Record<string, ChipTone> = { pro: "coral", plus: "lilac", free: "outline" };
+const sourceLabel: Record<string, string> = { google_play: "Google Play", payos: "PayOS", manual: "Hỗ trợ" };
 
 /* Figma › Admin Web › 02 · Người dùng (147:5988) and Chi tiết (147:6408). */
 export function UsersView(p: ViewProps) {
@@ -30,7 +32,7 @@ export function UsersView(p: ViewProps) {
     { key: "email_confirmed_at", label: "Xác minh", render: (u) => (userVerified(u) ? <Chip tone="success">Đã xác minh</Chip> : <Chip tone="warning">Chưa xác minh</Chip>) },
     { key: "last_activity_at", label: "Hoạt động gần nhất", muted: true, render: (u) => relativeTime(u.last_activity_at ?? u.last_sign_in_at) },
     { key: "app_version", label: "Phiên bản", render: (u) => str(u.app_version) || "—" },
-    { key: "play_tier", label: "Gói Play", render: (u) => tierChip(u) },
+    { key: "plan", label: "Gói", render: (u) => planCell(u) },
     { key: "status", label: "Trạng thái", render: (u) => (isSuspended(u) ? <Chip tone="warning">Đang khoá</Chip> : <Chip tone="success">Hoạt động</Chip>) },
   ];
 
@@ -100,7 +102,7 @@ function UserDrawer({ p, user, closeHref }: { p: ViewProps; user?: Row; closeHre
               {userVerified(user) ? <Chip tone="success">Đã xác minh</Chip> : <Chip tone="warning">Chưa xác minh</Chip>}
               {str(user.play_tier) && str(user.play_tier) !== "free" && <Chip tone="coral">{label(user.play_tier)} · Google Play</Chip>}
               {str(user.payos_tier) && <Chip tone="lilac">{label(user.payos_tier)} · PayOS</Chip>}
-              {str(user.grant) && <Chip tone="lilac">Gói hỗ trợ {label(user.grant)}</Chip>}
+              {str(object(user.grant).tier) && <Chip tone="lilac">Gói hỗ trợ {label(object(user.grant).tier)}</Chip>}
               {str(user.app_version) && <Chip tone="outline">Android {str(user.app_version)}</Chip>}
               {isSuspended(user) && <Chip tone="warning">Khoá đến {formatDate(user.banned_until)}</Chip>}
             </span>
@@ -187,7 +189,18 @@ function UserDrawer({ p, user, closeHref }: { p: ViewProps; user?: Row; closeHre
 
 const identity = (u: Row) => str(u.email) || userPhone(u) || str(u.id);
 const isSuspended = (u: Row) => Boolean(u.banned_until) && Date.parse(str(u.banned_until)) > Date.now();
-function tierChip(u: Row) {
-  const tier = str(u.play_tier) || str(u.payos_tier) || str(u.grant) || "free";
-  return <Chip tone={tierTone[tier] ?? "outline"}>{label(tier)}</Chip>;
+/** The plan the account has now, whichever channel sold it (best tier wins). */
+export function userPlan(u: Row): { tier: string; source: string | null } {
+  const plan = u.plan && typeof u.plan === "object" ? (u.plan as Row) : null;
+  const tier = str(plan?.tier);
+  return tier ? { tier, source: str(plan?.source) || null } : { tier: "free", source: null };
+}
+function planCell(u: Row) {
+  const { tier, source } = userPlan(u);
+  return (
+    <span className="av-plan-cell">
+      <Chip tone={tierTone[tier] ?? "outline"}>{label(tier)}</Chip>
+      {source && <small>{sourceLabel[source] ?? source}</small>}
+    </span>
+  );
 }

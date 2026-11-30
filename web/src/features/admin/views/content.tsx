@@ -13,7 +13,7 @@ import "./ops-content-system.css";
 const LESSON_ART = ["receipt-v2", "plan-envelope-v2", "save-jar-v1", "receipt-saved-scene-v1"];
 const LESSON_TONES = ["mint", "blue", "lilac", "coral"];
 const PARTNER_ART = ["category-food-v2", "category-cafe-v2", "category-transport-v2", "category-gift-v2"];
-const LESSON_PAGE_SIZE = 25;
+const LESSON_PAGE_SIZE = 10;
 
 /* Figma › Admin Web › 17 · Nội dung (153:7414). */
 export function ContentView(p: ViewProps) {

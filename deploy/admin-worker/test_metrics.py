@@ -30,6 +30,15 @@ class MetricsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_play_installs(self.csv([row, row]), '2026-10-01')
 
+    def test_header_case_changes_and_new_columns_are_read(self):
+        header = 'Date,Package name,Country,Daily Device Installs,Daily Device Uninstalls,Daily Device Upgrades,Total User Installs,Daily User Installs,Daily User Uninstalls,Active Device Installs,Install events,Update events,Uninstall events'
+        data = (header + '\n2026-11-02,com.picket.mobile,VN,4,1,0,9,4,1,8,5,2,1\n').encode('utf-16')
+        rows = parse_play_installs(data, '2026-11-01')
+        values = {r['metric']: r['value'] for r in rows}
+        self.assertEqual(values['Daily Device Installs'], 4)
+        self.assertEqual(values['Active Device Installs'], 8)
+        self.assertEqual(values['Install events'], 5)
+
     def test_required_columns(self):
         with self.assertRaises(ValueError):
             parse_play_installs(b'Date,Package Name\n', '2026-10-01')
