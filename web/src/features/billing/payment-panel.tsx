@@ -21,6 +21,7 @@ import {
   type CatalogPlan,
   type PlanTier,
 } from "./billing-plans";
+import { PaymentPhaseIcon } from "./payment-phase-icon";
 import { ConfirmPaymentDialog, QrPaymentDialog } from "./payment-dialog";
 import { checkoutPayment, paymentOrderAction, readPaymentOrder } from "./payment-actions";
 import "./payment-panel.css";
@@ -38,15 +39,6 @@ const PHASE_TONE = {
   paid: "success",
   expired: "muted",
   cancelled: "muted",
-} as const;
-
-const PHASE_ICON = {
-  pending: "timer",
-  verifying: "timer",
-  review: "alert",
-  paid: "check",
-  expired: "close",
-  cancelled: "close",
 } as const;
 
 export function PaymentPanel({
@@ -252,7 +244,7 @@ export function PaymentPanel({
                       setConfirmPlan(plan);
                     }}
                   >
-                    {current ? "Gói đang dùng" : (<><Icon name="chevronRight" /> Chọn gói</>)}
+                    {current ? "Gói đang dùng" : "Chọn gói"}
                   </button>
                 </article>
               );
@@ -274,9 +266,7 @@ export function PaymentPanel({
             const pending = phase === "pending";
             return (
               <li key={order.id}>
-                <span className={`payment-history-icon tone-${PHASE_TONE[phase]}`} aria-hidden="true">
-                  <Icon name={PHASE_ICON[phase]} />
-                </span>
+                <PaymentPhaseIcon phase={phase} />
                 <div>
                   <strong>
                     #{order.order_code} · {TIER_NAMES[order.tier]} · {formatVnd(order.amount)}

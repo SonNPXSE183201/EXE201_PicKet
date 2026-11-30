@@ -95,3 +95,15 @@ test("cancel acts at once and pending rows show a live countdown", () => {
   const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /Hết hạn sau "\}\s*<b role="timer"/);
 });
+
+test("history states use MDI icons and plan buttons are text only", () => {
+  const icons = readFileSync(new URL("../src/features/billing/payment-phase-icon.tsx", import.meta.url), "utf8");
+  for (const phase of ["pending", "verifying", "review", "paid", "expired", "cancelled"]) {
+    assert.match(icons, new RegExp(`\n  ${phase}:\n    "M`), phase);
+  }
+  const panel = readFileSync(new URL("../src/features/billing/payment-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /<PaymentPhaseIcon phase=\{phase\} \/>/);
+  assert.doesNotMatch(panel, /chevronRight/);
+  const css = readFileSync(new URL("../src/features/billing/payment-panel.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.payment-plan\.is-current\s*\{[^}]*outline/);
+});
