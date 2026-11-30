@@ -23,6 +23,8 @@ test("backend diagnostics (up to 300 rows) are paged on the health and OCR scree
 test("the release upload column keeps time and uploader on one line, wrapping only when stacked", () => {
   assert.match(read("components/release-admin.tsx"), /key: "uploaded", label: "Tải lên", render:/);
   const css = read("components/modules.css");
-  assert.match(css, /\.am-apk-uploaded \{[^}]*white-space: nowrap;/);
-  assert.match(css, /\.ap-table\.is-stack \.am-apk-uploaded \{ white-space: normal; overflow-wrap: anywhere; \}/);
+  assert.match(css, /\.am-apk-uploaded \{[^}]*justify-items: start; text-align: left; \}/);
+  assert.match(css, /\.am-apk-uploaded > span \{ display: block; white-space: nowrap; \}/);
+  assert.match(css, /\.ap-table\.is-stack \.am-apk-uploaded > span \{ white-space: normal; overflow-wrap: anywhere; \}/);
+  assert.doesNotMatch(read("components/release-admin.tsx"), /am-apk-uploaded">[^\n]*<small/);
 });

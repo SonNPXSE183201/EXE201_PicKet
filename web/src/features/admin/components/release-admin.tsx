@@ -118,7 +118,7 @@ export async function ReleaseAdmin({ query }: { query: Query }) {
     { key: "min", label: "Bắt buộc từ", align: "right", render: (r) => r.release?.min_supported_code ?? "—" },
     { key: "bytes", label: "Dung lượng", align: "right", render: (r) => formatMegabytes(r.bytes) },
     { key: "uploaded", label: "Tải lên", render: (r) => (r.landing
-      ? <span className="am-apk-uploaded">{formatDateTime(r.landing.createdAt)}{r.landing.createdBy && <small title={r.landing.createdBy}>{r.landing.createdBy}</small>}</span>
+      ? <span className="am-apk-uploaded"><span>{formatDateTime(r.landing.createdAt)}</span>{r.landing.createdBy && <span>{r.landing.createdBy}</span>}</span>
       : "—") },
     { key: "verified", label: "Xác minh", muted: true, render: (r) => (r.release ? `${r.release.verified_by ? VERIFIED_LABELS[r.release.verified_by] ?? r.release.verified_by : "Chưa"} · ${relativeTime(r.release.verified_at)}` : "—") },
     { key: "actions", label: "Thao tác", align: "right", render: (r) => {

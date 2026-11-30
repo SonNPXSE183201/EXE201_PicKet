@@ -252,16 +252,17 @@
 .am-apk-ver code { font: 700 11px/16px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ap-muted); overflow-wrap: anywhere; }
 .am-apk-status small { font-size: 11px; line-height: 16px; font-weight: 700; color: var(--ap-muted); overflow-wrap: anywhere; }
 .am-apk-notes, .am-apk-name { overflow-wrap: anywhere; }
-/* Upload time and uploader stay on one line each on wide tables (the table scrolls sideways). */
-.am-apk-uploaded { display: grid; gap: 2px; justify-items: start; white-space: nowrap; }
-.am-apk-uploaded small { font-size: 11px; line-height: 16px; font-weight: 700; color: var(--ap-muted); }
+/* Upload: time over uploader, left-aligned at the table's text size; each line stays whole
+   on wide tables (the table scrolls sideways) and wraps only when rows stack. */
+.am-apk-uploaded { display: grid; gap: 2px; justify-items: start; text-align: left; }
+.am-apk-uploaded > span { display: block; white-space: nowrap; }
 .am-apk-file { width: 100%; max-width: 100%; min-width: 0; }
 .am-apk-progress { display: grid; gap: 8px; }
 @media (max-width: 720px) {
   /* Stacked table rows (ap-table.is-stack): values wrap instead of widening the page. */
   .am-history .ap-table.is-stack td > span, .am-history .ap-table.is-stack td > form { min-width: 0; max-width: 62%; justify-items: end; text-align: right; }
   .am-history .ap-table.is-stack td:first-child > span { max-width: 100%; justify-items: start; text-align: left; }
-  .am-history .ap-table.is-stack .am-apk-uploaded { white-space: normal; overflow-wrap: anywhere; }
+  .am-history .ap-table.is-stack .am-apk-uploaded > span { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 480px) {
   .am-apk-form .am-actions .ap-btn { width: 100%; justify-content: center; }
