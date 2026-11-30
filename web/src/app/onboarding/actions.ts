@@ -1,17 +1,18 @@
 "use server";
 
-import { PicketApiClient } from "@picket/api-client";
 import type { CompleteOnboardingRequest } from "@picket/domain";
 import { redirect } from "next/navigation";
 
-import { createClient } from "@/core/supabase/server";
 import { requireApiSession } from "@/core/auth/require-api-session";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 const allowedCurrencies = new Set(["VND", "USD"]);
 
 export async function completeOnboarding(request: CompleteOnboardingRequest) {
-  await requireApiSession();
+  // The session client's fetch invalidates this session's cached finance reads
+  // (including GET /v1/me) after a write. A plain client would leave the cached
+  // onboardingCompleted=false profile in place, so /dashboard would bounce the
+  // user back to /onboarding until the cache expired.
+  const { api, accessToken } = await requireApiSession();
   const valid =
     request.displayName.trim().length > 0 &&
     request.displayName.trim().length <= 120 &&
@@ -26,15 +27,7 @@ export async function completeOnboarding(request: CompleteOnboardingRequest) {
     Math.abs(request.openingBalance) <= 9_000_000_000_000;
   if (!valid) throw new Error("Thông tin onboarding chưa hợp lệ.");
 
-  const supabase = await createClient();
-  const { data: claimsData } = await supabase.auth.getClaims();
-  if (!claimsData?.claims) redirect("/login");
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) redirect("/login");
-
-  const api = new PicketApiClient(apiBaseUrl);
-  await api.completeOnboarding(token, {
+  await api.completeOnboarding(accessToken, {
     ...request,
     displayName: request.displayName.trim(),
     walletName: request.walletName.trim(),
