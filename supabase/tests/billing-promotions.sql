@@ -67,7 +67,7 @@ reset role;
 do $$declare o public.billing_orders;begin
  select * into strict o from public.billing_orders where idempotency_key='promo-key-a-001';
  perform public.payment_attach(o.id,jsonb_build_object('paymentLinkId','promo-link-a','checkoutUrl','https://pay.payos.vn/a','qrCode','q'));
- perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','promo-link-a','amount',60000,'currency','VND','code','00','reference','promo-ref-a','accountNumber','fixture-bank','transactionDateTime',now()::text),'fixture-bank');
+ perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','promo-link-a','amount',60000,'currency','VND','code','00','reference','promo-ref-a','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS')),'fixture-bank');
  if (select status from public.billing_orders where id=o.id)<>'paid' then raise exception 'discounted payment not settled';end if;
  if (select state from public.promotion_redemptions where order_id=o.id)<>'consumed' then raise exception 'slot not consumed';end if;
 end$$;

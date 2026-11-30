@@ -42,7 +42,7 @@ do $$declare o public.billing_orders;begin
  update public.billing_orders set expires_at=now()-interval '1 minute' where id=o.id;
  perform public.payment_state(o.id,'EXPIRED');
  if (select status from public.billing_orders where id=o.id)<>'expired' then raise exception 'expiry not recorded';end if;
- perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','expiry-link-0','amount',2000,'currency','VND','code','00','reference','expiry-late','accountNumber','fixture-bank','transactionDateTime',now()::text),'fixture-bank');
+ perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','expiry-link-0','amount',2000,'currency','VND','code','00','reference','expiry-late','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS')),'fixture-bank');
  if (select status from public.billing_orders where id=o.id)<>'paid' then raise exception 'late full payment not honoured';end if;
  if not exists(select 1 from public.payment_entitlement_grants where order_id=o.id) then raise exception 'late payment grant missing';end if;
 end$$;
@@ -51,7 +51,7 @@ end$$;
 do $$declare o public.billing_orders;begin
  select * into strict o from public.billing_orders where idempotency_key='expiry-key-0002';
  perform public.payment_attach(o.id,jsonb_build_object('paymentLinkId','expiry-link-2','checkoutUrl','https://pay.payos.vn/expiry-2','qrCode','q'));
- perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','expiry-link-2','amount',2000,'currency','VND','code','00','reference','expiry-double','accountNumber','fixture-bank','transactionDateTime',now()::text),'fixture-bank');
+ perform public.payment_receive(jsonb_build_object('orderCode',o.order_code,'paymentLinkId','expiry-link-2','amount',2000,'currency','VND','code','00','reference','expiry-double','accountNumber','fixture-bank','transactionDateTime',to_char(now() at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI:SS')),'fixture-bank');
  if (select status from public.billing_orders where id=o.id)<>'review' then raise exception 'double payment not held for review';end if;
 end$$;
 
