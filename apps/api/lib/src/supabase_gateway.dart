@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:picket_api/src/account_contract.dart';
@@ -46,6 +47,61 @@ const _verifiedSessionKey = #picketVerifiedSession;
 final class _VerifiedSession {
   String? token;
   String? userId;
+}
+
+/// Tokens Supabase Auth accepted recently, keyed by SHA-256 (never the raw
+/// token). A page render makes several API calls with the same token; each
+/// used to re-ask `/auth/v1/user`. Entries live at most [verifiedTokenTtl] and
+/// never past the token's own `exp`; every query that follows still sends the
+/// token to PostgREST, which checks its signature and expiry. Trade-off: a
+/// session signed out elsewhere is accepted for up to [verifiedTokenTtl].
+const verifiedTokenTtl = Duration(seconds: 30);
+const _verifiedTokenLimit = 2000;
+final _verifiedTokens = <String, ({String userId, DateTime until})>{};
+
+/// Clears the cross-request cache (tests).
+void clearVerifiedTokenCache() => _verifiedTokens.clear();
+
+/// `exp` of a JWT, read without verification: it only shortens the cache.
+DateTime? jwtExpiry(String token) {
+  final parts = token.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    final exp = payload is Map ? payload['exp'] : null;
+    return exp is num
+        ? DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true)
+        : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+String? _cachedUserId(String key, DateTime now) {
+  final entry = _verifiedTokens[key];
+  if (entry == null) return null;
+  if (!now.isBefore(entry.until)) {
+    _verifiedTokens.remove(key);
+    return null;
+  }
+  return entry.userId;
+}
+
+void _rememberToken(String key, String token, String userId, DateTime now) {
+  final exp = jwtExpiry(token);
+  if (exp == null) return;
+  final ttlEnd = now.add(verifiedTokenTtl);
+  final until = exp.isBefore(ttlEnd) ? exp : ttlEnd;
+  if (!now.isBefore(until)) return;
+  if (_verifiedTokens.length >= _verifiedTokenLimit) {
+    _verifiedTokens.removeWhere((_, entry) => !now.isBefore(entry.until));
+    while (_verifiedTokens.length >= _verifiedTokenLimit) {
+      _verifiedTokens.remove(_verifiedTokens.keys.first);
+    }
+  }
+  _verifiedTokens[key] = (userId: userId, until: until);
 }
 
 /// One keep-alive HTTP client per isolate for Supabase calls. Creating a
@@ -96,6 +152,17 @@ class SupabaseGateway {
         memo.userId != null) {
       return memo.userId!;
     }
+    final now = DateTime.now().toUtc();
+    final key = sha256.convert(utf8.encode(accessToken)).toString();
+    final cached = _cachedUserId(key, now);
+    if (cached != null) {
+      if (memo is _VerifiedSession) {
+        memo
+          ..token = accessToken
+          ..userId = cached;
+      }
+      return cached;
+    }
     final response = await _client
         .get(_uri('/auth/v1/user'), headers: _headers(accessToken))
         .timeout(const Duration(seconds: 10));
@@ -107,6 +174,7 @@ class SupabaseGateway {
       throw const GatewayException(HttpStatus.unauthorized, 'Unauthorized');
     }
     final userId = body['id'] as String;
+    _rememberToken(key, accessToken, userId, now);
     if (memo is _VerifiedSession) {
       memo
         ..token = accessToken
