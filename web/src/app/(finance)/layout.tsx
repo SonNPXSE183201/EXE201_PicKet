@@ -1,5 +1,6 @@
 import { WorkspaceShell } from "@/core/ui/workspace-shell";
 import { Suspense } from "react";
+import "@/core/ui/user-kit.css";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { userFinanceScreens } from "@/core/finance/user-screens";
