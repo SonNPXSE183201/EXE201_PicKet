@@ -23,6 +23,8 @@ test('user sidebar keeps the grouped routes and most-specific active item', () =
     '/subscriptions',
     '/forecast',
     '/insights',
+    '/insights/weekly',
+    '/insights/balance',
     '/keepsakes',
     '/notifications',
     '/categories',
@@ -54,4 +56,7 @@ test('user sidebar keeps the grouped routes and most-specific active item', () =
   assert.equal(activeHref('/transactions/123'), '/transactions');
   assert.equal(activeHref('/receipts/abc'), '/receipts');
   assert.equal(activeHref('/billing/return'), '/billing');
+  assert.equal(activeHref('/insights'), '/insights');
+  assert.equal(activeHref('/insights/weekly'), '/insights/weekly');
+  assert.equal(activeHref('/insights/balance'), '/insights/balance');
 });

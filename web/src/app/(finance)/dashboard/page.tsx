@@ -311,7 +311,11 @@ export default async function DashboardPage({
               priority
               className="dsh-balance-art"
             />
-            <DailyCashflowChart points={dailyFlow} formatMoney={(amount) => money(amount)} />
+            <DailyCashflowChart
+              points={dailyFlow}
+              today={today}
+              formatMoney={(amount) => money(amount)}
+            />
           </PaperCard>
 
           <aside className="dsh-summary-side" aria-label="Thu chi tháng này">

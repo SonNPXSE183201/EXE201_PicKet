@@ -10,7 +10,10 @@ import { AnnouncementBanner } from "@/features/announcements/announcement-banner
 
 export default async function FinanceLayout({ children }: LayoutProps<"/">) {
   const { api, accessToken, claims } = await requireApiSession();
-  const { profile } = await api.currentProfile(accessToken);
+  const [{ profile }, entitlements] = await Promise.all([
+    api.currentProfile(accessToken),
+    api.currentEntitlements(accessToken).catch(() => null),
+  ]);
   const userId = typeof claims.sub === "string" ? claims.sub : null;
   const userEmail = typeof claims.email === "string" ? claims.email : null;
   const claimValues = claims as unknown as Record<string, unknown>;
@@ -21,7 +24,12 @@ export default async function FinanceLayout({ children }: LayoutProps<"/">) {
   const userAvatar = [claimValues.picture, claimValues.avatar_url, metadata.picture, metadata.avatar_url]
     .find((value): value is string => typeof value === "string" && /^https?:\/\//i.test(value)) ?? null;
   return (
-    <WorkspaceShell userName={profile?.displayName} userEmail={userEmail} userAvatar={userAvatar}>
+    <WorkspaceShell
+      userName={profile?.displayName}
+      userEmail={userEmail}
+      userAvatar={userAvatar}
+      userPlan={entitlements?.tier ?? null}
+    >
       <main className="finance-shell shell" id="main-content">
         <a className="skip-link" href="#finance-content">
           Bỏ qua điều hướng

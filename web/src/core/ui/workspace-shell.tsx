@@ -50,6 +50,8 @@ const userGroups: { title: string; links: UserLink[] }[] = [
     title: "Báo cáo",
     links: [
       ["/insights", "Thống kê", "chart"],
+      ["/insights/weekly", "Tổng kết tuần", "calendar"],
+      ["/insights/balance", "Quan sát số dư", "trendUp"],
       ["/keepsakes", "Kỷ niệm", "heart"],
       ["/notifications", "Thông báo", "bell"],
     ],
@@ -126,16 +128,25 @@ function UserNavLink({
   );
 }
 
+function formatPlanLabel(plan?: "free" | "plus" | "pro" | null) {
+  if (plan === "pro") return "Gói Pro";
+  if (plan === "plus") return "Gói Plus";
+  if (plan === "free") return "Gói Miễn phí";
+  return null;
+}
+
 function StandardWorkspaceShell({
   children,
   userEmail,
   userName,
   userAvatar,
+  userPlan,
 }: {
   children: ReactNode;
   userEmail?: string | null;
   userName?: string | null;
   userAvatar?: string | null;
+  userPlan?: "free" | "plus" | "pro" | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -384,20 +395,42 @@ function StandardWorkspaceShell({
               </summary>
               <div className="ap-account-panel user-account-panel">
                 <div className="user-account-identity">
-                  <span className="ap-avatar" aria-hidden="true">{initial}</span>
+                  {userAvatar ? (
+                    <Image
+                      className="user-account-avatar-img"
+                      src={userAvatar}
+                      alt=""
+                      width={48}
+                      height={48}
+                      unoptimized
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="ap-avatar" aria-hidden="true">{initial}</span>
+                  )}
                   <div>
-                    <strong>{userName || "Tài khoản PicKet"}</strong>
+                    <div className="user-account-name-row">
+                      <strong>{userName || "Tài khoản PicKet"}</strong>
+                      {formatPlanLabel(userPlan) ? (
+                        <span className={`user-plan-badge is-${userPlan}`}>
+                          {formatPlanLabel(userPlan)}
+                        </span>
+                      ) : null}
+                    </div>
                     {userEmail ? <small>{userEmail}</small> : null}
                   </div>
                 </div>
                 <Link href="/profile" aria-current={activeLink?.[0] === "/profile" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
                   <Icon name="person" />Cài đặt
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
                 </Link>
                 <Link href="/billing" aria-current={activeLink?.[0] === "/billing" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
                   <Icon name="wallet" />Gói sử dụng
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
                 </Link>
                 <Link href="/help" aria-current={activeLink?.[0] === "/help" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
                   <Icon name="help" />Quyền riêng tư &amp; trợ giúp
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
                 </Link>
                 <form action={signOut} onSubmit={(event) => {
                   try {
@@ -405,8 +438,12 @@ function StandardWorkspaceShell({
                     for (const key of Object.keys(localStorage)) if (key.startsWith("picket-web.")) localStorage.removeItem(key);
                   } catch { /* Keep sign-out available when storage is blocked. */ }
                 }}>
-                  <button className="user-sign-out" type="submit"><Icon name="logout" />Đăng xuất</button>
+                  <button className="user-sign-out" type="submit">
+                    <Icon name="logout" />Đăng xuất
+                    <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
+                  </button>
                 </form>
+                <p className="user-account-version">PicKet Web</p>
               </div>
             </details>
           </div>
@@ -429,6 +466,7 @@ export function WorkspaceShell(props: {
   userEmail?: string | null;
   userName?: string | null;
   userAvatar?: string | null;
+  userPlan?: "free" | "plus" | "pro" | null;
 }) {
   return props.admin ? (
     <AdminWorkspaceShell
@@ -442,7 +480,12 @@ export function WorkspaceShell(props: {
       {props.children}
     </AdminWorkspaceShell>
   ) : (
-    <StandardWorkspaceShell userEmail={props.userEmail} userName={props.userName} userAvatar={props.userAvatar}>
+    <StandardWorkspaceShell
+      userEmail={props.userEmail}
+      userName={props.userName}
+      userAvatar={props.userAvatar}
+      userPlan={props.userPlan}
+    >
       {props.children}
     </StandardWorkspaceShell>
   );

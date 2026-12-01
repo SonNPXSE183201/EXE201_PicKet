@@ -35,6 +35,8 @@ export function Icon({ name }: { name: string }) {
     qr: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h3m3 0v3m-6 3h6m-6-3v.01",
     download: "M12 4v11m-4.5-4.5L12 15l4.5-4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
     camera: "M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm8 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+    trendUp: "M7 17 17 7M9 7h8v8",
+    trendDown: "M7 7l10 10M17 9v8H9",
   };
   return (
     <svg

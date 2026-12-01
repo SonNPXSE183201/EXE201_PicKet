@@ -71,28 +71,35 @@ export function UserNotificationMenu() {
     }
   }
 
-  function visit(row: WebReminder) {
-    if (owner) {
-      const storageKey = `picket-web.notifications.${owner}`;
-      let stored: unknown;
-      try {
-        stored = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-      } catch {
-        stored = [];
-      }
-      const saved = Array.isArray(stored)
-        ? stored.filter((id): id is string => typeof id === "string")
-        : [];
-      const next = [...new Set([...saved, ...readIds, row.id])].slice(-1000);
-      setReadIds(next);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        /* Navigation still works when local storage is unavailable. */
-      }
+  function persistReadIds(idsToAdd: string[]) {
+    if (!owner || idsToAdd.length === 0) return;
+    const storageKey = `picket-web.notifications.${owner}`;
+    let stored: unknown;
+    try {
+      stored = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    } catch {
+      stored = [];
     }
+    const saved = Array.isArray(stored)
+      ? stored.filter((id): id is string => typeof id === "string")
+      : [];
+    const next = [...new Set([...saved, ...readIds, ...idsToAdd])].slice(-1000);
+    setReadIds(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      /* Navigation still works when local storage is unavailable. */
+    }
+  }
+
+  function visit(row: WebReminder) {
+    persistReadIds([row.id]);
     menu.current?.removeAttribute("open");
     router.push(`/notifications?notificationId=${encodeURIComponent(row.id)}`);
+  }
+
+  function markAllRead() {
+    persistReadIds(rows.map((row) => row.id));
   }
 
   const unread = rows.filter((row) => !readIds.includes(row.id)).length;
@@ -110,7 +117,7 @@ export function UserNotificationMenu() {
   return (
     <details
       ref={menu}
-      className="ap-notifications"
+      className="ap-notifications user-notifications"
       onToggle={() => {
         if (menu.current?.open) void loadRows();
       }}
@@ -126,13 +133,23 @@ export function UserNotificationMenu() {
           </span>
         )}
       </summary>
-      <section className="ap-notification-panel" aria-label="Thông báo">
+      <section className="ap-notification-panel user-notification-panel" aria-label="Thông báo">
         <header>
           <div>
             <b>Thông báo</b>
             <small>{statusLabel}</small>
           </div>
-          <span className="ap-notification-route">PicKet</span>
+          {loaded && unread > 0 ? (
+            <button
+              type="button"
+              className="user-notification-mark-all"
+              onClick={markAllRead}
+            >
+              Đánh dấu đã đọc
+            </button>
+          ) : (
+            <span className="ap-notification-route">PicKet</span>
+          )}
         </header>
         <div className="ap-notification-list" aria-busy={loading}>
           {loading ? (
@@ -151,20 +168,31 @@ export function UserNotificationMenu() {
               )}
               {orderedRows.map((row) => {
                 const read = readIds.includes(row.id);
+                const visual = notificationKindVisual(row.kind);
                 return (
                   <button
                     type="button"
-                    className={`ap-notification-item${read ? " is-read" : ""}`}
+                    className={`ap-notification-item user-notification-item${read ? " is-read" : ""}`}
                     key={row.id}
                     onClick={() => visit(row)}
                   >
-                    <span className={`ap-notification-dot${read ? " is-read" : ""}`} aria-hidden="true" />
+                    <span
+                      className={`user-notification-tile is-${visual.tone}`}
+                      aria-hidden="true"
+                    >
+                      <Icon name={visual.icon} />
+                    </span>
                     <span className="ap-notification-copy">
                       <b>{row.title}</b>
                       <small>{row.body || notificationKindLabel(row.kind)}</small>
-                      <time dateTime={row.date}>{formatNotificationDate(row.date)}</time>
                     </span>
-                    <Icon name="chevronRight" />
+                    <span className="user-notification-meta">
+                      <time dateTime={row.date}>{formatNotificationDate(row.date)}</time>
+                      <span
+                        className={`user-notification-unread-dot${read ? " is-read" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </span>
                   </button>
                 );
               })}
@@ -175,19 +203,47 @@ export function UserNotificationMenu() {
             </p>
           ) : null}
         </div>
-        <button
-          type="button"
-          className="ap-notification-all"
-          onClick={() => {
-            menu.current?.removeAttribute("open");
-            router.push("/notifications");
-          }}
-        >
-          Xem tất cả thông báo
-        </button>
+        <footer className="user-notification-footer">
+          <button
+            type="button"
+            className="ap-notification-all"
+            onClick={() => {
+              menu.current?.removeAttribute("open");
+              router.push("/notifications");
+            }}
+          >
+            Xem tất cả thông báo →
+          </button>
+          {loaded && rows.length > 0 ? (
+            <p className="user-notification-hint">
+              Chọn một mục sẽ mở chi tiết và đánh dấu đã đọc.
+            </p>
+          ) : null}
+        </footer>
       </section>
     </details>
   );
+}
+
+function notificationKindVisual(kind: string): {
+  icon: string;
+  tone: "peach" | "lilac" | "mint" | "blue";
+} {
+  switch (kind) {
+    case "bill":
+      return { icon: "receipt", tone: "peach" };
+    case "budget":
+      return { icon: "alert", tone: "lilac" };
+    case "subscription":
+      return { icon: "calendar", tone: "blue" };
+    case "return":
+    case "warranty":
+      return { icon: "heart", tone: "peach" };
+    case "partner":
+      return { icon: "sparkle", tone: "lilac" };
+    default:
+      return { icon: "check", tone: "mint" };
+  }
 }
 
 function notificationKindLabel(kind: string) {
@@ -206,10 +262,18 @@ function notificationKindLabel(kind: string) {
 function formatNotificationDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return value;
-  return date.toLocaleDateString("vi-VN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Ho_Chi_Minh",
-  });
+  const formatDay = (target: Date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(target);
+  const now = new Date();
+  const targetDay = formatDay(date);
+  const todayDay = formatDay(now);
+  if (targetDay === todayDay) return "Hôm nay";
+  const yesterdayDay = formatDay(new Date(now.getTime() - 86_400_000));
+  if (targetDay === yesterdayDay) return "Hôm qua";
+  return `${targetDay.slice(8, 10)}/${targetDay.slice(5, 7)}`;
 }

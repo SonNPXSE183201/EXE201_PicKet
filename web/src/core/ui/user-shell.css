@@ -188,9 +188,13 @@
   border-bottom: 1px solid var(--ap-line);
 }
 
-.user-account-identity > .ap-avatar {
+.user-account-identity > .ap-avatar,
+.user-account-identity > .user-account-avatar-img {
   width: 48px;
   height: 48px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
   font-size: 16px;
   background: var(--ap-peach);
 }
@@ -198,7 +202,38 @@
 .user-account-identity > div {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: 3px;
+}
+
+.user-account-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.user-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ap-cream);
+  color: var(--ap-muted);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.user-plan-badge.is-plus {
+  background: var(--ap-peach);
+  color: var(--ap-mauve);
+}
+
+.user-plan-badge.is-pro {
+  background: var(--ap-mauve);
+  color: var(--cream);
 }
 
 .user-account-identity strong,
@@ -213,8 +248,30 @@
 
 .user-account-identity small {
   color: var(--ap-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 15px;
+}
+
+.user-account-chevron {
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  color: var(--ap-muted);
+}
+
+.user-account-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.user-account-panel .user-account-version {
+  margin: 4px 0 0;
+  padding: 8px 4px 2px;
+  border: 0;
+  color: var(--ap-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .user-account-panel form {
@@ -263,6 +320,102 @@
   max-width: calc(100vw - 24px);
 }
 
+.user-notification-mark-all {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ap-mauve);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.user-notification-mark-all:hover {
+  background: var(--ap-cream);
+}
+
+.user-notification-item {
+  align-items: center;
+  gap: 12px;
+}
+
+.user-notification-tile {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 12px;
+  background: var(--ap-peach);
+  color: var(--ap-ink);
+}
+
+.user-notification-tile svg {
+  width: 17px;
+  height: 17px;
+}
+
+.user-notification-tile.is-peach {
+  background: var(--ap-peach);
+}
+
+.user-notification-tile.is-lilac {
+  background: var(--ap-lilac);
+}
+
+.user-notification-tile.is-mint {
+  background: var(--mint);
+  color: var(--camera);
+}
+
+.user-notification-tile.is-blue {
+  background: var(--ap-blue);
+}
+
+.user-notification-meta {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: 6px;
+  flex: none;
+}
+
+.user-notification-meta time {
+  color: var(--ap-muted);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.user-notification-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ap-mauve);
+}
+
+.user-notification-unread-dot.is-read {
+  background: transparent;
+}
+
+.user-notification-footer {
+  border-top: 1px solid var(--ap-line);
+  padding-bottom: 6px;
+}
+
+.user-notification-hint {
+  margin: 0;
+  padding: 0 14px 8px;
+  color: var(--ap-muted);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+
 .user-notification-partial {
   margin: 0;
   padding: 10px 16px;
@@ -270,15 +423,6 @@
   color: var(--ap-warning);
   font-size: 11px;
   line-height: 16px;
-}
-
-.user-topbar .ap-notification-copy time {
-  display: block;
-  margin-top: 4px;
-  color: var(--ap-muted);
-  font-size: 10px;
-  line-height: 15px;
-  font-weight: 700;
 }
 
 .user-notification-state {
@@ -525,66 +669,92 @@
 }
 
 :root[data-theme="dark"] .user-shell .user-sidebar {
-  background: var(--surface);
-  color: var(--ink);
+  background: #4d2043;
+  color: #fff8f5;
 }
 
 :root[data-theme="dark"] .user-sidebar::before {
-  border-color: var(--line);
+  border-color: rgb(255 235 246 / 28%);
+}
+
+:root[data-theme="dark"] .user-sidebar .ap-brand small {
+  color: rgb(255 245 250 / 80%);
 }
 
 :root[data-theme="dark"] .user-sidebar .ap-nav-label,
 :root[data-theme="dark"] .user-sidebar .ap-nav-group > summary {
-  color: var(--muted);
+  color: rgb(255 245 250 / 84%);
 }
 
 :root[data-theme="dark"] .user-sidebar .ap-nav-item {
-  color: var(--ink);
+  color: #fff8f5;
 }
 
 :root[data-theme="dark"] .user-sidebar .ap-nav-item:hover {
-  background: rgb(255 255 255 / 7%);
+  background: rgb(255 255 255 / 12%);
 }
 
 :root[data-theme="dark"] .user-sidebar .ap-nav-item[aria-current="page"] {
-  background: var(--elevated);
+  background: var(--cream);
   color: var(--mauve);
 }
 
+:root[data-theme="dark"] .user-sidebar .ap-security {
+  background: rgb(255 255 255 / 12%);
+  color: #fff8f5;
+}
+
+:root[data-theme="dark"] .user-sidebar .ap-security p {
+  color: #fff8f5;
+}
+
 :root[data-theme="dark"] .user-sidebar .user-sync-status small {
-  color: var(--muted);
+  color: rgb(255 245 250 / 80%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .user-shell .user-sidebar {
-    background: var(--surface);
-    color: var(--ink);
+    background: #4d2043;
+    color: #fff8f5;
   }
 
   :root:not([data-theme="light"]) .user-sidebar::before {
-    border-color: var(--line);
+    border-color: rgb(255 235 246 / 28%);
+  }
+
+  :root:not([data-theme="light"]) .user-sidebar .ap-brand small {
+    color: rgb(255 245 250 / 80%);
   }
 
   :root:not([data-theme="light"]) .user-sidebar .ap-nav-label,
   :root:not([data-theme="light"]) .user-sidebar .ap-nav-group > summary {
-    color: var(--muted);
+    color: rgb(255 245 250 / 84%);
   }
 
   :root:not([data-theme="light"]) .user-sidebar .ap-nav-item {
-    color: var(--ink);
+    color: #fff8f5;
   }
 
   :root:not([data-theme="light"]) .user-sidebar .ap-nav-item:hover {
-    background: rgb(255 255 255 / 7%);
+    background: rgb(255 255 255 / 12%);
   }
 
   :root:not([data-theme="light"]) .user-sidebar .ap-nav-item[aria-current="page"] {
-    background: var(--elevated);
+    background: var(--cream);
     color: var(--mauve);
   }
 
+  :root:not([data-theme="light"]) .user-sidebar .ap-security {
+    background: rgb(255 255 255 / 12%);
+    color: #fff8f5;
+  }
+
+  :root:not([data-theme="light"]) .user-sidebar .ap-security p {
+    color: #fff8f5;
+  }
+
   :root:not([data-theme="light"]) .user-sidebar .user-sync-status small {
-    color: var(--muted);
+    color: rgb(255 245 250 / 80%);
   }
 }
 

@@ -46,7 +46,21 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="ins-page">
-      <PageHeader eyebrow={monthLabel} title="Thống kê tài chính" subtitle="Nhìn lại dòng tiền và xu hướng theo từng khoảng thời gian." />
+      <PageHeader
+        eyebrow={monthLabel}
+        title="Thống kê tài chính"
+        subtitle="Nhìn lại dòng tiền và xu hướng theo từng khoảng thời gian."
+        actions={
+          <nav className="ins-subnav" aria-label="Báo cáo chi tiết">
+            <Button href="/insights/weekly" variant="secondary" size="sm" icon="calendar">
+              Tổng kết tuần
+            </Button>
+            <Button href="/insights/balance" variant="secondary" size="sm" icon="trendUp">
+              Quan sát số dư
+            </Button>
+          </nav>
+        }
+      />
 
       <FilterBar
         range={<span className="uk-range-pill">So sánh thu, chi, danh mục và số dư của bạn</span>}

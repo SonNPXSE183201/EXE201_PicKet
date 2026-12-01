@@ -4,48 +4,54 @@ import type { DailyFlowPoint } from "./dashboard-data";
 
 export function DailyCashflowChart({
   points,
+  today,
   formatMoney,
 }: {
   points: readonly DailyFlowPoint[];
+  today?: string;
   formatMoney: (amount: number) => string;
 }) {
   const peak = Math.max(0, ...points.map((point) => point.amount));
   const first = points[0];
   const last = points.at(-1);
-  if (!first || !last) return null;
-  if (!peak) {
-    // No income or spending yet: keep the card balanced with a quiet
-    // placeholder instead of a large blank area.
+  if (!first || !last) {
     return (
-      <figure className="dsh-flow-chart is-empty" aria-label="Chưa có thu chi trong tháng">
-        <div className="dsh-flow-bars" aria-hidden="true">
-          {Array.from({ length: 24 }, (_, index) => (
-            <span key={index} style={{ height: `${22 + ((index * 37) % 7) * 10}%` }} />
-          ))}
-        </div>
-        <p className="dsh-flow-empty-note">Dòng tiền mỗi ngày sẽ hiện ở đây khi bạn ghi khoản thu hoặc chi đầu tiên.</p>
+      <figure className="dsh-flow-chart is-empty" aria-label="Tháng chưa bắt đầu">
+        <p className="dsh-flow-empty-note">
+          Dòng tiền mỗi ngày sẽ xuất hiện khi tháng này bắt đầu.
+        </p>
       </figure>
     );
   }
 
+  const lastLabel = today && last.date === today ? "Hôm nay" : last.label;
+
   return (
-    <figure className="dsh-flow-chart" aria-label="Tổng thu chi theo ngày trong tháng">
+    <figure
+      className={`dsh-flow-chart${peak === 0 ? " is-zero-month" : ""}`}
+      aria-label="Tổng thu chi theo ngày trong tháng"
+    >
       <div className="dsh-flow-bars" aria-hidden="true">
-        {points.map((point) => {
-          const height = point.amount === 0 ? 3 : Math.max(15, Math.round((point.amount / peak) * 100));
+        {points.map((point, index) => {
+          const isZero = point.amount === 0 || peak === 0;
+          const isLatest = index === points.length - 1;
+          const height = isZero
+            ? 10
+            : Math.max(20, Math.round((point.amount / peak) * 100));
           return (
             <span
               key={point.date}
+              className={`dsh-flow-bar${isZero ? " is-stub" : ""}${isLatest ? " is-latest" : ""}`}
               style={{ height: `${height}%` }}
-              title={point.label}
+              title={`${point.label}: ${formatMoney(point.amount)}`}
             />
           );
         })}
       </div>
       <figcaption className="dsh-flow-meta">
         <span>{first.label}</span>
-        <span>Dòng tiền mỗi ngày</span>
-        <span>{last.label}</span>
+        <span>{peak === 0 ? "Chưa có thu chi trong tháng" : "Dòng tiền mỗi ngày"}</span>
+        <span>{lastLabel}</span>
       </figcaption>
       <ul className="sr-only">
         {points.map((point) => (

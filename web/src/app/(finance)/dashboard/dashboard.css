@@ -181,15 +181,22 @@
   align-items: end;
   gap: clamp(3px, 0.75vw, 9px);
 }
-.dsh-flow-bars span {
+.dsh-flow-bar {
   min-width: 3px;
+  min-height: 7px;
   max-width: 26px;
   flex: 1 1 0;
   border-radius: 8px 8px 4px 4px;
   background: var(--pocket-lilac);
 }
-.dsh-flow-bars span:last-child {
+.dsh-flow-bar.is-stub {
+  background: color-mix(in srgb, var(--pocket-lilac) 60%, var(--line));
+}
+.dsh-flow-bar.is-latest {
   background: var(--mauve);
+}
+.dsh-flow-bar.is-stub.is-latest {
+  background: color-mix(in srgb, var(--mauve) 55%, var(--paper));
 }
 .dsh-flow-meta {
   display: flex;
