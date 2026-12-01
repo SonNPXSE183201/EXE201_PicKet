@@ -1,0 +1,7 @@
+.pin-page { display: grid; gap: 17px; max-width: 860px; min-width: 0; padding-bottom: 28px; }
+.pin-page > .uk-page-header { margin: 6px 0 0; }
+.pin-settings-card.pa-root.is-inline { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; gap: 16px; padding: 23px; border-color: color-mix(in srgb, var(--line) 70%, transparent); border-radius: 22px; background: var(--paper); color: var(--ink); }
+.pin-settings-card.pa-root { --pa-canvas: var(--paper); --pa-card: var(--paper); --pa-surface: var(--surface); --pa-ink: var(--ink); --pa-muted: var(--muted); --pa-line: var(--line); --pa-mauve: var(--mauve); --pa-mauve-hover: var(--mauve-hover); --pa-coral: var(--peach); --pa-chip: var(--surface); --pa-mint: var(--mint); --pa-success: var(--success); --pa-success-bg: var(--success-surface); --pa-danger: var(--expense); }
+.pin-settings-card .pa-form-wrap { width: min(100%, 500px); }
+.pin-settings-card .pa-meta.pin-note { max-width: 640px; justify-self: start; margin: 0; text-align: left; }
+@media (max-width: 768px) { .pin-settings-card.pa-root.is-inline { padding: 18px; } }

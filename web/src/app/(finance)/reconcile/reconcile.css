@@ -1,0 +1,278 @@
+.rec-page {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  padding-bottom: 32px;
+}
+
+.rec-layout {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+}
+
+.rec-notice-full {
+  min-width: 0;
+}
+
+.rec-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.rec-wallet-summary {
+  display: grid;
+  gap: 18px;
+}
+
+.rec-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rec-summary-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rec-summary-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.rec-summary-id h2 {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.rec-cleared-amount {
+  color: var(--ink);
+  font-size: clamp(30px, 3.2vw, 38px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.rec-metrics {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.rec-metric-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.rec-metric-item span {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.rec-metric-item strong {
+  color: var(--ink);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rec-diff-ok {
+  color: var(--income) !important;
+}
+
+.rec-diff-warn {
+  color: var(--expense) !important;
+}
+
+.rec-summary-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.rec-form-card {
+  display: grid;
+  gap: 16px;
+}
+
+.rec-form-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.rec-form-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rec-fields {
+  display: grid;
+  gap: 14px;
+}
+
+.rec-fields-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rec-pending-box {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.rec-pending-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.rec-pending-row span {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.rec-pending-row strong {
+  color: var(--ink);
+  font-weight: 850;
+  text-align: right;
+}
+
+.rec-submit-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.rec-tx-section {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.rec-tx-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rec-tx-card {
+  padding: 16px 20px;
+}
+
+.rec-table th.rec-col-check,
+.rec-table td.rec-col-check {
+  width: 60px;
+}
+
+.rec-table th:nth-child(2),
+.rec-table td:nth-child(2) {
+  width: 42%;
+}
+
+.rec-table th:nth-child(3),
+.rec-table td:nth-child(3) {
+  width: 17%;
+}
+
+.rec-table th:nth-child(4),
+.rec-table td:nth-child(4) {
+  width: 15%;
+}
+
+.rec-row-selected {
+  background: color-mix(in srgb, var(--mauve) 6%, transparent);
+}
+
+.rec-row-checkbox {
+  gap: 0;
+}
+
+.rec-date-cell {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-footnote {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rec-footnote svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--mauve);
+}
+
+@media (max-width: 1024px) {
+  .rec-top-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .rec-fields-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rec-tx-card {
+    padding: 16px;
+  }
+
+  .rec-submit-row .uk-button {
+    width: 100%;
+  }
+
+  .rec-table th.rec-col-check,
+  .rec-table td.rec-col-check,
+  .rec-table th:nth-child(2),
+  .rec-table td:nth-child(2),
+  .rec-table th:nth-child(3),
+  .rec-table td:nth-child(3),
+  .rec-table th:nth-child(4),
+  .rec-table td:nth-child(4) {
+    width: 100%;
+  }
+}

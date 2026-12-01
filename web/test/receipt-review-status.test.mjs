@@ -9,7 +9,6 @@ const source = readFileSync(
 
 test("receipt detail explains review-required state in an announced status", () => {
   assert.match(source, /receipt\.status === "review_required"/);
-  assert.match(source, /role="status"/);
-  assert.match(source, /Hóa đơn cần kiểm tra/);
-  assert.match(source, /Hóa đơn đã được xác nhận/);
+  assert.match(source, /<Notice tone="warning" title="Hóa đơn cần kiểm tra">/);
+  assert.match(source, /<Notice tone="success" title="Hóa đơn đã được xác nhận">/);
 });

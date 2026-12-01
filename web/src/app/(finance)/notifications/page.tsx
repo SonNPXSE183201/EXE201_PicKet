@@ -1,6 +1,7 @@
+import { Notice, PageHeader } from "@/core/ui/kit";
 import { loadNotificationFeed } from "@/core/finance/load-notification-feed";
-import { FinancePageHeader } from "../finance-ui";
 import { NotificationFeed } from "./notification-feed";
+import "./notifications.css";
 
 export default async function NotificationsPage({
   searchParams,
@@ -13,25 +14,21 @@ export default async function NotificationsPage({
   ]);
   const requestedId = params.notificationId;
   const selectedId = Array.isArray(requestedId)
-    ? requestedId[0] ?? null
-    : requestedId ?? null;
+    ? (requestedId[0] ?? null)
+    : (requestedId ?? null);
+
   return (
-    <>
-      <FinancePageHeader
+    <div className="nt-page">
+      <PageHeader
         title="Thông báo"
-        description="Các kỳ thanh toán, hạn bảo hành và ngân sách cần chú ý."
+        subtitle="Nhắc nhở, cập nhật và hoạt động gần đây trong tài khoản."
       />
-      {hasPartialData && (
-        <p role="status" className="capture-status">
-          Chưa tải được một phần thông tin hệ thống hoặc đối tác. Các nhắc việc
-          hiện có vẫn hiển thị bên dưới.
-        </p>
-      )}
-      <NotificationFeed
-        rows={rows}
-        owner={owner}
-        selectedId={selectedId}
-      />
-    </>
+      {hasPartialData ? (
+        <Notice tone="warning">
+          Chưa tải được một phần thông tin hệ thống hoặc đối tác. Các nhắc việc hiện có vẫn hiển thị bên dưới.
+        </Notice>
+      ) : null}
+      <NotificationFeed rows={rows} owner={owner} selectedId={selectedId} />
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Button, Notice, PageHeader } from "@/core/ui/kit";
 
 export function FinancePageHeader({
   description,
@@ -8,23 +8,23 @@ export function FinancePageHeader({
   title: string;
 }) {
   return (
-    <div className="finance-page-heading">
-      <div>
-        <h1 className="finance-title">{title}</h1>
-        <p>{description}</p>
-      </div>
-      <Link className="button secondary" href="/dashboard">
-        Về tổng quan
-      </Link>
-    </div>
+    <PageHeader
+      title={title}
+      subtitle={description}
+      actions={
+        <Button href="/dashboard" variant="secondary">
+          Về tổng quan
+        </Button>
+      }
+    />
   );
 }
 
 export function MutationError({ visible }: { visible: boolean }) {
   return visible ? (
-    <p className="mutation-error" role="alert">
+    <Notice tone="danger">
       Không lưu được thay đổi. Dữ liệu có thể đã được cập nhật trên thiết bị
       khác; hãy tải lại và thử lại.
-    </p>
+    </Notice>
   ) : null;
 }

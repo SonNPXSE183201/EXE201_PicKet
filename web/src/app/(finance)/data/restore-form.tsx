@@ -6,6 +6,7 @@ import type {
 } from "@picket/domain";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button, Field, Notice } from "@/core/ui/kit";
 
 type Validation = FinanceImportSummary & { currentRevision: number };
 
@@ -74,16 +75,15 @@ export function RestoreForm() {
   }
 
   return (
-    <div className="finance-form">
-      <label>
-        Chọn file picket-export-v1
+    <div className="data-restore-form">
+      <Field id="restore-json-file" label="Chọn file picket-export-v1" helper="File JSON tối đa 11 MB.">
         <input
           accept="application/json,.json"
           disabled={busy}
           onChange={(event) => void choose(event.target.files?.[0])}
           type="file"
         />
-      </label>
+      </Field>
       {validation && (
         <div className="restore-summary">
           <strong>File hợp lệ</strong>
@@ -95,29 +95,26 @@ export function RestoreForm() {
       )}
       {validation && (
         <>
-          <label>
-            Nhập RESTORE để ghi đè dữ liệu hiện tại
+          <Field id="restore-json-confirm" label="Nhập RESTORE để ghi đè dữ liệu hiện tại">
             <input
               autoComplete="off"
               onChange={(event) => setConfirmation(event.target.value)}
               pattern="RESTORE"
               value={confirmation}
             />
-          </label>
-          <button
-            className="button destructive"
+          </Field>
+          <Button
+            variant="danger"
+            type="button"
             disabled={busy || confirmation !== "RESTORE"}
             onClick={() => void restore()}
-            type="button"
           >
             {busy ? "Đang khôi phục..." : "Khôi phục từ backup"}
-          </button>
+          </Button>
         </>
       )}
       {message && (
-        <p className="mutation-error" role="alert">
-          {message}
-        </p>
+        <Notice tone="danger">{message}</Notice>
       )}
     </div>
   );

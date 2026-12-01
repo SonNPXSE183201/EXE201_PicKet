@@ -15,9 +15,16 @@ export const metadata: Metadata = {
   },
 };
 
+// Applies the theme chosen in Cài đặt › Giao diện before first paint, so a
+// saved light/dark choice never flashes the other theme. Kept tiny and inline.
+const themeBootScript = `try{var t=localStorage.getItem("picket-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" data-scroll-behavior="smooth">
+    <html lang="vi" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

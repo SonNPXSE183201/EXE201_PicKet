@@ -974,9 +974,9 @@
   line-height: 15px;
 }
 
-.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input),
-.workspace-user select,
-.workspace-user textarea {
+.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input),
+.workspace-user select:not(.uk-input),
+.workspace-user textarea:not(.uk-input) {
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--user-line);
@@ -1009,12 +1009,12 @@
   cursor: pointer;
 }
 
-.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"])::placeholder {
+.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.uk-input)::placeholder {
   color: #9a8d98;
   opacity: 1;
 }
 
-.workspace-user select {
+.workspace-user select:not(.uk-input) {
   padding-right: 36px;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23342638' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -1022,12 +1022,29 @@
   background-position: right 12px center;
 }
 
-.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):focus,
-.workspace-user select:focus,
-.workspace-user textarea:focus {
+.workspace-user input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input):focus,
+.workspace-user select:not(.uk-input):focus,
+.workspace-user textarea:not(.uk-input):focus {
   outline: 0;
   border-color: var(--user-mauve);
   box-shadow: 0 0 0 3px rgb(121 50 104 / 12%);
+}
+
+/* Theme-aware promo input inside payment dialogs; beats the workspace-wide form reset. */
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input) {
+  border-color: var(--line);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input):focus {
+  border-color: var(--mauve);
+  background-color: var(--paper);
+  outline: 3px solid color-mix(in srgb, var(--mauve) 15%, transparent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input)[aria-invalid="true"] {
+  border-color: var(--expense);
 }
 
 .workspace-user button:focus-visible,

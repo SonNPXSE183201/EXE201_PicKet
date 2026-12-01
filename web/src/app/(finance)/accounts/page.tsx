@@ -1,11 +1,19 @@
-import { SubmitButton } from "@/core/ui/submit-button";
-import { formatVnd } from "@picket/domain";
+import Image from "next/image";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { loadWalletBalances, requestWalletBalances } from "@/core/finance/load-window";
+import { Badge, Button, PageHeader, PaperCard } from "@/core/ui/kit";
 
-import { archiveAccount, createAccount, updateAccount } from "../actions";
-import { FinancePageHeader, MutationError } from "../finance-ui";
+import { MutationError } from "../finance-ui";
+import {
+  AccountsFlashNotice,
+  WalletGridSection,
+} from "./accounts-client";
+import {
+  formatCurrencyAmount,
+  summarizeWalletTotals,
+} from "./wallet-helpers";
+import "./accounts.css";
 
 interface PageProps {
   searchParams: Promise<{ error?: string }>;
@@ -14,137 +22,75 @@ interface PageProps {
 export default async function AccountsPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
   const balanceRequest = requestWalletBalances(api, accessToken);
-  const { accounts } = await api.listAccounts(accessToken);
+  const [{ accounts }, { error }] = await Promise.all([
+    api.listAccounts(accessToken),
+    searchParams,
+  ]);
   const balances = await loadWalletBalances(api, accessToken, accounts, balanceRequest);
-  const { error } = await searchParams;
+
+  const totals = summarizeWalletTotals(accounts, balances);
+  const primaryTotal = totals[0];
+  const secondaryTotals = totals.slice(1);
+  const activeWalletCount = accounts.filter((a) => !a.archived && !a.deletedAt).length;
+
   return (
-    <>
-      <FinancePageHeader
-        title="Ví của bạn"
-        description="Tiền mặt, ngân hàng và ví điện tử. Số dư được tính từ các giao dịch đang hoạt động."
+    <div className="acc-page">
+      <PageHeader
+        eyebrow="Tài sản cá nhân"
+        title="Ví & tài khoản"
+        subtitle="Quản lý số dư tiền mặt, ngân hàng và ví điện tử. Số dư được tính từ các giao dịch đang hoạt động."
+        actions={
+          <>
+            <Button href="/reconcile" variant="secondary" icon="check">
+              Đối soát ví
+            </Button>
+            <Button href="/accounts/new" icon="plus">
+              Thêm ví
+            </Button>
+          </>
+        }
       />
+
       <MutationError visible={Boolean(error)} />
-      <section className="finance-columns">
-        <article className="finance-panel">
-          <h2>Thêm tài khoản</h2>
-          <form action={createAccount} className="finance-form">
-            <label>
-              Tên tài khoản
-              <input name="name" required maxLength={80} />
-            </label>
-            <label>
-              Loại
-              <select name="kind" defaultValue="cash">
-                <option value="cash">Tiền mặt</option>
-                <option value="bank">Ngân hàng</option>
-                <option value="ewallet">Ví điện tử</option>
-                <option value="other">Khác</option>
-              </select>
-            </label>
-            <label>
-              Tiền tệ
-              <input
-                defaultValue="VND"
-                maxLength={3}
-                name="currencyCode"
-                required
-              />
-            </label>
-            <label>
-              Số dư ban đầu
-              <input
-                defaultValue="0"
-                inputMode="numeric"
-                name="openingBalance"
-                required
-              />
-            </label>
-            <SubmitButton className="button primary">
-              Tạo tài khoản
-            </SubmitButton>
-          </form>
-        </article>
-        <section className="finance-stack">
-          {accounts.map((account) => (
-            <article className="resource-card" key={account.id}>
-              <div className="resource-summary">
-                <div>
-                  <h2>{account.name}</h2>
-                  <p>
-                    {
-                      {
-                        cash: "Tiền mặt",
-                        bank: "Ngân hàng",
-                        ewallet: "Ví điện tử",
-                        other: "Khác",
-                      }[account.kind]
-                    }{" "}
-                    · {account.currencyCode}
-                    {account.archived ? " · Đã lưu trữ" : ""}
-                  </p>
-                </div>
-                <strong>
-                  {account.currencyCode === "VND"
-                    ? formatVnd(balances[account.id] ?? 0)
-                    : new Intl.NumberFormat("vi-VN", {
-                        style: "currency",
-                        currency: account.currencyCode,
-                      }).format(balances[account.id] ?? 0)}
-                </strong>
-              </div>
-              <details>
-                <summary>Chỉnh sửa</summary>
-                <form action={updateAccount} className="inline-form">
-                  <input name="id" type="hidden" value={account.id} />
-                  <input name="version" type="hidden" value={account.version} />
-                  <label>
-                    Tên
-                    <input
-                      defaultValue={account.name}
-                      maxLength={80}
-                      name="name"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Loại
-                    <select defaultValue={account.kind} name="kind">
-                      <option value="cash">Tiền mặt</option>
-                      <option value="bank">Ngân hàng</option>
-                      <option value="ewallet">Ví điện tử</option>
-                      <option value="other">Khác</option>
-                    </select>
-                  </label>
-                  <label>
-                    Tiền tệ
-                    <input
-                      defaultValue={account.currencyCode}
-                      maxLength={3}
-                      name="currencyCode"
-                      required
-                    />
-                  </label>
-                  <SubmitButton className="small-button">
-                    Lưu thay đổi
-                  </SubmitButton>
-                </form>
-              </details>
-              {!account.archived && (
-                <form action={archiveAccount}>
-                  <input name="id" type="hidden" value={account.id} />
-                  <input name="version" type="hidden" value={account.version} />
-                  <SubmitButton className="danger-link">
-                    Lưu trữ tài khoản
-                  </SubmitButton>
-                </form>
-              )}
-            </article>
-          ))}
-          {accounts.length === 0 && (
-            <p className="empty-state">Chưa có tài khoản.</p>
-          )}
-        </section>
-      </section>
-    </>
+      <AccountsFlashNotice hasError={Boolean(error)} />
+
+      <PaperCard className="acc-hero" serrated ariaLabel="Tổng số dư">
+        <div className="acc-hero-copy">
+          <p className="acc-hero-label">
+            Tổng số dư{primaryTotal ? ` · ${primaryTotal.currencyCode}` : ""}
+          </p>
+          <strong className="acc-hero-amount">
+            {primaryTotal
+              ? formatCurrencyAmount(primaryTotal.total, primaryTotal.currencyCode)
+              : formatCurrencyAmount(0, "VND")}
+          </strong>
+          <div className="acc-hero-meta">
+            <Badge status="success">
+              {activeWalletCount} ví đang hoạt động
+            </Badge>
+            {secondaryTotals.map((entry) => (
+              <Badge status="neutral" key={entry.currencyCode}>
+                {entry.currencyCode}: {formatCurrencyAmount(entry.total, entry.currencyCode)}
+              </Badge>
+            ))}
+          </div>
+          {secondaryTotals.length > 0 ? (
+            <p className="acc-hero-note">
+              Các ví khác tiền tệ được hiển thị riêng, không cộng gộp hoặc tự quy đổi.
+            </p>
+          ) : null}
+        </div>
+        <Image
+          src="/paper/picket-money-bloom-v2.png"
+          alt=""
+          width={112}
+          height={112}
+          priority
+          className="acc-hero-art"
+        />
+      </PaperCard>
+
+      <WalletGridSection accounts={accounts} balances={balances} />
+    </div>
   );
 }

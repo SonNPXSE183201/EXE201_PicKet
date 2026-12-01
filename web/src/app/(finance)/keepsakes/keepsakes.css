@@ -1,0 +1,64 @@
+.ks-page { display: grid; gap: 17px; min-width: 0; padding-bottom: 30px; }
+.ks-page > .uk-page-header { margin: 6px 0 0; }
+.ks-filter-form { min-width: 0; }
+.ks-filter-form .uk-filter-bar { align-items: end; padding: 10px; }
+.ks-filter-form .uk-filter-search { min-width: 230px; }
+.ks-filter-form .uk-field { gap: 4px; }
+.ks-filter-form .uk-field > label { font-size: 11px; }
+.ks-filter-form .uk-input { min-height: 40px; }
+.ks-filter-links { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.ks-filter-links .uk-chip { text-decoration: none; }
+.ks-filter-links .uk-chip.is-active { background: var(--peach); color: var(--mauve); }
+.ks-collection { display: grid; gap: 12px; min-width: 0; }
+.ks-collection > .uk-section-heading { margin: 0; padding-inline: 2px; }
+.ks-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; min-width: 0; }
+.ks-item-card { display: grid; align-content: start; gap: 9px; min-width: 0; padding: 13px; }
+.ks-item-art { height: 126px; display: grid; place-items: center; overflow: hidden; border-radius: 15px; background: var(--ks-art, var(--peach)); }
+.ks-item-card:nth-child(5n+1) .ks-item-art { --ks-art: color-mix(in srgb, var(--peach) 75%, var(--paper)); }
+.ks-item-card:nth-child(5n+2) .ks-item-art { --ks-art: color-mix(in srgb, var(--pocket-lilac) 72%, var(--paper)); }
+.ks-item-card:nth-child(5n+3) .ks-item-art { --ks-art: color-mix(in srgb, var(--pocket-blue) 72%, var(--paper)); }
+.ks-item-card:nth-child(5n+4) .ks-item-art { --ks-art: color-mix(in srgb, var(--mint) 72%, var(--paper)); }
+.ks-item-card:nth-child(5n) .ks-item-art { --ks-art: color-mix(in srgb, var(--peach) 42%, var(--surface)); }
+.ks-item-art .ks-photo { width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; object-fit: cover; }
+.ks-item-art > .uk-icon-tile { width: 76px; height: 76px; border-radius: 22px; background: color-mix(in srgb, var(--paper) 76%, transparent); }
+.ks-item-art > .uk-icon-tile svg { width: 34px; height: 34px; }
+.ks-item-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.ks-item-title h3 { min-width: 0; margin: 0; color: var(--ink); font-size: 14px; font-weight: 850; overflow-wrap: anywhere; }
+.ks-price { flex: none; color: var(--ink); font-size: 12px; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ks-item-date, .ks-item-meta { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
+.ks-item-meta { margin-top: -5px; }
+.ks-item-note-details { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.ks-item-note-details > summary { color: var(--mauve); font-size: 10px; font-weight: 800; cursor: pointer; }
+.ks-item-note-details > p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ks-item-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-top: 3px; }
+.ks-item-dates > span { display: grid; gap: 3px; min-width: 0; color: var(--ink); font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.ks-item-dates b { color: var(--muted); font-size: 9px; font-weight: 750; }
+.ks-details { position: relative; justify-self: end; margin-top: -3px; }
+.ks-details > summary { width: 33px; height: 30px; display: grid; place-items: center; border-radius: 10px; color: var(--ink); font-size: 17px; font-weight: 900; letter-spacing: 1px; list-style: none; cursor: pointer; }
+.ks-details > summary::-webkit-details-marker, .ks-detail-options summary::-webkit-details-marker { display: none; }
+.ks-details > summary:hover { background: var(--surface); }
+.ks-detail-options { position: absolute; z-index: 2; top: 31px; right: 0; width: min(320px, calc(100vw - 52px)); display: grid; gap: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); box-shadow: 0 12px 26px color-mix(in srgb, var(--ink) 14%, transparent); }
+.ks-detail-options > details { border-bottom: 1px solid var(--line); }
+.ks-detail-options > details:last-child { border-bottom: 0; }
+.ks-detail-options > details > summary { min-height: 40px; display: flex; align-items: center; color: var(--mauve); font-size: 12px; font-weight: 800; list-style: none; cursor: pointer; }
+.ks-edit-form { padding: 4px 0 12px; }
+.ks-form { display: grid; gap: 14px; min-width: 0; }
+.ks-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; min-width: 0; }
+.ks-form-wide { grid-column: 1 / -1; }
+.ks-form textarea { resize: vertical; min-height: 82px; }
+.ks-form input[type="file"] { padding: 9px 11px; font-size: 12px; }
+.ks-photo-fields { display: grid; gap: 12px; min-width: 0; }
+.ks-photo-fields > .uk-button-ghost { justify-self: start; min-height: 34px; padding-inline: 4px; }
+.ks-photo-fields > .uk-notice { font-size: 12px; }
+.ks-consent { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 12px; line-height: 1.5; cursor: pointer; }
+.ks-consent input { width: 17px; height: 17px; flex: none; margin: 1px 0 0; accent-color: var(--mauve); }
+.ks-archive-form { display: grid; gap: 12px; padding: 0 0 10px; }
+.ks-archive-details > summary { color: var(--expense) !important; }
+.ks-empty-card .uk-state { min-height: 255px; }
+.ks-create-section { scroll-margin-top: 24px; }
+.ks-create-card { padding: 22px; }
+.ks-intro { margin: -5px 0 17px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ks-page .uk-button:focus-visible, .ks-page summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--mauve) 48%, transparent); outline-offset: 3px; }
+@media (max-width: 1100px) { .ks-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 768px) { .ks-page { gap: 14px; } .ks-list { gap: 11px; } .ks-filter-form .uk-filter-bar { align-items: stretch; } .ks-filter-form .uk-filter-actions { margin-left: 0; } .ks-item-card { padding: 11px; } .ks-item-art { height: 112px; } .ks-create-card { padding: 17px; } .ks-form-grid { gap: 12px; } }
+@media (max-width: 500px) { .ks-list { grid-template-columns: minmax(0, 1fr); } .ks-item-art { height: 148px; } .ks-item-card { padding: 13px; } .ks-form-grid { grid-template-columns: minmax(0, 1fr); } .ks-form-wide { grid-column: auto; } }

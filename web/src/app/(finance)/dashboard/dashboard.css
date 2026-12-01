@@ -1,0 +1,510 @@
+.dsh-page {
+  min-width: 0;
+  padding-bottom: 28px;
+}
+.dsh-page-header {
+  align-items: center;
+  margin: 8px 0 20px;
+}
+.dsh-page-header .uk-eyebrow {
+  margin-bottom: 5px;
+}
+.dsh-page-header .uk-page-title {
+  font-size: clamp(28px, 2.2vw, 32px);
+}
+.dsh-page-header .uk-page-subtitle {
+  margin-top: 5px;
+}
+.dsh-month-control {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dsh-month-control a {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.dsh-month-control a:hover {
+  background: var(--elevated);
+  color: var(--mauve);
+}
+.dsh-month-control svg {
+  width: 16px;
+  height: 16px;
+}
+.dsh-quick-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 17px;
+}
+.dsh-quick-actions .uk-button-sm {
+  min-height: 35px;
+  padding-inline: 12px;
+  font-size: 12px;
+}
+
+.dsh-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 18px;
+}
+.dsh-balance {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 286px;
+  padding: 24px 26px 20px;
+  overflow: hidden;
+}
+.dsh-balance-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dsh-balance-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+.dsh-balance .overview-balance-visibility {
+  width: 35px;
+  height: 35px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.dsh-balance .overview-balance-visibility:hover {
+  background: var(--elevated);
+}
+.dsh-balance .overview-balance-visibility svg {
+  width: 17px;
+  height: 17px;
+}
+.dsh-balance-amount {
+  margin: 5px 118px 0 0;
+  color: var(--ink);
+  font-size: clamp(34px, 4vw, 43px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.dsh-balance .dsh-money {
+  gap: 0.1em;
+}
+.dsh-money {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.22em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dsh-money-unit {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+.dsh-money-sign {
+  letter-spacing: 0;
+}
+.dsh-balance-art {
+  position: absolute;
+  top: 8px;
+  right: 17px;
+  width: 104px;
+  height: 104px;
+  object-fit: contain;
+}
+.dsh-balance-wallets {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+.dsh-balance-wallets:hover {
+  color: var(--mauve);
+}
+.dsh-balance-wallets svg {
+  width: 16px;
+  height: 16px;
+}
+.dsh-balance-note {
+  max-width: 600px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.dsh-flow-chart {
+  margin: auto 0 0;
+  padding-top: 20px;
+}
+.dsh-flow-chart.is-empty .dsh-flow-bars span {
+  background: color-mix(in srgb, var(--pocket-lilac) 55%, transparent);
+}
+.dsh-flow-empty-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.dsh-flow-bars {
+  height: 84px;
+  display: flex;
+  align-items: end;
+  gap: clamp(3px, 0.75vw, 9px);
+}
+.dsh-flow-bar {
+  min-width: 3px;
+  min-height: 7px;
+  max-width: 26px;
+  flex: 1 1 0;
+  border-radius: 8px 8px 4px 4px;
+  background: var(--pocket-lilac);
+}
+.dsh-flow-bar.is-stub {
+  background: color-mix(in srgb, var(--pocket-lilac) 60%, var(--line));
+}
+.dsh-flow-bar.is-latest {
+  background: var(--mauve);
+}
+.dsh-flow-bar.is-stub.is-latest {
+  background: color-mix(in srgb, var(--mauve) 55%, var(--paper));
+}
+.dsh-flow-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+.dsh-flow-meta span:last-child {
+  color: var(--mauve);
+}
+.dsh-summary-side {
+  display: grid;
+  align-content: stretch;
+  gap: 10px;
+}
+.dsh-summary-side .uk-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px 18px;
+}
+.dsh-summary-side .uk-kpi-value {
+  margin-top: 12px;
+  font-size: clamp(22px, 2.15vw, 27px);
+}
+.dsh-compact-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dsh-compact-kpi {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.dsh-compact-kpi span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.dsh-compact-kpi strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+.dsh-compact-kpi strong.dsh-net-positive {
+  color: var(--income);
+}
+.dsh-compact-kpi strong.dsh-net-negative {
+  color: var(--expense);
+}
+
+.dsh-transactions,
+.dsh-budgets {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dsh-transactions {
+  grid-column: span 2;
+}
+.dsh-transactions .uk-section-heading,
+.dsh-budgets .uk-section-heading {
+  margin-bottom: 9px;
+}
+.dsh-transactions .uk-card,
+.dsh-budget-card {
+  flex: 1 1 auto;
+}
+.dsh-transactions-paper {
+  padding: 14px 18px;
+}
+.dsh-transactions-paper .uk-table th:first-child,
+.dsh-transactions-paper .uk-table td:first-child {
+  width: 43%;
+}
+.dsh-transactions-paper .uk-table th:nth-child(2),
+.dsh-transactions-paper .uk-table td:nth-child(2) {
+  width: 21%;
+}
+.dsh-transactions-paper .uk-table th:nth-child(3),
+.dsh-transactions-paper .uk-table td:nth-child(3) {
+  width: 17%;
+}
+.dsh-transactions-paper .uk-table th:last-child,
+.dsh-transactions-paper .uk-table td:last-child {
+  width: 19%;
+}
+.dsh-category-label,
+.dsh-date-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.dsh-budget-card {
+  padding: 22px;
+}
+.dsh-budget-list {
+  display: grid;
+  gap: 18px;
+}
+.dsh-budget-row {
+  min-width: 0;
+}
+.dsh-budget-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.dsh-budget-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+.dsh-budget-name .uk-icon-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+}
+.dsh-budget-name .uk-icon-tile svg {
+  width: 14px;
+  height: 14px;
+}
+.dsh-budget-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-budget-amount {
+  flex: none;
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.dsh-budget-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.dsh-budget-over .dsh-budget-amount {
+  color: var(--expense);
+}
+.dsh-budget-empty {
+  min-height: 170px;
+}
+.dsh-budget-empty .uk-state {
+  min-height: 170px;
+  padding: 10px 0 0;
+}
+
+.dsh-forecast,
+.dsh-calendar {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.dsh-forecast .fc-home {
+  min-height: 108px;
+  margin: 0;
+  padding: 20px 23px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.dsh-calendar .receipt-calendar {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+@media (max-width: 1200px) {
+  .dsh-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dsh-balance,
+  .dsh-summary-side,
+  .dsh-forecast,
+  .dsh-calendar {
+    grid-column: 1 / -1;
+  }
+  .dsh-summary-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dsh-compact-kpis {
+    grid-column: 1 / -1;
+  }
+  .dsh-transactions,
+  .dsh-budgets {
+    grid-column: span 1;
+  }
+  .dsh-transactions-paper .uk-table th:first-child,
+  .dsh-transactions-paper .uk-table td:first-child {
+    width: 50%;
+  }
+  .dsh-transactions-paper .uk-table th:nth-child(3),
+  .dsh-transactions-paper .uk-table td:nth-child(3) {
+    width: 15%;
+  }
+  .dsh-transactions-paper .uk-table th:last-child,
+  .dsh-transactions-paper .uk-table td:last-child {
+    width: 35%;
+  }
+  .dsh-transactions-paper .dsh-table-optional {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .dsh-page-header {
+    align-items: flex-start;
+    margin-top: 4px;
+  }
+  .dsh-page-header .uk-page-actions {
+    justify-content: flex-start;
+  }
+  .dsh-quick-actions {
+    margin-top: 0;
+  }
+  .dsh-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .dsh-balance,
+  .dsh-summary-side,
+  .dsh-transactions,
+  .dsh-budgets,
+  .dsh-forecast,
+  .dsh-calendar {
+    grid-column: 1;
+  }
+  .dsh-balance {
+    min-height: 0;
+    padding: 20px 18px 17px;
+  }
+  .dsh-balance-amount {
+    margin-right: 74px;
+    font-size: clamp(30px, 9vw, 38px);
+  }
+  .dsh-balance-art {
+    top: 12px;
+    right: 8px;
+    width: 75px;
+    height: 75px;
+  }
+  .dsh-flow-bars {
+    height: 52px;
+  }
+  .dsh-summary-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dsh-compact-kpis {
+    grid-column: auto;
+  }
+  .dsh-transactions-paper,
+  .dsh-budget-card {
+    padding: 18px;
+  }
+  .dsh-transactions-paper .uk-table td.dsh-table-optional {
+    display: grid;
+  }
+  .dsh-forecast .fc-home,
+  .dsh-calendar .receipt-calendar {
+    border-radius: 20px;
+  }
+}
+
+@media (max-width: 390px) {
+  .dsh-page-header .uk-page-title {
+    font-size: 27px;
+  }
+  .dsh-month-control {
+    gap: 5px;
+  }
+  .dsh-quick-actions .uk-button-sm {
+    padding-inline: 10px;
+  }
+  .dsh-balance-amount {
+    margin-right: 60px;
+    font-size: 29px;
+  }
+  .dsh-balance-art {
+    right: 0;
+    width: 65px;
+    height: 65px;
+  }
+  .dsh-budget-amount {
+    font-size: 10px;
+  }
+}

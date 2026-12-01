@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Button, Notice } from "@/core/ui/kit";
 export function ExportJsonButton() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -35,20 +36,15 @@ export function ExportJsonButton() {
     }
   }
   return (
-    <>
-      <button
-        className="button primary"
+    <div id="data-export-actions" className="data-export-actions">
+      <Button
         type="button"
         disabled={busy}
         onClick={() => void run()}
       >
         {busy ? "Đang kiểm tra dữ liệu…" : "Tải bản export JSON"}
-      </button>
-      {message && (
-        <p role="status" className="capture-status">
-          {message}
-        </p>
-      )}
-    </>
+      </Button>
+      {message ? <Notice tone={message.startsWith("Đã") ? "success" : "danger"}>{message}</Notice> : null}
+    </div>
   );
 }
