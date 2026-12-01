@@ -118,3 +118,18 @@ export function validateAccountFormInput(input: {
 
   return errors;
 }
+
+export function accountTransactionsHref(accountId: string): string {
+  const encoded = encodeURIComponent(accountId);
+  return `/transactions?wallet=${encoded}&account=${encoded}`;
+}
+
+export function walletReconcileDiff(
+  currentBalance: number,
+  actualDigits: string,
+): number | null {
+  if (!actualDigits || !/^\d+$/.test(actualDigits)) return null;
+  const parsed = Number(actualDigits);
+  if (!Number.isSafeInteger(parsed) || parsed > MAX_MONEY) return null;
+  return parsed - currentBalance;
+}

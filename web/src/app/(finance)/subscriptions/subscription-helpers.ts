@@ -166,3 +166,35 @@ export function validateSubscriptionFormInput(input: {
 
   return errors;
 }
+
+export function upcomingDueDates(
+  nextDueAt: string,
+  cadence: SubscriptionCadence,
+  cycleMonths: number,
+  count = 3,
+): string[] {
+  const baseYmd = nextDueAt.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(baseYmd) || count < 1) return [];
+  const [y, m, d] = baseYmd.split("-").map(Number);
+  const dates: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (i > 0) {
+      if (cadence === "weekly") {
+        dt.setUTCDate(dt.getUTCDate() + 7 * i);
+      } else {
+        const stepMonths =
+          cadence === "yearly"
+            ? 12
+            : cadence === "quarterly"
+              ? 3
+              : cadence === "monthly"
+                ? 1
+                : Math.max(1, cycleMonths);
+        dt.setUTCMonth(dt.getUTCMonth() + stepMonths * i);
+      }
+    }
+    dates.push(dt.toISOString().slice(0, 10));
+  }
+  return dates;
+}

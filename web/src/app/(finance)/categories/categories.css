@@ -28,8 +28,25 @@
 
 .cat-tile {
   display: grid;
+  padding: 0;
+}
+
+.cat-tile-link {
+  display: grid;
   gap: 14px;
   padding: 18px 20px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+
+.cat-tile-link:hover h3 {
+  color: var(--mauve);
+}
+
+.cat-tile-link:focus-visible {
+  outline: 2px solid var(--mauve);
+  outline-offset: 2px;
 }
 
 .cat-tile-top {
@@ -49,6 +66,12 @@
   border-radius: 15px;
 }
 
+.cat-tile-icon.is-lg {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+}
+
 .cat-tile-icon svg {
   width: 22px;
   height: 22px;
@@ -58,6 +81,11 @@
   width: 30px;
   height: 30px;
   object-fit: contain;
+}
+
+.cat-tile-icon.is-lg .cat-tile-art {
+  width: 40px;
+  height: 40px;
 }
 
 .cat-tile-copy {
@@ -252,6 +280,185 @@
 .cat-create-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cat-kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: 46px;
+}
+
+.cat-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cat-icon-chip {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cat-icon-chip:hover {
+  border-color: var(--mauve);
+}
+
+.cat-icon-chip.is-selected {
+  border-color: var(--mauve);
+  background: color-mix(in srgb, var(--pocket-lilac) 34%, var(--paper));
+}
+
+.cat-icon-chip-art {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.cat-icon-chip > span:last-child {
+  font-size: 11.5px;
+  font-weight: 750;
+  text-align: center;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.cat-icon-chip.is-selected > span:last-child {
+  color: var(--mauve);
+}
+
+.cat-custom-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cat-custom-cta-copy h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+}
+
+.cat-custom-cta-copy p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cat-detail-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.cat-detail-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cat-detail-summary-copy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cat-detail-summary-copy h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.cat-detail-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cat-color-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.cat-detail-usage {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+
+.cat-detail-usage span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cat-detail-usage strong {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-archive-card,
+.cat-readonly-card,
+.cat-skeleton-card {
+  display: grid;
+  gap: 14px;
+}
+
+.cat-archive-box {
+  display: grid;
+  gap: 12px;
+}
+
+.cat-archive-box > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.cat-archive-confirm {
+  display: grid;
+  gap: 12px;
+}
+
+.cat-archive-actions,
+.cat-readonly-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 @media (max-width: 1200px) {
@@ -264,11 +471,19 @@
   .cat-tiles-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .cat-icon-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
   .cat-create-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cat-detail-usage {
+    text-align: left;
   }
 
   .cat-create-actions .uk-button {
@@ -280,5 +495,10 @@
   .cat-tiles-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
+
+  .cat-icon-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 }

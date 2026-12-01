@@ -36,7 +36,7 @@ export default async function SubscriptionsPage({ searchParams }: PageProps) {
         title="Giao dịch định kỳ"
         subtitle="Theo dõi các khoản thuê bao, hóa đơn lặp lại và nhắc nhở sắp đến hạn."
         actions={
-          <Button href="#new-subscription" icon="plus">
+          <Button href="/subscriptions/new" icon="plus">
             Thêm giao dịch định kỳ
           </Button>
         }

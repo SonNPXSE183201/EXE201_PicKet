@@ -7,7 +7,6 @@ import { Badge, Button, PageHeader, PaperCard } from "@/core/ui/kit";
 import { MutationError } from "../finance-ui";
 import {
   AccountsFlashNotice,
-  CreateAccountForm,
   WalletGridSection,
 } from "./accounts-client";
 import {
@@ -23,9 +22,11 @@ interface PageProps {
 export default async function AccountsPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
   const balanceRequest = requestWalletBalances(api, accessToken);
-  const { accounts } = await api.listAccounts(accessToken);
+  const [{ accounts }, { error }] = await Promise.all([
+    api.listAccounts(accessToken),
+    searchParams,
+  ]);
   const balances = await loadWalletBalances(api, accessToken, accounts, balanceRequest);
-  const { error } = await searchParams;
 
   const totals = summarizeWalletTotals(accounts, balances);
   const primaryTotal = totals[0];
@@ -43,7 +44,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
             <Button href="/reconcile" variant="secondary" icon="check">
               Đối soát ví
             </Button>
-            <Button href="#new-account" icon="plus">
+            <Button href="/accounts/new" icon="plus">
               Thêm ví
             </Button>
           </>
@@ -90,8 +91,6 @@ export default async function AccountsPage({ searchParams }: PageProps) {
       </PaperCard>
 
       <WalletGridSection accounts={accounts} balances={balances} />
-
-      <CreateAccountForm />
     </div>
   );
 }

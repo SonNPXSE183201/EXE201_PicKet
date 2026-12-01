@@ -20,6 +20,7 @@ import {
   startReceiptOcr,
   submitReceipt,
 } from "./capture-actions";
+import { captureSavedHref } from "./capture-helpers";
 
 async function prepareImage(file: File, rotation = 0) {
   if (
@@ -235,11 +236,7 @@ export function CaptureForm({
         },
         jobId,
       );
-      router.push(
-        "/receipts/" +
-          result.id +
-          (result.duplicate ? "?duplicate=exact_hash" : "?saved=1"),
-      );
+      router.push(captureSavedHref(result.id, result.duplicate));
       router.refresh();
     } catch (e) {
       setMessage(

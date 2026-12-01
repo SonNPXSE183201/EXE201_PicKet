@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
   formatVnd,
@@ -17,7 +18,6 @@ import {
   Field,
   FilterBar,
   FilterChip,
-  IconTile,
   MoneyInput,
   Notice,
   PaperCard,
@@ -47,7 +47,15 @@ import {
 
 const FLASH_KEY = "picket-flash:/subscriptions";
 
-function setFlashMessage(message: string) {
+const CADENCE_OPTIONS: readonly SubscriptionCadence[] = [
+  "weekly",
+  "monthly",
+  "quarterly",
+  "yearly",
+  "custom",
+];
+
+export function setSubscriptionsFlashMessage(message: string) {
   try {
     sessionStorage.setItem(FLASH_KEY, message);
   } catch {
@@ -82,20 +90,20 @@ export function SubscriptionsFlashNotice({ hasError }: { hasError: boolean }) {
   );
 }
 
-function SubscriptionFieldsForm({
+export function SubscriptionForm({
   mode,
   defaults,
   accounts,
   categories,
   todayYmd,
-  onCancel,
+  cancelHref = "/subscriptions",
 }: {
   mode: "create" | "edit";
   defaults?: FinanceSubscription;
   accounts: readonly FinancialAccount[];
   categories: readonly Category[];
   todayYmd: string;
-  onCancel?: () => void;
+  cancelHref?: string;
 }) {
   const baseId = useId();
   const [title, setTitle] = useState(defaults?.title ?? "");
@@ -118,6 +126,14 @@ function SubscriptionFieldsForm({
   const [active, setActive] = useState(defaults?.active ?? true);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  function handleCadenceChange(next: SubscriptionCadence) {
+    setCadence(next);
+    if (next === "monthly") setCycleMonths("1");
+    else if (next === "quarterly") setCycleMonths("3");
+    else if (next === "yearly") setCycleMonths("12");
+    else if (next === "weekly") setCycleMonths("1");
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const nextErrors = validateSubscriptionFormInput({
       title,
@@ -133,7 +149,7 @@ function SubscriptionFieldsForm({
       return;
     }
     setErrors({});
-    setFlashMessage(
+    setSubscriptionsFlashMessage(
       mode === "create"
         ? `Đã tạo lịch định kỳ "${title.trim()}".`
         : `Đã cập nhật lịch định kỳ "${title.trim()}".`,
@@ -195,25 +211,36 @@ function SubscriptionFieldsForm({
         </Field>
         <input type="hidden" name="amount" value={amountDigits} />
 
-        <Field id={`${baseId}-cadence`} label="Chu kỳ">
-          <select
-            name="cadence"
-            value={cadence}
-            onChange={(event) =>
-              setCadence(event.target.value as SubscriptionCadence)
-            }
+        <div className="uk-field sub-field-span">
+          <label id={`${baseId}-cadence-label`}>Chu kỳ thanh toán</label>
+          <div
+            className="sub-cadence-chips"
+            role="radiogroup"
+            aria-labelledby={`${baseId}-cadence-label`}
           >
-            <option value="weekly">Hàng tuần</option>
-            <option value="monthly">Hàng tháng</option>
-            <option value="quarterly">Hàng quý</option>
-            <option value="yearly">Hàng năm</option>
-            <option value="custom">Tùy chỉnh</option>
-          </select>
-        </Field>
+            {CADENCE_OPTIONS.map((option) => {
+              const selected = cadence === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`uk-chip${selected ? " is-active" : ""}`}
+                  onClick={() => handleCadenceChange(option)}
+                >
+                  {CADENCE_LABELS[option]}
+                </button>
+              );
+            })}
+          </div>
+          <input type="hidden" name="cadence" value={cadence} />
+        </div>
 
         <Field
           id={`${baseId}-cycle`}
           label="Số tháng/chu kỳ"
+          helper="Dùng cho chu kỳ tùy chỉnh hoặc định kỳ theo tháng."
           error={errors.cycleMonths}
         >
           <input
@@ -313,7 +340,7 @@ function SubscriptionFieldsForm({
           }}
           placeholder="Mã hợp đồng, thông tin tài khoản thanh toán..."
           maxLength={2000}
-          rows={2}
+          rows={3}
         />
       </Field>
 
@@ -333,11 +360,9 @@ function SubscriptionFieldsForm({
       ) : null}
 
       <div className="sub-form-actions">
-        {onCancel ? (
-          <Button variant="secondary" size="sm" onClick={onCancel}>
-            Huỷ
-          </Button>
-        ) : null}
+        <Button href={cancelHref} variant="secondary">
+          Huỷ
+        </Button>
         <SubmitButton
           className="uk-button uk-button-primary uk-button-md"
           pendingLabel={mode === "create" ? "Đang tạo lịch…" : "Đang lưu…"}
@@ -347,6 +372,108 @@ function SubscriptionFieldsForm({
         </SubmitButton>
       </div>
     </form>
+  );
+}
+
+export function SubscriptionStatusActions({
+  subscription,
+}: {
+  subscription: FinanceSubscription;
+}) {
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
+
+  return (
+    <div className="sub-status-actions">
+      <form
+        action={updateSubscription}
+        onSubmit={() =>
+          setSubscriptionsFlashMessage(
+            subscription.active
+              ? `Đã tạm dừng lịch "${subscription.title}".`
+              : `Đã bật lại lịch "${subscription.title}".`,
+          )
+        }
+      >
+        <input name="id" type="hidden" value={subscription.id} />
+        <input name="version" type="hidden" value={subscription.version} />
+        <input name="title" type="hidden" value={subscription.title} />
+        <input name="amount" type="hidden" value={String(subscription.amount)} />
+        <input name="cadence" type="hidden" value={subscription.cadence} />
+        <input
+          name="cycleMonths"
+          type="hidden"
+          value={String(subscription.cycleMonths)}
+        />
+        <input
+          name="nextDueAt"
+          type="hidden"
+          value={dateValue(subscription.nextDueAt)}
+        />
+        <input
+          name="alertDays"
+          type="hidden"
+          value={String(subscription.alertDays)}
+        />
+        <input name="walletId" type="hidden" value={subscription.walletId ?? ""} />
+        <input
+          name="categoryId"
+          type="hidden"
+          value={subscription.categoryId ?? ""}
+        />
+        <input name="note" type="hidden" value={subscription.note} />
+        {!subscription.active ? (
+          <input name="active" type="hidden" value="on" />
+        ) : null}
+        <SubmitButton
+          className={`uk-button ${subscription.active ? "uk-button-secondary" : "uk-button-primary"} uk-button-sm`}
+          pendingLabel="Đang cập nhật…"
+        >
+          {subscription.active ? "Tạm dừng nhắc lịch" : "Kích hoạt lại"}
+        </SubmitButton>
+      </form>
+
+      {!confirmingArchive ? (
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => setConfirmingArchive(true)}
+        >
+          Lưu trữ lịch này
+        </Button>
+      ) : (
+        <div className="sub-archive-confirm" role="region" aria-label="Xác nhận lưu trữ khoản định kỳ">
+          <Notice tone="warning" title={`Lưu trữ "${subscription.title}"?`}>
+            Khoản định kỳ này sẽ ngừng nhắc lịch và ẩn khỏi danh sách đang theo dõi.
+          </Notice>
+          <div className="sub-archive-confirm-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmingArchive(false)}
+            >
+              Huỷ
+            </Button>
+            <form
+              action={archiveSubscription}
+              onSubmit={() =>
+                setSubscriptionsFlashMessage(
+                  `Đã lưu trữ lịch "${subscription.title}".`,
+                )
+              }
+            >
+              <input name="id" type="hidden" value={subscription.id} />
+              <input name="version" type="hidden" value={subscription.version} />
+              <SubmitButton
+                className="uk-button uk-button-danger uk-button-sm"
+                pendingLabel="Đang lưu trữ…"
+              >
+                Xác nhận lưu trữ
+              </SubmitButton>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -363,7 +490,6 @@ export function SubscriptionsManager({
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "soon" | "paused">("all");
-  const [editingId, setEditingId] = useState<string | null>(null);
 
   const visibleAll = subscriptions.filter((s) => !s.deletedAt);
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
@@ -397,8 +523,6 @@ export function SubscriptionsManager({
     })
     .sort((a, b) => a.nextDueAt.localeCompare(b.nextDueAt));
 
-  const editingItem = visibleAll.find((item) => item.id === editingId) ?? null;
-
   const columns: DataColumn<FinanceSubscription>[] = [
     {
       key: "title",
@@ -411,12 +535,14 @@ export function SubscriptionsManager({
           row.walletId ? accountMap.get(row.walletId) : null,
         ].filter(Boolean);
         return (
-          <TableIdentity
-            title={row.title}
-            secondary={parts.join(" · ")}
-            icon={pickSubscriptionIcon(row.title)}
-            tone={SUBSCRIPTION_TONES[Math.max(0, index) % SUBSCRIPTION_TONES.length]}
-          />
+          <Link href={`/subscriptions/${row.id}`} className="sub-row-link">
+            <TableIdentity
+              title={row.title}
+              secondary={parts.join(" · ")}
+              icon={pickSubscriptionIcon(row.title)}
+              tone={SUBSCRIPTION_TONES[Math.max(0, index) % SUBSCRIPTION_TONES.length]}
+            />
+          </Link>
         );
       },
     },
@@ -446,173 +572,95 @@ export function SubscriptionsManager({
       label: "Thao tác",
       align: "right",
       render: (row) => (
-        <Button
-          variant={editingId === row.id ? "primary" : "secondary"}
-          size="sm"
-          onClick={() => setEditingId(editingId === row.id ? null : row.id)}
-        >
-          {editingId === row.id ? "Đang sửa" : "Chỉnh sửa"}
+        <Button href={`/subscriptions/${row.id}`} variant="secondary" size="sm">
+          Chi tiết
         </Button>
       ),
     },
   ];
 
   return (
-    <>
-      <section className="sub-schedule-section" aria-label="Lịch thanh toán định kỳ">
-        <SectionHeading title="Lịch thanh toán" />
+    <section className="sub-schedule-section" aria-label="Lịch thanh toán định kỳ">
+      <SectionHeading title="Lịch thanh toán" />
 
-        {visibleAll.length > 0 ? (
-          <FilterBar
-            search={
-              <div className="uk-field-control has-icon">
-                <span className="uk-field-icon" aria-hidden="true">
-                  <Icon name="search" />
-                </span>
-                <input
-                  className="uk-input"
-                  type="search"
-                  aria-label="Tìm khoản định kỳ"
-                  placeholder="Tìm theo tên, danh mục hoặc ví…"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
-            }
-            filters={
-              <>
-                <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
-                  Tất cả ({visibleAll.length})
-                </FilterChip>
-                <FilterChip active={filter === "active"} onClick={() => setFilter("active")}>
-                  Đang bật ({activeCount})
-                </FilterChip>
-                <FilterChip active={filter === "soon"} onClick={() => setFilter("soon")}>
-                  Sắp đến hạn ({soonCount})
-                </FilterChip>
-                {pausedCount > 0 ? (
-                  <FilterChip active={filter === "paused"} onClick={() => setFilter("paused")}>
-                    Tạm dừng ({pausedCount})
-                  </FilterChip>
-                ) : null}
-              </>
-            }
-          />
-        ) : null}
-
-        <PaperCard className="sub-table-card" serrated>
-          <DataTable
-            rows={filtered}
-            columns={columns}
-            rowKey={(row) => row.id}
-            caption="Danh sách lịch thanh toán định kỳ"
-            empty={
-              <EmptyState
-                icon="calendar"
-                title={
-                  visibleAll.length === 0
-                    ? "Chưa có khoản định kỳ nào"
-                    : "Không tìm thấy khoản định kỳ phù hợp"
-                }
-                description={
-                  visibleAll.length === 0
-                    ? "Thêm tiền nhà, internet, gói dịch vụ để PicKet nhắc lịch trước khi đến hạn."
-                    : "Thử thay đổi từ khoá hoặc bộ lọc để xem các khoản khác."
-                }
-                action={
-                  visibleAll.length === 0 ? (
-                    <Button href="#new-subscription" icon="plus">
-                      Thêm khoản đầu tiên
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setQuery("");
-                        setFilter("all");
-                      }}
-                    >
-                      Xoá bộ lọc
-                    </Button>
-                  )
-                }
+      {visibleAll.length > 0 ? (
+        <FilterBar
+          search={
+            <div className="uk-field-control has-icon">
+              <span className="uk-field-icon" aria-hidden="true">
+                <Icon name="search" />
+              </span>
+              <input
+                className="uk-input"
+                type="search"
+                aria-label="Tìm khoản định kỳ"
+                placeholder="Tìm theo tên, danh mục hoặc ví…"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
               />
-            }
-          />
-        </PaperCard>
-
-        {editingItem ? (
-          <PaperCard
-            className="sub-edit-card"
-            ariaLabel={`Chỉnh sửa ${editingItem.title}`}
-          >
-            <div className="sub-card-head">
-              <div className="sub-card-head-left">
-                <IconTile icon="calendar" tone="lilac" />
-                <div>
-                  <h3>Chỉnh sửa: {editingItem.title}</h3>
-                  <p>Cập nhật số tiền, chu kỳ hoặc tạm dừng nhắc nhở cho khoản này.</p>
-                </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setEditingId(null)}
-              >
-                Đóng
-              </Button>
             </div>
+          }
+          filters={
+            <>
+              <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
+                Tất cả ({visibleAll.length})
+              </FilterChip>
+              <FilterChip active={filter === "active"} onClick={() => setFilter("active")}>
+                Đang bật ({activeCount})
+              </FilterChip>
+              <FilterChip active={filter === "soon"} onClick={() => setFilter("soon")}>
+                Sắp đến hạn ({soonCount})
+              </FilterChip>
+              {pausedCount > 0 ? (
+                <FilterChip active={filter === "paused"} onClick={() => setFilter("paused")}>
+                  Tạm dừng ({pausedCount})
+                </FilterChip>
+              ) : null}
+            </>
+          }
+        />
+      ) : null}
 
-            <SubscriptionFieldsForm
-              key={editingItem.id}
-              mode="edit"
-              defaults={editingItem}
-              accounts={accounts}
-              categories={categories}
-              todayYmd={todayYmd}
-              onCancel={() => setEditingId(null)}
+      <PaperCard className="sub-table-card" serrated>
+        <DataTable
+          rows={filtered}
+          columns={columns}
+          rowKey={(row) => row.id}
+          caption="Danh sách lịch thanh toán định kỳ"
+          empty={
+            <EmptyState
+              icon="calendar"
+              title={
+                visibleAll.length === 0
+                  ? "Chưa có khoản định kỳ nào"
+                  : "Không tìm thấy khoản định kỳ phù hợp"
+              }
+              description={
+                visibleAll.length === 0
+                  ? "Thêm tiền nhà, internet, gói dịch vụ để PicKet nhắc lịch trước khi đến hạn."
+                  : "Thử thay đổi từ khoá hoặc bộ lọc để xem các khoản khác."
+              }
+              action={
+                visibleAll.length === 0 ? (
+                  <Button href="/subscriptions/new" icon="plus">
+                    Thêm khoản đầu tiên
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("all");
+                    }}
+                  >
+                    Xoá bộ lọc
+                  </Button>
+                )
+              }
             />
-
-            <div className="sub-archive-bar">
-              <form
-                action={archiveSubscription}
-                onSubmit={() =>
-                  setFlashMessage(`Đã lưu trữ lịch "${editingItem.title}".`)
-                }
-              >
-                <input name="id" type="hidden" value={editingItem.id} />
-                <input name="version" type="hidden" value={editingItem.version} />
-                <SubmitButton
-                  className="uk-button uk-button-ghost uk-button-sm sub-archive-btn"
-                  pendingLabel="Đang lưu trữ…"
-                >
-                  Lưu trữ lịch này
-                </SubmitButton>
-              </form>
-            </div>
-          </PaperCard>
-        ) : null}
-      </section>
-
-      <PaperCard className="sub-create-card" ariaLabel="Thêm khoản định kỳ mới">
-        <div id="new-subscription" className="sub-anchor" />
-        <div className="sub-card-head">
-          <div className="sub-card-head-left">
-            <IconTile icon="plus" tone="peach" />
-            <div>
-              <h2>Thêm khoản định kỳ</h2>
-              <p>Lên lịch cho các khoản thuê bao hoặc hoá đơn lặp lại trên web và mobile.</p>
-            </div>
-          </div>
-        </div>
-
-        <SubscriptionFieldsForm
-          mode="create"
-          accounts={accounts}
-          categories={categories}
-          todayYmd={todayYmd}
+          }
         />
       </PaperCard>
-    </>
+    </section>
   );
 }

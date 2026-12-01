@@ -14,8 +14,10 @@ interface PageProps {
 
 export default async function CategoriesPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
-  const { categories } = await api.listCategories(accessToken);
-  const { error } = await searchParams;
+  const [{ categories }, { error }] = await Promise.all([
+    api.listCategories(accessToken),
+    searchParams,
+  ]);
 
   return (
     <div className="cat-page">
@@ -24,7 +26,7 @@ export default async function CategoriesPage({ searchParams }: PageProps) {
         title="Danh mục"
         subtitle="Tạo và sắp xếp danh mục thu/chi dùng chung khi tạo giao dịch và lập túi ngân sách."
         actions={
-          <Button href="#new-category" icon="plus">
+          <Button href="/categories/new" icon="plus">
             Thêm danh mục
           </Button>
         }
