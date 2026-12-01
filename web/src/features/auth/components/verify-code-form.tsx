@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 
 import { AdminIcon } from "@/features/admin/ui/admin-icon";
 import { OtpInput } from "@/features/auth/components/paper-fields";
@@ -28,12 +28,27 @@ export function VerifyCodeForm({ channel, destination, busy, message, cooldown, 
   /** Turnstile widget or other hidden helpers. */
   extra?: ReactNode;
 }) {
+  const expired = otpExpired(cooldown);
+  const submittedCode = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!busy) submittedCode.current = null;
+  }, [busy]);
+
+  function verifyCode(code: string) {
+    if (busy || expired) return;
+    const token = code.trim();
+    if (/^\d{6}$/.test(token)) {
+      if (submittedCode.current === token) return;
+      submittedCode.current = token;
+    }
+    onVerify(token);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || expired) return;
-    onVerify(String(new FormData(event.currentTarget).get("token") ?? "").trim());
+    verifyCode(String(new FormData(event.currentTarget).get("token") ?? ""));
   }
-  const expired = otpExpired(cooldown);
   // A message from the last action (e.g. a refused resend) wins over the expiry notice.
   const shown = message ?? (expired ? { text: OTP_EXPIRED_MESSAGE } : null);
   const changeLabel = channel === "email" ? "Đổi địa chỉ email" : "Đổi số điện thoại";
@@ -48,7 +63,7 @@ export function VerifyCodeForm({ channel, destination, busy, message, cooldown, 
       <form className="pa-form-wrap" onSubmit={submit} aria-busy={busy} aria-describedby={shown ? "verify-message" : undefined}>
         <div className="pa-code-card">
           <span className="pa-code-label" aria-hidden="true">Mã xác minh</span>
-          <OtpInput name="token" label="Mã xác minh" disabled={busy || expired} />
+          <OtpInput name="token" label="Mã xác minh" disabled={busy || expired} onComplete={verifyCode} />
         </div>
         <p className="pa-resend" aria-live="polite">
           {expired

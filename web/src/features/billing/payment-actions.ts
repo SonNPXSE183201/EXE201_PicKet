@@ -3,6 +3,7 @@
 import type { PaymentCustomer } from "@picket/domain";
 import { ApiError } from "@picket/api-client";
 import { requireApiSession } from "@/core/auth/require-api-session";
+import { invalidPromoCheckoutResult } from "./payment-feedback";
 
 // Payment calls run on the web server, not in the browser: the API only allows
 // CORS from the production origin, and the access token never has to be read
@@ -21,7 +22,7 @@ export async function checkoutPayment(
   sku: string,
   key: string,
   code?: string,
-): Promise<PaymentCustomer | { rateLimited: true }> {
+): Promise<PaymentCustomer | { rateLimited: true } | { invalidPromo: true }> {
   if (!SKU.test(sku) || !KEY.test(key) || (code !== undefined && !CODE.test(code))) {
     throw new Error("Yêu cầu thanh toán không hợp lệ.");
   }
@@ -29,7 +30,11 @@ export async function checkoutPayment(
   try {
     return await api.paymentCheckout(accessToken, sku, key, code);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 429) return { rateLimited: true };
+    if (error instanceof ApiError) {
+      if (error.status === 429) return { rateLimited: true };
+      const invalidPromo = invalidPromoCheckoutResult(error.status, code);
+      if (invalidPromo) return invalidPromo;
+    }
     throw error;
   }
 }

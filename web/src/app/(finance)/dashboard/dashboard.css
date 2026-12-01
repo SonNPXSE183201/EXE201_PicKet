@@ -421,6 +421,7 @@
 
 @media (max-width: 768px) {
   .dsh-page-header {
+    align-items: flex-start;
     margin-top: 4px;
   }
   .dsh-page-header .uk-page-actions {

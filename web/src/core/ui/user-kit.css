@@ -787,8 +787,10 @@
 }
 
 @media (max-width: 768px) {
+  /* Page CSS often centres its header row; on phones the column must stay
+     left-aligned or the title drifts to the middle. */
   .uk-page-header {
-    align-items: flex-start;
+    align-items: stretch !important;
     flex-direction: column;
     gap: 14px;
     margin: 4px 0 20px;

@@ -134,7 +134,17 @@
 .pa-code-card .pa-otp { gap: 12px; }
 .pa-code-card .pa-otp input { width: 60px; height: 64px; border: 1px solid transparent; border-radius: 14px; background: var(--pa-surface); font-size: 25px; line-height: 35px; }
 .pa-code-card .pa-otp input:placeholder-shown { background: var(--pa-surface); border-color: transparent; }
-.pa-code-card .pa-otp input:focus { border: 1px solid var(--pa-mauve); background: #fff; box-shadow: none; }
+.pa-code-card .pa-otp input:focus { border: 1px solid var(--pa-mauve); background: var(--pa-surface); box-shadow: none; }
+.pa-code-card .pa-otp input::selection { background: var(--pa-mauve); color: #fff; }
+.pa-code-card .pa-otp input:-webkit-autofill,
+.pa-code-card .pa-otp input:-webkit-autofill:hover,
+.pa-code-card .pa-otp input:-webkit-autofill:focus,
+.pa-code-card .pa-otp input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--pa-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--pa-surface) inset;
+  box-shadow: 0 0 0 1000px var(--pa-surface) inset;
+  caret-color: var(--pa-mauve);
+}
 .pa-resend { margin: 4px 0; text-align: center; font-size: 12px; line-height: 17px; font-weight: 600; color: var(--pa-muted); }
 .pa-resend span { margin-left: 4px; }
 .pa-resend button { margin-left: 4px; border: 0; background: none; padding: 0; font: inherit; font-weight: 800; color: var(--pa-mauve); cursor: pointer; }

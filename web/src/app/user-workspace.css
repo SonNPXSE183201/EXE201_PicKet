@@ -1030,6 +1030,23 @@
   box-shadow: 0 0 0 3px rgb(121 50 104 / 12%);
 }
 
+/* Theme-aware promo input inside payment dialogs; beats the workspace-wide form reset. */
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input) {
+  border-color: var(--line);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input):focus {
+  border-color: var(--mauve);
+  background-color: var(--paper);
+  outline: 3px solid color-mix(in srgb, var(--mauve) 15%, transparent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.workspace-user .payment-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not(.workspace-global-search-input):not(.uk-input)[aria-invalid="true"] {
+  border-color: var(--expense);
+}
+
 .workspace-user button:focus-visible,
 .workspace-user a:focus-visible {
   outline: 3px solid rgb(121 50 104 / 35%);
