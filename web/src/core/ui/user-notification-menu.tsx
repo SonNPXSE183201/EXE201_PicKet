@@ -110,42 +110,42 @@ export function UserNotificationMenu() {
   return (
     <details
       ref={menu}
-      className="workspace-notifications-menu"
+      className="ap-notifications"
       onToggle={() => {
         if (menu.current?.open) void loadRows();
       }}
     >
       <summary
-        className="workspace-notifications-trigger"
+        className="ap-icon-btn"
         aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
       >
         <Icon name="bell" />
         {unread > 0 && (
-          <span className="workspace-notification-count" aria-hidden="true">
+          <span className="ap-notification-count" aria-hidden="true">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </summary>
-      <section className="workspace-notification-panel" aria-label="Thông báo">
+      <section className="ap-notification-panel" aria-label="Thông báo">
         <header>
           <div>
             <b>Thông báo</b>
             <small>{statusLabel}</small>
           </div>
-          <span className="workspace-notification-route">PicKet</span>
+          <span className="ap-notification-route">PicKet</span>
         </header>
-        <div className="workspace-notification-list" aria-busy={loading}>
+        <div className="ap-notification-list" aria-busy={loading}>
           {loading ? (
-            <p className="workspace-notification-state" role="status">Đang tải thông báo…</p>
+            <p className="ap-notification-empty user-notification-state" role="status">Đang tải thông báo…</p>
           ) : loadError ? (
-            <div className="workspace-notification-state" role="status">
+            <div className="user-notification-state" role="status">
               <p>Không tải được thông báo.</p>
               <button type="button" onClick={() => void loadRows()}>Thử lại</button>
             </div>
           ) : loaded && rows.length ? (
             <>
               {hasPartialData && (
-                <p className="workspace-notification-partial" role="status">
+                <p className="user-notification-partial" role="status">
                   Một số nguồn thông báo chưa tải được.
                 </p>
               )}
@@ -154,12 +154,12 @@ export function UserNotificationMenu() {
                 return (
                   <button
                     type="button"
-                    className={`workspace-notification-item${read ? " is-read" : ""}`}
+                    className={`ap-notification-item${read ? " is-read" : ""}`}
                     key={row.id}
                     onClick={() => visit(row)}
                   >
-                    <span className={`workspace-notification-dot${read ? " is-read" : ""}`} aria-hidden="true" />
-                    <span className="workspace-notification-copy">
+                    <span className={`ap-notification-dot${read ? " is-read" : ""}`} aria-hidden="true" />
+                    <span className="ap-notification-copy">
                       <b>{row.title}</b>
                       <small>{row.body || notificationKindLabel(row.kind)}</small>
                       <time dateTime={row.date}>{formatNotificationDate(row.date)}</time>
@@ -170,14 +170,14 @@ export function UserNotificationMenu() {
               })}
             </>
           ) : loaded ? (
-            <p className="workspace-notification-state" role="status">
+            <p className="ap-notification-empty user-notification-state" role="status">
               Chưa có thông báo mới.
             </p>
           ) : null}
         </div>
         <button
           type="button"
-          className="workspace-notification-all"
+          className="ap-notification-all"
           onClick={() => {
             menu.current?.removeAttribute("open");
             router.push("/notifications");

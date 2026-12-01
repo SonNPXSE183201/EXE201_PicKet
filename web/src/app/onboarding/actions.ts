@@ -1,36 +1,49 @@
 "use server";
 
+import { ApiError } from "@picket/api-client";
 import type { CompleteOnboardingRequest } from "@picket/domain";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
 
-const allowedCurrencies = new Set(["VND", "USD"]);
+import { validateOnboardingRequest } from "./onboarding-validation";
 
-export async function completeOnboarding(request: CompleteOnboardingRequest) {
+export type CompleteOnboardingActionResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+export async function completeOnboarding(
+  request: CompleteOnboardingRequest,
+): Promise<CompleteOnboardingActionResult> {
   // The session client's fetch invalidates this session's cached finance reads
   // (including GET /v1/me) after a write. A plain client would leave the cached
   // onboardingCompleted=false profile in place, so /dashboard would bounce the
   // user back to /onboarding until the cache expired.
   const { api, accessToken } = await requireApiSession();
-  const valid =
-    request.displayName.trim().length > 0 &&
-    request.displayName.trim().length <= 120 &&
-    request.persona.trim().length > 0 &&
-    request.persona.trim().length <= 80 &&
-    request.goal.trim().length > 0 &&
-    request.goal.trim().length <= 120 &&
-    request.walletName.trim().length > 0 &&
-    request.walletName.trim().length <= 80 &&
-    allowedCurrencies.has(request.currencyCode) &&
-    Number.isSafeInteger(request.openingBalance) &&
-    Math.abs(request.openingBalance) <= 9_000_000_000_000;
-  if (!valid) throw new Error("Thông tin onboarding chưa hợp lệ.");
 
-  await api.completeOnboarding(accessToken, {
-    ...request,
-    displayName: request.displayName.trim(),
-    walletName: request.walletName.trim(),
-  });
-  redirect("/dashboard");
+  const validation = validateOnboardingRequest(request);
+  if (!validation.ok) {
+    return { ok: false, message: validation.message };
+  }
+
+  try {
+    await api.completeOnboarding(accessToken, validation.value);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status >= 400 && error.status < 500) {
+        return {
+          ok: false,
+          message: "Thông tin thiết lập chưa hợp lệ. Vui lòng kiểm tra lại.",
+        };
+      }
+    }
+    return {
+      ok: false,
+      message: "Chưa tạo được hồ sơ. Kiểm tra kết nối và thử lại.",
+    };
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/onboarding");
+  return { ok: true };
 }
