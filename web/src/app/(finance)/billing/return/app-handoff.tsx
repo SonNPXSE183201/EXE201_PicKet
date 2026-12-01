@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { Notice, PageHeader, PaperCard } from "@/core/ui/kit";
 
 const APP_SCHEME = "com.picket.mobile";
 
@@ -10,10 +11,9 @@ export function AppHandoff({ orderId }: { orderId: string }) {
     window.location.replace(target);
   }, [target]);
   return (
-    <>
-      <h1>Đang quay lại ứng dụng PicKet…</h1>
-      <p>Ứng dụng sẽ kiểm tra thanh toán và cập nhật gói của bạn.</p>
-      <a className="button" href={target}>Mở ứng dụng PicKet</a>
-    </>
+    <div className="bill-return">
+      <PageHeader title="Đang quay lại ứng dụng PicKet…" subtitle="Ứng dụng sẽ kiểm tra thanh toán và cập nhật gói của bạn." />
+      <PaperCard className="bill-return-info"><Notice tone="neutral">Nếu PicKet chưa tự mở, dùng nút bên dưới để quay lại ứng dụng.</Notice><a className="uk-button uk-button-primary" href={target}>Mở ứng dụng PicKet</a></PaperCard>
+    </div>
   );
 }

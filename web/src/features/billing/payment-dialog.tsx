@@ -10,6 +10,7 @@ import {
 } from "@picket/domain";
 import { Icon } from "@/core/ui/workspace-icon";
 import { TIER_NAMES, periodLabel, vietQrTransferContent, type CatalogPlan } from "./billing-plans";
+import { pendingPaymentCheckMessage } from "./payment-feedback";
 
 /**
  * A modal `<dialog>`: everything behind it is inert. Escape and backdrop clicks
@@ -52,14 +53,18 @@ export function ConfirmPaymentDialog({
   plan,
   busy,
   error,
+  promoError,
   replacesOpenLink,
+  onPromoChange,
   onBack,
   onConfirm,
 }: {
   plan: CatalogPlan;
   busy: boolean;
   error: string;
+  promoError: string;
   replacesOpenLink: boolean;
+  onPromoChange: () => void;
   onBack: () => void;
   onConfirm: (code: string | undefined) => void;
 }) {
@@ -99,14 +104,19 @@ export function ConfirmPaymentDialog({
         <span>Mã ưu đãi (nếu có)</span>
         <input
           value={code}
-          onChange={(event) => setCode(event.target.value.toUpperCase().trim())}
+          onChange={(event) => {
+            setCode(event.target.value.toUpperCase().trim());
+            onPromoChange();
+          }}
           maxLength={32}
           autoComplete="off"
-          aria-invalid={!validCode}
+          aria-invalid={!validCode || !!promoError}
+          aria-describedby={!validCode ? "payment-code-format-error" : promoError ? "payment-code-error" : undefined}
           placeholder="VD: PICKET10"
         />
         {code && validCode ? <small>Giá sau mã ưu đãi hiển thị cùng mã QR.</small> : null}
-        {!validCode ? <small role="alert">Mã gồm 3–32 ký tự chữ, số, gạch dưới hoặc gạch ngang.</small> : null}
+        {!validCode ? <small id="payment-code-format-error" role="alert">Mã gồm 3–32 ký tự chữ, số, gạch dưới hoặc gạch ngang.</small> : null}
+        {validCode && promoError ? <small id="payment-code-error" role="alert">{promoError}</small> : null}
       </label>
       <label className="payment-agree">
         <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
@@ -178,15 +188,22 @@ export function QrPaymentDialog({
   now: number;
   busy: boolean;
   error: string;
-  onCheck: () => void;
+  onCheck: () => Promise<PaymentOrder | null>;
   onCancel: () => void;
   onClose: () => void;
 }) {
   const [acting, setActing] = useState<"cancel" | "check">("check");
+  const [checkMessage, setCheckMessage] = useState("");
   const qrSrc = useQrImage(order.qr_code);
   const transferContent = vietQrTransferContent(order.qr_code);
   const phase = paymentOrderPhase(order, now);
   const tierName = TIER_NAMES[order.tier];
+  async function checkPayment() {
+    setActing("check");
+    setCheckMessage("");
+    const checkedOrder = await onCheck();
+    if (checkedOrder) setCheckMessage(pendingPaymentCheckMessage(checkedOrder) ?? "");
+  }
   if (phase === "paid") {
     return (
       <ModalDialog labelledBy="payment-qr-title" onClose={onClose}>
@@ -270,6 +287,7 @@ export function QrPaymentDialog({
         ) : null}
       </p>
       {error ? <p className="payment-dialog-error" role="alert">{error}</p> : null}
+      {checkMessage ? <p className="payment-check-status" role="status" aria-live="polite">{checkMessage}</p> : null}
       <div className="payment-dialog-actions payment-qr-actions">
         <button
           type="button"
@@ -286,10 +304,7 @@ export function QrPaymentDialog({
           type="button"
           className="button primary"
           disabled={busy}
-          onClick={() => {
-            setActing("check");
-            onCheck();
-          }}
+          onClick={() => void checkPayment()}
         >
           {busy && acting === "check" ? "Đang kiểm tra…" : "Kiểm tra thanh toán"}
         </button>

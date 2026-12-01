@@ -1,7 +1,8 @@
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { FinancePageHeader } from "../finance-ui";
+import { Button, PageHeader } from "@/core/ui/kit";
 import { CaptureForm } from "./capture-form";
 import { vietnamDate } from "@/core/finance/overview";
+import "./capture.css";
 export default async function CapturePage({
   searchParams,
 }: {
@@ -17,12 +18,14 @@ export default async function CapturePage({
       ? date
       : vietnamDate(new Date().toISOString());
   return (
-    <>
-      <FinancePageHeader
+    <div className="capture-page">
+      <PageHeader
+        eyebrow="Hóa đơn & chứng từ"
         title="Lưu hóa đơn"
-        description="Chụp hoặc chọn ảnh, kiểm tra nội dung rồi lưu vào bộ sưu tập riêng của bạn."
+        subtitle="Chụp hoặc chọn ảnh, kiểm tra nội dung rồi lưu vào bộ sưu tập riêng của bạn."
+        actions={<Button href="/receipts" variant="secondary">Về hóa đơn</Button>}
       />
       <CaptureForm owner={String(claims.sub)} initialDate={initialDate} />
-    </>
+    </div>
   );
 }

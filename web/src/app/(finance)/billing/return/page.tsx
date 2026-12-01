@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { PaymentPanel } from "@/features/billing/payment-panel";
 import { tierOf } from "@/features/billing/billing-plans";
 import { AppHandoff } from "./app-handoff";
+import { Button, Notice, PageHeader, PaperCard } from "@/core/ui/kit";
+import "../billing.css";
 
 const ORDER_ID = /^[a-f0-9-]{36}$/i;
 
@@ -21,14 +22,14 @@ export default async function PaymentReturn({
     api.currentEntitlements(accessToken),
   ]);
   return (
-    <>
-      <h1>Kết quả thanh toán</h1>
-      <p>
-        Hệ thống đang kiểm tra giao dịch với nhà cung cấp và sẽ cập nhật gói
-        {entitlements.tier !== "free" ? ` ${entitlements.tier.toUpperCase()}` : ""} của bạn.
-      </p>
+    <div className="bill-return">
+      <PageHeader eyebrow="Picket Pro" title="Kết quả thanh toán" subtitle="Đang kiểm tra giao dịch với nhà cung cấp." />
+      <PaperCard className="bill-return-info">
+        <Notice tone="warning">Gói {entitlements.tier !== "free" ? entitlements.tier.toUpperCase() : "của bạn"} sẽ được cập nhật sau khi nhà cung cấp xác nhận.</Notice>
+        <p>Không tạo đơn mới nếu giao dịch đang chờ xử lý. Bạn có thể kiểm tra trạng thái bên dưới.</p>
+      </PaperCard>
       <PaymentPanel initial={data} tier={tierOf(entitlements.tier)} autoVerifyId={id} showPlans={false} />
-      <Link href="/billing">Về gói của bạn</Link>
-    </>
+      <Button href="/billing" variant="secondary">Về gói của bạn</Button>
+    </div>
   );
 }

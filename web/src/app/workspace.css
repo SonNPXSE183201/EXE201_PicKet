@@ -175,8 +175,7 @@ textarea:focus-visible {
   background: var(--cream);
   padding: 32px 20px;
 }
-.auth-card,
-.onboarding-card {
+.auth-card {
   box-shadow: none;
   border: 0;
   border-radius: 28px;

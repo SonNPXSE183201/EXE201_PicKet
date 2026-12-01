@@ -24,6 +24,7 @@ import {
 import { PaymentPhaseIcon } from "./payment-phase-icon";
 import { ConfirmPaymentDialog, QrPaymentDialog } from "./payment-dialog";
 import { checkoutPayment, paymentOrderAction, readPaymentOrder } from "./payment-actions";
+import { INVALID_PROMO_MESSAGE } from "./payment-feedback";
 import "./payment-panel.css";
 
 const POLL_MS = 4000;
@@ -31,6 +32,7 @@ const ERROR_TEXT = "Không thể cập nhật thanh toán. Vui lòng thử lại
 const RATE_LIMIT_TEXT = "Bạn đã tạo quá nhiều mã thanh toán. Vui lòng thử lại sau ít phút hoặc dùng lại mã đang chờ.";
 
 class RateLimitedError extends Error {}
+class InvalidPromoError extends Error {}
 
 const PHASE_TONE = {
   pending: "warning",
@@ -57,6 +59,7 @@ export function PaymentPanel({
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [promoError, setPromoError] = useState("");
   const [cadence, setCadence] = useState<Cadence>("monthly");
   const [confirmPlan, setConfirmPlan] = useState<CatalogPlan | null>(null);
   const [qrOrderId, setQrOrderId] = useState<string | null>(null);
@@ -86,7 +89,11 @@ export function PaymentPanel({
         router.refresh();
         return next;
       } catch (cause) {
-        setError(cause instanceof RateLimitedError ? RATE_LIMIT_TEXT : ERROR_TEXT);
+        if (cause instanceof InvalidPromoError) {
+          setPromoError(INVALID_PROMO_MESSAGE);
+        } else {
+          setError(cause instanceof RateLimitedError ? RATE_LIMIT_TEXT : ERROR_TEXT);
+        }
         return null;
       } finally {
         inFlight.current = false;
@@ -142,6 +149,7 @@ export function PaymentPanel({
   const hasYearly = data.catalog.some((plan) => plan.months === 12);
 
   async function checkout(plan: CatalogPlan, promo: string | undefined) {
+    setPromoError("");
     // The same plan at the same price still has a live code: show it again
     // instead of opening another PayOS link.
     const reusable = promo
@@ -165,6 +173,7 @@ export function PaymentPanel({
       keys.current.set(scope, key);
       return checkoutPayment(plan.sku, key, promo).then((result) => {
         if ("rateLimited" in result) throw new RateLimitedError();
+        if ("invalidPromo" in result) throw new InvalidPromoError();
         // Each successful purchase gets a fresh key (new orderCode).
         keys.current.delete(scope);
         return result;
@@ -241,6 +250,7 @@ export function PaymentPanel({
                     disabled={busy || paid}
                     onClick={() => {
                       setError("");
+                      setPromoError("");
                       setConfirmPlan(plan);
                     }}
                   >
@@ -308,9 +318,12 @@ export function PaymentPanel({
           plan={confirmPlan}
           busy={busy}
           error={error}
+          promoError={promoError}
           replacesOpenLink={Boolean(open)}
+          onPromoChange={() => setPromoError("")}
           onBack={() => {
             setError("");
+            setPromoError("");
             setConfirmPlan(null);
           }}
           onConfirm={(promo) => void checkout(confirmPlan, promo)}
@@ -323,7 +336,10 @@ export function PaymentPanel({
           now={now}
           busy={busy}
           error={error}
-          onCheck={() => void run(() => paymentOrderAction(qrOrder.id, "refresh"))}
+          onCheck={async () => {
+            const next = await run(() => paymentOrderAction(qrOrder.id, "refresh"));
+            return next?.orders.find((order) => order.id === qrOrder.id) ?? null;
+          }}
           onCancel={() =>
             void run(() => paymentOrderAction(qrOrder.id, "cancel")).then((next) => {
               if (next) setQrOrderId(null);

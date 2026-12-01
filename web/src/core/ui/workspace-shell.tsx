@@ -9,6 +9,8 @@ import { Icon } from "./workspace-icon";
 import { UserNotificationMenu } from "./user-notification-menu";
 import { AdminWorkspaceShell } from "@/features/admin/components/admin-workspace-shell";
 import type { AdminNotice } from "@/features/admin/components/admin-notification-menu";
+import "@/features/admin/ui/admin-paper.css";
+import "./user-shell.css";
 
 type UserLink = readonly [href: string, label: string, icon: string];
 
@@ -18,47 +20,79 @@ const learningEnabled = process.env.NEXT_PUBLIC_LEARNING_ENABLED === "true" || p
 const overviewLink: UserLink = ["/dashboard", "Tổng quan", "home"];
 const userGroups: { title: string; links: UserLink[] }[] = [
   {
-    title: "TIỀN CỦA TÔI",
+    title: "Tiền của tôi",
     links: [
       ["/transactions", "Giao dịch", "receipt"],
       ["/accounts", "Ví & tài khoản", "wallet"],
-      ["/budgets", "Túi ngân sách", "wallet"],
-      ["/planning", "Kế hoạch", "calendar"],
+      ["/transactions/transfer", "Chuyển tiền", "transfer"],
+      ["/reconcile", "Đối soát số dư", "list"],
     ],
   },
   {
-    title: "QUẢN LÝ",
+    title: "Hoá đơn",
     links: [
-      ["/receipts", "Hóa đơn", "receipt"],
-      ["/subscriptions", "Giao dịch định kỳ", "calendar"],
-      ["/categories", "Danh mục", "grid"],
-      ["/keepsakes", "Kỷ niệm", "heart"],
+      ["/capture", "Lưu hoá đơn mới", "camera"],
+      ["/receipts", "Hoá đơn đã lưu", "receipt"],
+      ["/review-inbox", "Cần kiểm tra", "alert"],
+      ["/bills", "Kỳ thanh toán", "calendar"],
     ],
   },
-  { title: "BÁO CÁO", links: [["/insights", "Thống kê", "chart"], ["/forecast", "Dự báo", "chart"]] },
-  ...(learningEnabled ? [{ title: "HỌC TẬP", links: [["/learning", "Học tài chính", "book"] as UserLink] }] : []),
-  { title: "TÀI KHOẢN", links: [["/profile", "Cài đặt", "person"]] },
+  {
+    title: "Kế hoạch",
+    links: [
+      ["/budgets", "Túi ngân sách", "wallet"],
+      ["/planning", "Kế hoạch tháng", "calendar"],
+      ["/subscriptions", "Giao dịch định kỳ", "calendar"],
+      ["/forecast", "Dự báo", "chart"],
+    ],
+  },
+  {
+    title: "Báo cáo",
+    links: [
+      ["/insights", "Thống kê", "chart"],
+      ["/insights/weekly", "Tổng kết tuần", "calendar"],
+      ["/insights/balance", "Quan sát số dư", "trendUp"],
+      ["/keepsakes", "Kỷ niệm", "heart"],
+      ["/notifications", "Thông báo", "bell"],
+    ],
+  },
+  {
+    title: "Quản lý",
+    links: [
+      ["/categories", "Danh mục", "grid"],
+      ["/transactions/bulk", "Quản lý nhiều giao dịch", "list"],
+      ["/sync-conflicts", "Kiểm tra đồng bộ", "bolt"],
+    ],
+  },
+  ...(learningEnabled ? [{ title: "Học tập", links: [["/learning", "Học tài chính", "book"] as UserLink] }] : []),
+  {
+    title: "Tài khoản",
+    links: [
+      ["/profile", "Cài đặt", "person"],
+      ["/billing", "Gói sử dụng", "wallet"],
+      ["/security/pin", "Đăng nhập nhanh bằng PIN", "lock"],
+      ["/data", "Sao lưu & dữ liệu", "download"],
+      ["/help", "Quyền riêng tư & trợ giúp", "help"],
+    ],
+  },
 ];
+const userLinks = [overviewLink, ...userGroups.flatMap((group) => group.links)];
 
-const accountLinks = [
-  ["/capture", "Lưu hóa đơn mới", "receipt"],
-  ["/review-inbox", "Các mục cần kiểm tra", "receipt"],
-  ["/bills", "Kỳ thanh toán", "calendar"],
-  ["/transactions/transfer", "Chuyển tiền", "transfer"],
-  ["/reconcile", "Đối soát số dư ví", "wallet"],
-  ["/security/pin", "Đăng nhập nhanh bằng PIN", "shield"],
-  ["/billing", "Gói sử dụng", "shield"],
-  ["/data", "Sao lưu & dữ liệu", "shield"],
-  ["/transactions/bulk", "Quản lý nhiều giao dịch", "receipt"],
-  ["/sync-conflicts", "Kiểm tra đồng bộ", "transfer"],
-  ["/help", "Quyền riêng tư & trợ giúp", "shield"],
-] as const;
+function matchesUserRoute(pathname: string, href: string) {
+  return pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
+}
+
+function findActiveUserLink(pathname: string) {
+  return userLinks
+    .filter(([href]) => matchesUserRoute(pathname, href))
+    .sort((left, right) => right[0].length - left[0].length)[0];
+}
 
 export { Icon } from "./workspace-icon";
 
 function NavigationPending() {
   const { pending } = useLinkStatus();
-  return <span className={`navigation-pending${pending ? " is-pending" : ""}`} aria-hidden="true" />;
+  return <span className={`ap-nav-pending${pending ? " is-pending" : ""}`} aria-hidden="true" />;
 }
 
 function UserNavLink({
@@ -78,6 +112,7 @@ function UserNavLink({
   const warm = () => setIntent(true);
   return (
     <Link
+      className="ap-nav-item"
       href={href}
       prefetch={intent ? true : null}
       aria-current={current ? "page" : undefined}
@@ -93,16 +128,25 @@ function UserNavLink({
   );
 }
 
+function formatPlanLabel(plan?: "free" | "plus" | "pro" | null) {
+  if (plan === "pro") return "Gói Pro";
+  if (plan === "plus") return "Gói Plus";
+  if (plan === "free") return "Gói Miễn phí";
+  return null;
+}
+
 function StandardWorkspaceShell({
   children,
   userEmail,
   userName,
   userAvatar,
+  userPlan,
 }: {
   children: ReactNode;
   userEmail?: string | null;
   userName?: string | null;
   userAvatar?: string | null;
+  userPlan?: "free" | "plus" | "pro" | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -123,9 +167,7 @@ function StandardWorkspaceShell({
     setMobileSearchOpen(false);
   }
 
-  const isActive = (href: string) =>
-    pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
-  const activeLink = [overviewLink, ...userGroups.flatMap((group) => group.links)].find(([href]) => isActive(href));
+  const activeLink = findActiveUserLink(pathname);
   const pageLabel = activeLink?.[1] ?? "Không gian cá nhân";
   const initial = (userName?.trim().slice(0, 1) || userEmail?.trim().slice(0, 1) || "P").toLocaleUpperCase("vi-VN");
 
@@ -153,7 +195,10 @@ function StandardWorkspaceShell({
       if (!items?.length) return;
       const first = items[0];
       const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!drawer?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -213,7 +258,7 @@ function StandardWorkspaceShell({
 
   const closeDrawer = () => {
     setDrawerOpen(false);
-    menuButtonRef.current?.focus();
+    if (isMobileViewport) menuButtonRef.current?.focus();
   };
   const navigateFilter = (event: FormEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
@@ -237,52 +282,48 @@ function StandardWorkspaceShell({
       href={href}
       label={label}
       icon={icon}
-      current={isActive(href)}
+      current={activeLink?.[0] === href}
       onNavigate={closeDrawer}
     />
   );
 
   return (
-    <div className={`workspace workspace-user${pathname === "/dashboard" ? " is-dashboard" : ""}${drawerOpen ? " is-drawer-open" : ""}`} onSubmit={navigateFilter}>
-      <a className="skip-link" href="#workspace-content">Bỏ qua điều hướng</a>
-      <div className="workspace-route-progress" aria-hidden="true" />
+    <div className={`workspace workspace-user user-shell ap-shell${pathname === "/dashboard" ? " is-dashboard" : ""}${drawerOpen ? " is-menu-open" : ""}`} onSubmit={navigateFilter}>
+      <a className="ap-root ap-skip" href="#workspace-content">Bỏ qua điều hướng</a>
+      <div className="ap-root ap-route-progress" role="progressbar" aria-hidden="true" aria-label="Đang tải dữ liệu" />
       <button
-        className="workspace-scrim"
+        className="ap-scrim user-shell-scrim"
         type="button"
         aria-label="Đóng điều hướng"
+        aria-hidden={!drawerOpen}
         tabIndex={drawerOpen ? 0 : -1}
         onClick={closeDrawer}
       />
       <aside
         ref={sidebarRef}
-        className="workspace-sidebar"
+        className="ap-root ap-sidebar user-sidebar"
         id="workspace-sidebar"
         aria-hidden={isMobileViewport && !drawerOpen ? true : undefined}
         aria-label="Điều hướng cá nhân"
       >
-        <div className="workspace-sidebar-heading">
-          <Link className="brand workspace-brand" href="/dashboard" onClick={closeDrawer}>
-            <Image src="/picket-logo-192.png" alt="" width={40} height={40} />
-            <span>PicKet<small>KHÔNG GIAN CÁ NHÂN</small></span>
-          </Link>
-          <button className="workspace-drawer-close" type="button" aria-label="Đóng menu" onClick={closeDrawer}>
-            <Icon name="close" />
-          </button>
-        </div>
-        <nav className="workspace-user-nav" aria-label="Tài chính cá nhân">
-          <p className="workspace-nav-label">QUẢN LÝ ỨNG DỤNG</p>
+        <Link className="ap-brand" href="/dashboard" onClick={closeDrawer}>
+          <span className="ap-coin"><img src="/picket-logo-192.png" alt="" width={30} height={30} /></span>
+          <span><strong>PicKet</strong><small>Không gian cá nhân</small></span>
+        </Link>
+        <p className="ap-nav-label">KHÔNG GIAN CÁ NHÂN</p>
+        <nav className="ap-nav" aria-label="Tài chính cá nhân">
           <UserNavLink
             href={overviewLink[0]}
             label={overviewLink[1]}
             icon={overviewLink[2]}
-            current={isActive(overviewLink[0])}
+            current={activeLink?.[0] === overviewLink[0]}
             onNavigate={closeDrawer}
           />
           {userGroups.map((group) => (
             <details
-              className="workspace-nav-group"
+              className="ap-nav-group"
               key={group.title}
-              open={group.links.some(([href]) => isActive(href)) || undefined}
+              open={group.links.some(([href]) => href === activeLink?.[0]) || undefined}
             >
               <summary>
                 {group.title}
@@ -292,13 +333,17 @@ function StandardWorkspaceShell({
             </details>
           ))}
         </nav>
+        <div className="ap-security user-sync-status" role="status" aria-label="Trạng thái đồng bộ">
+          <p><span className="ap-dot" />Đã đồng bộ</p>
+          <small>Cập nhật vừa xong</small>
+        </div>
       </aside>
 
-      <div className="workspace-body">
-        <header className="workspace-topbar">
+      <div className="workspace-body ap-main">
+        <header className="ap-root ap-topbar user-topbar">
           <button
             ref={menuButtonRef}
-            className="workspace-drawer-toggle"
+            className="ap-icon-btn ap-menu-toggle"
             type="button"
             aria-controls="workspace-sidebar"
             aria-expanded={drawerOpen}
@@ -307,29 +352,32 @@ function StandardWorkspaceShell({
           >
             <Icon name={drawerOpen ? "close" : "menu"} />
           </button>
-          <p className="workspace-breadcrumb"><span>PicKet</span><span aria-hidden="true">/</span><strong>{pageLabel}</strong></p>
-          <button
-            className="workspace-mobile-search-toggle"
-            type="button"
-            aria-label={mobileSearchOpen ? "Đóng tìm kiếm" : "Mở tìm kiếm"}
-            aria-expanded={mobileSearchOpen}
-            onClick={() => setMobileSearchOpen((open) => !open)}
-          >
+          <div className="ap-context">
+            <span>PicKet /</span>
+            <h1>{pageLabel}</h1>
+          </div>
+          <form action="/transactions" className={`ap-search user-search${mobileSearchOpen ? " is-open" : ""}`} role="search">
             <Icon name="search" />
-          </button>
-          <form action="/transactions" className={`workspace-global-search${mobileSearchOpen ? " is-open" : ""}`} role="search">
-            <Icon name="search" />
-            <input className="workspace-global-search-input" ref={mobileSearchRef} name="q" type="search" placeholder="Tìm kiếm..." aria-label="Tìm giao dịch" maxLength={160} />
-            <kbd className="workspace-search-shortcut" aria-hidden="true">/</kbd>
-            <button className="workspace-mobile-search-close" type="button" aria-label="Đóng tìm kiếm" onClick={() => setMobileSearchOpen(false)}>
+            <input className="user-search-input" ref={mobileSearchRef} name="q" type="search" placeholder="Tìm kiếm..." aria-label="Tìm giao dịch" maxLength={160} />
+            <kbd className="ap-kbd" aria-hidden="true">/</kbd>
+            <button className="user-mobile-search-close" type="button" aria-label="Đóng tìm kiếm" onClick={() => setMobileSearchOpen(false)}>
               <Icon name="close" />
             </button>
           </form>
-          <div className="workspace-account-actions">
+          <div className="ap-topbar-actions user-account-actions">
+            <button
+              className="ap-icon-btn user-mobile-search-toggle"
+              type="button"
+              aria-label={mobileSearchOpen ? "Đóng tìm kiếm" : "Mở tìm kiếm"}
+              aria-expanded={mobileSearchOpen}
+              onClick={() => setMobileSearchOpen((open) => !open)}
+            >
+              <Icon name="search" />
+            </button>
             <UserNotificationMenu />
             <details
               ref={menuRef}
-              className="workspace-account-menu"
+              className="ap-account user-account"
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.currentTarget.open = false;
@@ -337,51 +385,70 @@ function StandardWorkspaceShell({
                 }
               }}
             >
-              <summary className="workspace-avatar" aria-label="Mở menu tài khoản" aria-haspopup="menu">
+              <summary aria-label="Mở menu tài khoản">
                 {userAvatar ? (
-                  <img src={userAvatar} alt="" referrerPolicy="no-referrer" />
+                  <Image src={userAvatar} alt="" width={40} height={40} unoptimized referrerPolicy="no-referrer" />
                 ) : (
-                  <span>{initial}</span>
+                  <span className="ap-avatar">{initial}</span>
                 )}
                 <Icon name="chevronDown" />
               </summary>
-              <div className="workspace-account-popover">
-                <div className="workspace-account-identity">
-                  <span className="workspace-avatar-large" aria-hidden="true">{initial}</span>
+              <div className="ap-account-panel user-account-panel">
+                <div className="user-account-identity">
+                  {userAvatar ? (
+                    <Image
+                      className="user-account-avatar-img"
+                      src={userAvatar}
+                      alt=""
+                      width={48}
+                      height={48}
+                      unoptimized
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="ap-avatar" aria-hidden="true">{initial}</span>
+                  )}
                   <div>
-                    <strong>{userName || "Tài khoản PicKet"}</strong>
+                    <div className="user-account-name-row">
+                      <strong>{userName || "Tài khoản PicKet"}</strong>
+                      {formatPlanLabel(userPlan) ? (
+                        <span className={`user-plan-badge is-${userPlan}`}>
+                          {formatPlanLabel(userPlan)}
+                        </span>
+                      ) : null}
+                    </div>
                     {userEmail ? <small>{userEmail}</small> : null}
                   </div>
                 </div>
-                <Link className="workspace-profile-link" href="/profile" onClick={() => menuRef.current?.removeAttribute("open")}>
-                  Thông tin cá nhân
+                <Link href="/profile" aria-current={activeLink?.[0] === "/profile" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
+                  <Icon name="person" />Cài đặt
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
                 </Link>
-                <p className="account-menu-heading">Tiện ích</p>
-                <nav aria-label="Tiện ích tài khoản">
-                  {accountLinks.map(([href, label, icon]) => (
-                    <Link
-                      key={href}
-                      href={href}
-                      aria-current={pathname === href ? "page" : undefined}
-                      onClick={() => menuRef.current?.removeAttribute("open")}
-                    >
-                      <Icon name={icon} />{label}
-                    </Link>
-                  ))}
-                </nav>
-                <form action={signOut} className="workspace-signout" onSubmit={(event) => {
+                <Link href="/billing" aria-current={activeLink?.[0] === "/billing" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
+                  <Icon name="wallet" />Gói sử dụng
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
+                </Link>
+                <Link href="/help" aria-current={activeLink?.[0] === "/help" ? "page" : undefined} onClick={() => menuRef.current?.removeAttribute("open")}>
+                  <Icon name="help" />Quyền riêng tư &amp; trợ giúp
+                  <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
+                </Link>
+                <form action={signOut} onSubmit={(event) => {
                   try {
                     if (Object.keys(localStorage).some(key => key.startsWith("picket-web.reconcile.")) && !window.confirm("Có yêu cầu đối soát chưa xác nhận. Đăng xuất sẽ xóa bản tạm trên trình duyệt này. Sau khi đăng nhập lại, hãy kiểm tra giao dịch trước khi đối soát mới. Vẫn đăng xuất?")) { event.preventDefault(); return; }
                     for (const key of Object.keys(localStorage)) if (key.startsWith("picket-web.")) localStorage.removeItem(key);
                   } catch { /* Keep sign-out available when storage is blocked. */ }
                 }}>
-                  <button type="submit"><Icon name="logout" />Đăng xuất</button>
+                  <button className="user-sign-out" type="submit">
+                    <Icon name="logout" />Đăng xuất
+                    <span className="user-account-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
+                  </button>
                 </form>
+                <p className="user-account-version">PicKet Web</p>
               </div>
             </details>
           </div>
         </header>
-        <div id="workspace-content" className="workspace-content" tabIndex={-1}>{children}</div>
+        <div id="workspace-content" className="workspace-content user-shell-content" tabIndex={-1}>{children}</div>
       </div>
     </div>
   );
@@ -399,6 +466,7 @@ export function WorkspaceShell(props: {
   userEmail?: string | null;
   userName?: string | null;
   userAvatar?: string | null;
+  userPlan?: "free" | "plus" | "pro" | null;
 }) {
   return props.admin ? (
     <AdminWorkspaceShell
@@ -412,7 +480,12 @@ export function WorkspaceShell(props: {
       {props.children}
     </AdminWorkspaceShell>
   ) : (
-    <StandardWorkspaceShell userEmail={props.userEmail} userName={props.userName} userAvatar={props.userAvatar}>
+    <StandardWorkspaceShell
+      userEmail={props.userEmail}
+      userName={props.userName}
+      userAvatar={props.userAvatar}
+      userPlan={props.userPlan}
+    >
       {props.children}
     </StandardWorkspaceShell>
   );

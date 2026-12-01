@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-test('primary navigation excludes account utilities and prefetches routes', () => {
+test('workspace navigation groups user routes and keeps account menu compact', () => {
   const shell = read('src/core/ui/workspace-shell.tsx');
-  const primary = shell.split('const userGroups:')[1].split('const accountLinks')[0];
-  assert.doesNotMatch(primary, /\/data|\/notifications|\/billing/);
-  assert.match(primary, /\/profile/);
+  const navigation = shell.slice(shell.indexOf('const overviewLink:'), shell.indexOf('const userLinks ='));
+  assert.match(navigation, /\/data|\/notifications|\/billing/);
+  assert.match(navigation, /\/profile/);
+  assert.match(shell, /className="ap-nav-group"/);
   assert.match(shell, /prefetch=\{intent \? true : null\}/);
   assert.match(shell, /Mở menu tài khoản/);
   assert.match(shell, /<UserNotificationMenu/);
+  assert.doesNotMatch(shell, /const accountLinks/);
+  assert.match(shell, /<Icon name="person" \/>Cài đặt/);
+  assert.match(shell, /<Icon name="wallet" \/>Gói sử dụng/);
+  assert.match(shell, /<Icon name="help" \/>Quyền riêng tư/);
 });
 test('login uses a compact variant and short introductory copy', () => {
   const login = read('src/app/login/login-form.tsx');

@@ -7,6 +7,7 @@ import type {
 } from "@picket/domain";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/core/supabase/client";
+import { Button, Field, IconTile, Notice, PaperCard } from "@/core/ui/kit";
 import {
   decodeBase64,
   encodeBase64,
@@ -271,95 +272,40 @@ export function EncryptedBackup({ owner }: { owner: string }) {
       setBusy(false);
     }
   }
+  const messageTone = message.startsWith("Đã tạo") ? "success" : message.startsWith("Đang") ? "warning" : "danger";
   return (
-    <article className="operation-card">
-      <h2>Bản sao .picket mã hóa</h2>
-      <p>
-        Tương thích định dạng cloud đang dùng trên Expo. Mã hóa và giải mã trên
-        trình duyệt; mật khẩu không gửi đến máy chủ. Bản sao riêng trên thiết bị
-        Android cần khôi phục trong Android.
-      </p>
-      <div className="finance-form">
-        <label>
-          Mật khẩu bản sao
-          <input
-            type="password"
-            autoComplete="off"
-            minLength={12}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={busy}
-          />
-        </label>
-        <button
-          type="button"
-          className="button primary"
-          disabled={busy || password.length < 12}
-          onClick={() => void exportBackup()}
-        >
-          Tải bản sao .picket có ảnh
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy}
-          onClick={() => void exportBackup(true)}
-        >
-          Xuất giao dịch CSV
-        </button>
-        <label>
-          Chọn bản sao cloud .picket
-          <input
-            type="file"
-            accept=".picket,application/octet-stream"
-            disabled={busy}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setBackup(null);
-              setSummary(null);
-              setConfirmation("");
-            }}
-          />
-        </label>
-        <button
-          className="button secondary"
-          disabled={busy || !file || !password}
-          type="button"
-          onClick={() => void inspect()}
-        >
-          Giải mã và kiểm tra
-        </button>
-        {summary && (
-          <>
-            <p>
-              {summary.wallets} ví · {summary.entries} giao dịch ·{" "}
-              {summary.budgets} ngân sách
-            </p>
-            <label>
-              Nhập RESTORE để thay thế dữ liệu
-              <input
-                value={confirmation}
-                onChange={(e) => setConfirmation(e.target.value)}
-                autoComplete="off"
-                disabled={busy}
-              />
-            </label>
-            <button
-              type="button"
-              className="button destructive"
-              disabled={busy || confirmation !== "RESTORE"}
-              onClick={() => void restore()}
-            >
-              Khôi phục dữ liệu và ảnh
-            </button>
-          </>
-        )}
-        {message && (
-          <p role="status" className="capture-status">
-            {message}
-          </p>
-        )}
+    <PaperCard className="data-encrypted-card">
+      <div className="data-card-heading">
+        <IconTile icon="shield" tone="lilac" />
+        <div><h2>Bản sao .picket mã hóa</h2><p>Tạo bản sao riêng tư, có thể bao gồm ảnh được đính kèm. Mật khẩu được dùng ngay trên trình duyệt.</p></div>
       </div>
-    </article>
+      <div className="data-encrypted-grid">
+        <div className="data-tool-block">
+          <p className="data-tool-label">Tạo bản sao</p>
+          <Field id="encrypted-backup-password" label="Mật khẩu bản sao" helper="Ít nhất 12 ký tự. Mật khẩu không gửi đến máy chủ.">
+            <input type="password" autoComplete="new-password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy} />
+          </Field>
+          <div className="data-action-row">
+            <Button type="button" disabled={busy || password.length < 12} onClick={() => void exportBackup()}>Tải bản sao .picket có ảnh</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void exportBackup(true)}>Xuất giao dịch CSV</Button>
+          </div>
+        </div>
+        <div className="data-tool-block">
+          <p className="data-tool-label">Khôi phục bản sao</p>
+          <Field id="encrypted-backup-file" label="Chọn bản sao cloud .picket" helper="Bản sao riêng trên Android cần được khôi phục trong ứng dụng Android.">
+            <input type="file" accept=".picket,application/octet-stream" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setBackup(null); setSummary(null); setConfirmation(""); }} />
+          </Field>
+          <Button type="button" variant="secondary" disabled={busy || !file || !password} onClick={() => void inspect()}>Giải mã và kiểm tra</Button>
+          {summary ? <div className="restore-summary"><strong>File hợp lệ</strong><span>{summary.wallets} ví · {summary.entries} giao dịch · {summary.budgets} ngân sách</span></div> : null}
+          {summary ? <>
+            <Field id="encrypted-backup-confirm" label="Nhập RESTORE để thay thế dữ liệu">
+              <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" disabled={busy} />
+            </Field>
+            <Button type="button" variant="danger" disabled={busy || confirmation !== "RESTORE"} onClick={() => void restore()}>{busy ? "Đang khôi phục…" : "Khôi phục dữ liệu và ảnh"}</Button>
+          </> : null}
+        </div>
+      </div>
+      {message ? <Notice tone={messageTone}>{message}</Notice> : null}
+    </PaperCard>
   );
 }

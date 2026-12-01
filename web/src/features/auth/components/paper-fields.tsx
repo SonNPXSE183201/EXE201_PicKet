@@ -37,17 +37,27 @@ export function PasswordRow({ label = "Mật khẩu", name = "password", autoCom
 }
 
 /** Six single-digit boxes that submit as one field (`name`), with paste and arrow-key support. */
-export function OtpInput({ name, length = 6, label = "Mã xác thực", autoFocus = true, disabled = false, mask = false }: {
+export function OtpInput({ name, length = 6, label = "Mã xác thực", autoFocus = true, disabled = false, mask = false, onComplete }: {
   name: string; length?: number; label?: string; autoFocus?: boolean; disabled?: boolean;
   /** Hide the digits (PIN entry). */
   mask?: boolean;
+  onComplete?: (value: string) => void;
 }) {
   const [digits, setDigits] = useState<string[]>(() => Array(length).fill(""));
+  const digitsRef = useRef<string[]>(Array(length).fill(""));
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const fill = (start: number, text: string) => {
     const chars = text.replace(/\D/g, "").slice(0, length - start).split("");
     if (!chars.length) return;
-    setDigits((prev) => { const next = [...prev]; chars.forEach((c, i) => { next[start + i] = c; }); return next; });
+    const next = [...digitsRef.current];
+    chars.forEach((c, i) => { next[start + i] = c; });
+    digitsRef.current = next;
+    setDigits(next);
+    // OTP autofill can leave the incoming code selected in the first box as
+    // focus advances. Collapse it so the browser selection tint cannot cover
+    // the digit after React distributes the code across the six inputs.
+    refs.current[start]?.setSelectionRange(0, 0);
+    if (next.every((digit) => digit.length === 1)) onComplete?.(next.join(""));
     refs.current[Math.min(length - 1, start + chars.length)]?.focus();
   };
   return (
@@ -58,9 +68,14 @@ export function OtpInput({ name, length = 6, label = "Mã xác thực", autoFocu
           maxLength={length} aria-label={`${label} — chữ số ${i + 1}`} autoFocus={autoFocus && i === 0} disabled={disabled}
           onChange={(e) => {
             const v = e.target.value.replace(/\D/g, "");
-            if (v.length > 1) return fill(i, v);
-            setDigits((prev) => { const next = [...prev]; next[i] = v; return next; });
-            if (v) refs.current[i + 1]?.focus();
+            if (!v) {
+              const next = [...digitsRef.current];
+              next[i] = "";
+              digitsRef.current = next;
+              setDigits(next);
+              return;
+            }
+            fill(i, v);
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !d) refs.current[i - 1]?.focus();

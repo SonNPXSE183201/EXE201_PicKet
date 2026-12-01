@@ -1,0 +1,597 @@
+.acc-page {
+  min-width: 0;
+  display: grid;
+  gap: 22px;
+  padding-bottom: 32px;
+}
+
+.acc-notice-wrap {
+  min-width: 0;
+}
+
+.acc-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px 28px;
+  overflow: hidden;
+}
+
+.acc-hero-copy {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.acc-hero-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.acc-hero-amount {
+  color: var(--ink);
+  font-size: clamp(32px, 3.6vw, 42px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.acc-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.acc-hero-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.acc-hero-art {
+  width: 112px;
+  height: 112px;
+  flex: none;
+  object-fit: contain;
+}
+
+.acc-list-section {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.acc-filter-wrap {
+  min-width: 0;
+}
+
+.acc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.acc-wallet-card {
+  display: grid;
+  gap: 14px;
+  padding: 22px;
+}
+
+.acc-wallet-card.is-archived {
+  opacity: 0.78;
+}
+
+.acc-wallet-main-link {
+  display: grid;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.acc-wallet-main-link:hover h3 {
+  color: var(--mauve);
+}
+
+.acc-wallet-main-link:focus-visible {
+  outline: 2px solid var(--mauve);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.acc-wallet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.acc-wallet-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.acc-wallet-copy h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acc-wallet-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.acc-wallet-balance {
+  color: var(--ink);
+  font-size: clamp(22px, 2vw, 26px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.acc-wallet-balance.is-negative {
+  color: var(--expense);
+}
+
+.acc-wallet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.acc-wallet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.acc-wallet-link:hover {
+  color: var(--mauve);
+}
+
+.acc-wallet-link svg {
+  width: 15px;
+  height: 15px;
+}
+
+.acc-wallet-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acc-wallet-drawer {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.acc-edit-form {
+  display: grid;
+  gap: 12px;
+}
+
+.acc-edit-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.acc-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.acc-archive-form {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+
+.acc-archive-btn {
+  color: var(--expense);
+  padding-inline: 8px;
+}
+
+.acc-archive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--expense) 10%, transparent);
+}
+
+.acc-create-card {
+  display: grid;
+  gap: 18px;
+}
+
+.acc-card-anchor {
+  position: absolute;
+  top: -80px;
+}
+
+.acc-create-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.acc-create-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.acc-create-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.acc-form {
+  display: grid;
+  gap: 16px;
+}
+
+.acc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.acc-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.acc-field-span {
+  grid-column: 1 / -1;
+}
+
+.acc-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.acc-kind-tile {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.acc-kind-tile:hover {
+  border-color: var(--mauve);
+}
+
+.acc-kind-tile.is-selected {
+  border-color: var(--mauve);
+  background: color-mix(in srgb, var(--pocket-lilac) 34%, var(--paper));
+}
+
+.acc-kind-tile strong {
+  font-size: 14px;
+  font-weight: 850;
+  color: var(--ink);
+}
+
+.acc-kind-tile span {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.acc-kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.acc-new-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.acc-aside-card {
+  display: grid;
+  gap: 12px;
+}
+
+.acc-aside-art-wrap {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.acc-aside-art {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+}
+
+.acc-aside-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.acc-aside-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.acc-detail-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.95fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.acc-detail-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 26px;
+}
+
+.acc-detail-hero-main {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.acc-detail-hero-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.acc-hero-amount.is-negative {
+  color: var(--expense);
+}
+
+.acc-detail-hero-actions {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  min-width: 170px;
+}
+
+.acc-reconcile-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.acc-quick-reconcile {
+  display: grid;
+  gap: 12px;
+}
+
+.acc-quick-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.acc-quick-diff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.acc-quick-diff strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.acc-quick-diff strong.is-income {
+  color: var(--income);
+}
+
+.acc-quick-diff strong.is-expense {
+  color: var(--expense);
+}
+
+.acc-tx-card {
+  padding: 16px 22px;
+}
+
+.acc-tx-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.acc-tx-link:hover strong {
+  color: var(--mauve);
+}
+
+.acc-tx-date {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.acc-tx-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.acc-detail-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.95fr);
+  gap: 18px;
+  align-items: start;
+  scroll-margin-top: 24px;
+}
+
+.acc-edit-card,
+.acc-archive-card {
+  display: grid;
+  gap: 16px;
+}
+
+.acc-archive-box {
+  display: grid;
+  gap: 14px;
+}
+
+.acc-archive-box > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.acc-archive-confirm {
+  display: grid;
+  gap: 12px;
+}
+
+.acc-archive-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.acc-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.acc-skeleton-card {
+  display: grid;
+  gap: 14px;
+}
+
+@media (max-width: 1120px) {
+  .acc-grid,
+  .acc-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .acc-new-layout,
+  .acc-detail-top,
+  .acc-detail-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .acc-hero,
+  .acc-detail-hero {
+    padding: 20px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .acc-detail-hero-actions {
+    min-width: 0;
+  }
+
+  .acc-kind-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .acc-tx-card {
+    padding: 16px;
+  }
+
+  .acc-hero-art {
+    width: 76px;
+    height: 76px;
+  }
+
+  .acc-grid,
+  .acc-skeleton-grid,
+  .acc-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .acc-form-actions .uk-button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 390px) {
+  .acc-hero {
+    align-items: flex-start;
+  }
+
+  .acc-hero-art {
+    width: 62px;
+    height: 62px;
+  }
+
+  .acc-edit-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,8 +1,21 @@
+import { PaperCard, Skeleton } from "@/core/ui/kit";
+
 export default function Loading() {
   return (
-    <section className="finance-panel" role="status" aria-busy="true">
-      <h2>Đang tải dữ liệu của bạn…</h2>
-      <p>Chỉ một chút nữa.</p>
-    </section>
+    <PaperCard className="uk-loading-card" ariaLabel="Đang tải dữ liệu của bạn">
+      <div className="uk-loading-heading" role="status" aria-busy="true">
+        <span className="sr-only">Đang tải dữ liệu của bạn…</span>
+        <Skeleton shape="circle" />
+        <div>
+          <Skeleton width="190px" />
+          <Skeleton width="140px" />
+        </div>
+      </div>
+      <Skeleton shape="block" height="82px" />
+      <div className="uk-loading-lines" aria-hidden="true">
+        <Skeleton width="92%" />
+        <Skeleton width="68%" />
+      </div>
+    </PaperCard>
   );
 }
