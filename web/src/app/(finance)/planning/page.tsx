@@ -1,9 +1,38 @@
+import Image from "next/image";
+import Link from "next/link";
 import { formatVnd } from "@picket/domain";
-import { SubmitButton } from "@/core/ui/submit-button";
+
 import { requireApiSession } from "@/core/auth/require-api-session";
+import { shiftMonth } from "@/core/finance/load-window";
 import { vietnamDate } from "@/core/finance/overview";
-import { FinancePageHeader } from "../finance-ui";
-import { changeMethod, closeMonth, transferLimit } from "./planning-actions";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  IconTile,
+  Notice,
+  PageHeader,
+  PaperCard,
+  ProgressBar,
+  SectionHeading,
+  type KitTone,
+} from "@/core/ui/kit";
+import { Icon } from "@/core/ui/workspace-icon";
+
+import {
+  PlanningCloseMonthCard,
+  PlanningMethodCard,
+  PlanningTransferCard,
+} from "./planning-client";
+import { BUDGET_METHOD_META } from "./planning-helpers";
+import "./planning.css";
+
+const PLAN_ART: ReadonlyArray<{ src: string; tone: KitTone }> = [
+  { src: "/paper/receipt-envelope-v1.png", tone: "lilac" },
+  { src: "/paper/save-jar-v1.webp", tone: "blue" },
+  { src: "/paper/money-bloom-scene-v1.webp", tone: "mint" },
+  { src: "/paper/month-close-scene-v1.webp", tone: "peach" },
+];
 
 export default async function PlanningPage({
   searchParams,
@@ -19,148 +48,166 @@ export default async function PlanningPage({
     api.getPlanning(accessToken, month),
     api.listBudgets(accessToken),
   ]);
+
   const options = budgets.filter((b) => !b.deletedAt && b.active);
+  const periodMap = new Map(planning.periods.map((p) => [p.budgetId, p]));
+  const periodLimits: Record<string, number> = {};
+  for (const budget of options) {
+    periodLimits[budget.id] = periodMap.get(budget.id)?.limit ?? budget.defaultLimit;
+  }
+  const totalLimit = options.reduce((sum, b) => sum + (periodLimits[b.id] ?? 0), 0);
+
+  const monthLabel = `Tháng ${Number(month.slice(5))} · ${month.slice(0, 4)}`;
+  const methodMeta = BUDGET_METHOD_META[planning.method] ?? BUDGET_METHOD_META.simple;
+
   return (
-    <>
-      <FinancePageHeader
-        title="Kế hoạch"
-        description="Chọn cách lập ngân sách và quản lý từng tháng."
-      />
-      {query.error && (
-        <p role="alert" className="mutation-error">
-          Chưa lưu được. Kiểm tra hạn mức, tháng đã đóng và thử lại.
-        </p>
-      )}
-      {query.done && (
-        <p role="status" className="admin-success">
-          Đã lưu kế hoạch.
-        </p>
-      )}
-      <form className="finance-toolbar">
-        <label>
-          Tháng
-          <input type="month" name="month" defaultValue={month} />
-        </label>
-        <button className="button secondary">Xem tháng</button>
-      </form>
-      <div className="settings-grid">
-        <article className="finance-panel">
-          <h2>Phương pháp</h2>
-          <form action={changeMethod} className="finance-form">
-            <input type="hidden" name="month" value={month} />
-            <label>
-              Cách lập kế hoạch
-              <select name="method" defaultValue={planning.method}>
-                <option value="simple">Đơn giản</option>
-                <option value="envelope">Phong bì</option>
-                <option value="zero_based">Zero-based</option>
-                <option value="fifty_thirty_twenty">50 / 30 / 20</option>
-                <option value="event">Theo sự kiện</option>
-              </select>
-            </label>
-            <SubmitButton className="button primary">
-              Lưu phương pháp
-            </SubmitButton>
-          </form>
-        </article>
-        <article className="data-panel">
-          <h2>Hạn mức trong tháng</h2>
-          {options.map((b) => {
-            const period = planning.periods.find((p) => p.budgetId === b.id);
-            return (
-              <div className="data-row" key={b.id}>
-                <span>{b.name}</span>
-                <strong>{formatVnd(period?.limit ?? b.defaultLimit)}</strong>
-              </div>
-            );
-          })}
-          {!options.length && (
-            <p className="empty-state">
-              Tạo ngân sách để bắt đầu lập kế hoạch.
-            </p>
-          )}
-        </article>
-        <article className="finance-panel">
-          <h2>Điều chuyển ngân sách</h2>
-          <form action={transferLimit} className="finance-form">
-            <input type="hidden" name="month" value={month} />
-            <label>
-              Từ ngân sách
-              <select name="source" required>
-                {options.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sang ngân sách
-              <select name="destination" required>
-                {options.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Số tiền
+    <div className="pln-page">
+      <PageHeader
+        eyebrow="Mục tiêu & kế hoạch tháng"
+        title="Kế hoạch tài chính"
+        subtitle="Chọn cách lập ngân sách, điều chuyển hạn mức giữa các túi và quản lý từng tháng."
+        actions={
+          <div className="pln-month-nav">
+            <div className="pln-month-pill" aria-label="Chuyển tháng">
+              <Link href={`/planning?month=${shiftMonth(month, -1)}`} aria-label="Tháng trước">
+                <Icon name="arrowLeft" />
+              </Link>
+              <span>{monthLabel}</span>
+              <Link href={`/planning?month=${shiftMonth(month, 1)}`} aria-label="Tháng sau">
+                <Icon name="arrowRight" />
+              </Link>
+            </div>
+            <form className="pln-month-jump" action="/planning" method="get">
+              <label className="sr-only" htmlFor="pln-month-input">
+                Chọn tháng
+              </label>
               <input
-                type="number"
-                inputMode="numeric"
-                name="amount"
-                min="1"
-                step="1"
-                required
+                id="pln-month-input"
+                type="month"
+                name="month"
+                defaultValue={month}
               />
-            </label>
-            <SubmitButton
-              disabled={options.length < 2 || Boolean(planning.close)}
-              className="button primary"
-            >
-              Điều chuyển
-            </SubmitButton>
-          </form>
-        </article>
-        <article className="finance-panel">
-          <h2>Chốt tháng</h2>
-          {planning.close ? (
-            <p role="status">
-              Tháng này đã chốt. Thu nhập {formatVnd(planning.close.income)},
-              chi tiêu {formatVnd(planning.close.expense)}.
-            </p>
-          ) : (
-            <form action={closeMonth} className="finance-form">
-              <input type="hidden" name="month" value={month} />
-              <label className="checkbox-label">
-                <input type="checkbox" name="rollover" />
-                Chuyển phần dư sang tháng sau
-              </label>
-              <label>
-                Ghi chú
-                <textarea name="note" maxLength={1000} rows={3} />
-              </label>
-              <p>
-                Giao dịch trong tháng đã chốt sẽ bị khóa sửa. Nhập CLOSE để xác
-                nhận.
-              </p>
-              <label>
-                Xác nhận
-                <input
-                  required
-                  pattern="CLOSE"
-                  name="confirmation"
-                  autoComplete="off"
-                />
-              </label>
-              <SubmitButton className="button primary">
-                Chốt tháng {month}
-              </SubmitButton>
+              <Button type="submit" variant="secondary" size="sm">
+                Xem tháng
+              </Button>
             </form>
-          )}
-        </article>
+          </div>
+        }
+      />
+
+      {query.error ? (
+        <Notice tone="danger" title="Chưa lưu được">
+          {query.error === "confirmation"
+            ? 'Xác nhận không hợp lệ. Vui lòng nhập chính xác "CLOSE" để chốt tháng.'
+            : "Kiểm tra hạn mức, trạng thái tháng đã đóng và thử lại."}
+        </Notice>
+      ) : null}
+
+      {query.done ? (
+        <Notice tone="success" title="Thành công">
+          Đã lưu kế hoạch cho {monthLabel.toLowerCase()}.
+        </Notice>
+      ) : null}
+
+      <PaperCard className="pln-hero" serrated ariaLabel="Tổng quan kế hoạch tháng">
+        <div className="pln-hero-left">
+          <IconTile icon="calendar" tone="mint" />
+          <div className="pln-hero-copy">
+            <h2>{options.length} túi ngân sách đang mở</h2>
+            <p>
+              Tổng hạn mức {monthLabel.toLowerCase()}: {formatVnd(totalLimit)}
+            </p>
+          </div>
+        </div>
+        <div className="pln-hero-right">
+          <Badge status="neutral">Phương pháp: {methodMeta.label}</Badge>
+          <Badge status={planning.close ? "success" : "warning"}>
+            {planning.close ? "Đã chốt tháng" : "Đang mở"}
+          </Badge>
+          <Button href="/budgets#new-budget" icon="plus" size="sm">
+            Tạo túi ngân sách
+          </Button>
+        </div>
+      </PaperCard>
+
+      <section className="pln-limits-section" aria-label="Hạn mức trong tháng">
+        <SectionHeading
+          title={`Hạn mức trong ${monthLabel.toLowerCase()}`}
+          href="/budgets"
+          actionLabel="Mở túi ngân sách"
+        />
+
+        {options.length === 0 ? (
+          <PaperCard>
+            <EmptyState
+              icon="wallet"
+              title="Chưa có túi ngân sách nào đang bật"
+              description="Tạo túi ngân sách để phân bổ hạn mức từng tháng và theo dõi tiến độ chi tiêu."
+              action={
+                <Button href="/budgets#new-budget" icon="plus">
+                  Tạo ngân sách
+                </Button>
+              }
+            />
+          </PaperCard>
+        ) : (
+          <div className="pln-plan-list">
+            {options.map((budget, index) => {
+              const period = periodMap.get(budget.id);
+              const limit = period?.limit ?? budget.defaultLimit;
+              const carried = period?.carriedAmount ?? 0;
+              const share =
+                totalLimit > 0 ? Math.round((limit / totalLimit) * 100) : 0;
+              const art = PLAN_ART[index % PLAN_ART.length];
+
+              return (
+                <PaperCard className="pln-plan-row" key={budget.id}>
+                  <div className={`pln-plan-art is-${art.tone}`}>
+                    <Image src={art.src} alt="" width={44} height={44} />
+                  </div>
+
+                  <div className="pln-plan-info">
+                    <h3>{budget.name}</h3>
+                    <p>
+                      Mặc định {formatVnd(budget.defaultLimit)}
+                      {carried !== 0
+                        ? ` · Chuyển kỳ ${carried > 0 ? "+" : ""}${formatVnd(carried)}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="pln-plan-progress">
+                    <div className="pln-plan-progress-top">
+                      <strong>{formatVnd(limit)}</strong>
+                      <span>Cảnh báo từ {budget.alertPercent}%</span>
+                    </div>
+                    <ProgressBar
+                      value={share}
+                      max={100}
+                      label={`Tỷ trọng hạn mức ${budget.name}`}
+                      tone={art.tone}
+                    />
+                    <span className="pln-plan-share">
+                      Chiếm {share}% tổng kế hoạch tháng
+                    </span>
+                  </div>
+                </PaperCard>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="pln-controls-grid">
+        <PlanningMethodCard month={month} currentMethod={planning.method} />
+        <PlanningTransferCard
+          month={month}
+          options={options}
+          periodLimits={periodLimits}
+          closed={Boolean(planning.close)}
+        />
+        <PlanningCloseMonthCard month={month} closeInfo={planning.close} />
       </div>
-    </>
+    </div>
   );
 }

@@ -296,7 +296,7 @@ function StandardWorkspaceShell({
         aria-label="Điều hướng cá nhân"
       >
         <Link className="ap-brand" href="/dashboard" onClick={closeDrawer}>
-          <span className="ap-coin"><Icon name="camera" /></span>
+          <span className="ap-coin"><img src="/picket-logo-192.png" alt="" width={30} height={30} /></span>
           <span><strong>PicKet</strong><small>Không gian cá nhân</small></span>
         </Link>
         <p className="ap-nav-label">KHÔNG GIAN CÁ NHÂN</p>

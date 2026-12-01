@@ -256,7 +256,7 @@ export default async function DashboardPage({
         <PageHeader
           className="dsh-page-header"
           eyebrow={monthLabel}
-          title={`Chào buổi sáng, ${profile.displayName} ☀️`}
+          title={`${greeting().text}, ${profile.displayName} ${greeting().icon}`}
           subtitle="Tổng quan số dư, thu chi và ngân sách của bạn."
           actions={
             <div className="dsh-month-control" aria-label="Chọn tháng">
@@ -386,4 +386,15 @@ export default async function DashboardPage({
       </div>
     </BalancePrivacyProvider>
   );
+}
+
+/** Greeting by the user's local time in Vietnam (the server may run in UTC). */
+function greeting(now = new Date()) {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" }).format(now),
+  );
+  if (hour >= 4 && hour < 11) return { text: "Chào buổi sáng", icon: "☀️" };
+  if (hour >= 11 && hour < 14) return { text: "Chào buổi trưa", icon: "🌤️" };
+  if (hour >= 14 && hour < 18) return { text: "Chào buổi chiều", icon: "🌇" };
+  return { text: "Chào buổi tối", icon: "🌙" };
 }

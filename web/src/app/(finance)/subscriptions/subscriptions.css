@@ -1,0 +1,160 @@
+.sub-page {
+  min-width: 0;
+  display: grid;
+  gap: 22px;
+  padding-bottom: 32px;
+}
+
+.sub-notice-wrap {
+  min-width: 0;
+}
+
+.sub-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sub-schedule-section {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.sub-table-card {
+  padding: 16px 20px;
+}
+
+.sub-table-card .uk-table th:first-child,
+.sub-table-card .uk-table td:first-child {
+  width: 34%;
+}
+
+.sub-table-card .uk-table th:nth-child(2),
+.sub-table-card .uk-table td:nth-child(2) {
+  width: 15%;
+}
+
+.sub-table-card .uk-table th:nth-child(3),
+.sub-table-card .uk-table td:nth-child(3) {
+  width: 17%;
+}
+
+.sub-table-card .uk-table th:nth-child(4),
+.sub-table-card .uk-table td:nth-child(4) {
+  width: 18%;
+}
+
+.sub-table-card .uk-table th:last-child,
+.sub-table-card .uk-table td:last-child {
+  width: 16%;
+}
+
+.sub-date-cell {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-edit-card,
+.sub-create-card {
+  display: grid;
+  gap: 18px;
+}
+
+.sub-anchor {
+  position: absolute;
+  top: -80px;
+}
+
+.sub-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sub-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sub-card-head h2,
+.sub-card-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.sub-card-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sub-form {
+  display: grid;
+  gap: 16px;
+}
+
+.sub-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sub-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-archive-bar {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.sub-archive-btn {
+  color: var(--expense);
+  padding-inline: 8px;
+}
+
+.sub-archive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--expense) 10%, transparent);
+}
+
+@media (max-width: 1024px) {
+  .sub-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .sub-kpi-grid,
+  .sub-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .sub-table-card {
+    padding: 16px;
+  }
+
+  .sub-table-card .uk-table th,
+  .sub-table-card .uk-table td {
+    width: 100% !important;
+  }
+
+  .sub-form-actions .uk-button {
+    width: 100%;
+  }
+}

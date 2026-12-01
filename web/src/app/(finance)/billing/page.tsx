@@ -1,49 +1,30 @@
-import Link from "next/link";
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { Icon } from "@/core/ui/workspace-icon";
-import { FinancePageHeader } from "../finance-ui";
+import { Badge, Button, PageHeader, PaperCard, ProgressBar, SectionHeading } from "@/core/ui/kit";
 import { PaymentPanel } from "@/features/billing/payment-panel";
 import { TIER_NAMES, tierOf } from "@/features/billing/billing-plans";
+import "./billing.css";
 
 export default async function BillingPage() {
   const { api, accessToken } = await requireApiSession();
-  const [entitlements, payments] = await Promise.all([
-    api.currentEntitlements(accessToken),
-    api.paymentCustomer(accessToken),
-  ]);
+  const [entitlements, payments] = await Promise.all([api.currentEntitlements(accessToken), api.paymentCustomer(accessToken)]);
   const tier = tierOf(entitlements.tier);
   const limit = Math.max(1, entitlements.ocrFallbackDailyLimit);
+  const used = Math.max(0, limit - entitlements.ocrFallbackRemaining);
+
   return (
-    <>
-      <FinancePageHeader
-        title="Picket Pro"
-        description="Gói nâng cấp tuỳ chọn cho nhu cầu quản lý nhiều hơn. Quyền lợi dùng chung với ứng dụng Android."
-      />
-      <article className="data-panel billing-current">
-        <span className="billing-current-icon"><Icon name="sparkle" /></span>
-        <div>
-          <h2>Gói hiện tại: {TIER_NAMES[tier]}</h2>
-          <p>
-            Còn <strong>{entitlements.ocrFallbackRemaining}/{entitlements.ocrFallbackDailyLimit}</strong> lượt quét
-            cloud trong 24 giờ · đã dùng {entitlements.ocrFallbackUsed} lượt.
-          </p>
-          <div className="billing-quota" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, (entitlements.ocrFallbackRemaining / limit) * 100)}%` }} />
-          </div>
+    <div className="bill-page">
+      <PageHeader eyebrow="Gói dịch vụ" title="Picket Pro" subtitle="Gói nâng cấp tùy chọn cho nhu cầu quản lý nhiều hơn." />
+      <PaperCard className="billing-current bill-current-card">
+        <span className="billing-current-icon" aria-hidden="true"><span>✦</span></span>
+        <div className="bill-current-copy">
+          <div className="bill-current-title"><SectionHeading title={`Gói hiện tại: ${TIER_NAMES[tier]}`} /><Badge status={tier === "free" ? "neutral" : "success"}>{tier === "free" ? "Miễn phí" : "Đang hoạt động"}</Badge></div>
+          <p>Còn <strong>{entitlements.ocrFallbackRemaining}/{entitlements.ocrFallbackDailyLimit}</strong> lượt quét cloud trong 24 giờ · đã dùng {entitlements.ocrFallbackUsed} lượt.</p>
+          <ProgressBar value={used} max={limit} label="Lượt quét cloud đã sử dụng" tone="lilac" />
         </div>
-        <a
-          className="payment-chip-link"
-          href="https://play.google.com/store/account/subscriptions"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Quản lý thuê bao Google Play
-        </a>
-      </article>
-      <PaymentPanel initial={payments} tier={tier} />
-      <p>
-        <Link href="/security/pin">Thiết lập PIN cho trình duyệt này</Link>
-      </p>
-    </>
+        <a className="payment-chip-link" href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Quản lý thanh toán</a>
+      </PaperCard>
+      <div className="bill-payment-panel"><PaymentPanel initial={payments} tier={tier} /></div>
+      <div className="bill-pin-link"><p>Bảo vệ PicKet trên trình duyệt cá nhân bằng PIN.</p><Button href="/security/pin" variant="secondary" icon="lock">Thiết lập PIN</Button></div>
+    </div>
   );
 }

@@ -1,17 +1,20 @@
-import { SubmitButton } from "@/core/ui/submit-button";
 import { formatVnd } from "@picket/domain";
+
 import { requireApiSession } from "@/core/auth/require-api-session";
+import { vietnamDate } from "@/core/finance/overview";
+import { Button, KpiCard, PageHeader } from "@/core/ui/kit";
+
+import { MutationError } from "../finance-ui";
+import { summarizeSubscriptions } from "./subscription-helpers";
 import {
-  archiveSubscription,
-  createSubscription,
-  updateSubscription,
-} from "../actions";
-import { FinancePageHeader, MutationError } from "../finance-ui";
+  SubscriptionsFlashNotice,
+  SubscriptionsManager,
+} from "./subscriptions-client";
+import "./subscriptions.css";
 
 interface PageProps {
   searchParams: Promise<{ error?: string }>;
 }
-const dateValue = (value: string) => value.slice(0, 10);
 
 export default async function SubscriptionsPage({ searchParams }: PageProps) {
   const { accessToken, api } = await requireApiSession();
@@ -21,157 +24,59 @@ export default async function SubscriptionsPage({ searchParams }: PageProps) {
     api.listCategories(accessToken),
   ]);
   const { error } = await searchParams;
-  const fields = (defaults?: (typeof subscriptions)[number]) => (
-    <>
-      <label>
-        Tên khoản định kỳ
-        <input
-          defaultValue={defaults?.title}
-          name="title"
-          required
-          maxLength={160}
-        />
-      </label>
-      <label>
-        Số tiền
-        <input
-          defaultValue={defaults?.amount}
-          name="amount"
-          required
-          min="1"
-          type="number"
-        />
-      </label>
-      <label>
-        Chu kỳ
-        <select defaultValue={defaults?.cadence ?? "monthly"} name="cadence">
-          <option value="weekly">Hàng tuần</option>
-          <option value="monthly">Hàng tháng</option>
-          <option value="quarterly">Hàng quý</option>
-          <option value="yearly">Hàng năm</option>
-          <option value="custom">Tùy chỉnh</option>
-        </select>
-      </label>
-      <label>
-        Số tháng/chu kỳ
-        <input
-          defaultValue={defaults?.cycleMonths ?? 1}
-          name="cycleMonths"
-          required
-          min="1"
-          max="120"
-          type="number"
-        />
-      </label>
-      <label>
-        Kỳ tiếp theo
-        <input
-          defaultValue={defaults ? dateValue(defaults.nextDueAt) : undefined}
-          name="nextDueAt"
-          required
-          type="date"
-        />
-      </label>
-      <label>
-        Nhắc trước (ngày)
-        <input
-          defaultValue={defaults?.alertDays ?? 3}
-          name="alertDays"
-          required
-          min="0"
-          max="365"
-          type="number"
-        />
-      </label>
-      <label>
-        Tài khoản
-        <select defaultValue={defaults?.walletId ?? ""} name="walletId">
-          <option value="">Không chọn</option>
-          {accounts.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Danh mục
-        <select defaultValue={defaults?.categoryId ?? ""} name="categoryId">
-          <option value="">Không chọn</option>
-          {categories.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Ghi chú
-        <textarea defaultValue={defaults?.note} name="note" maxLength={2000} />
-      </label>
-    </>
-  );
+
+  const todayYmd = vietnamDate(new Date().toISOString());
+  const monthLabel = `Tháng ${Number(todayYmd.slice(5, 7))} · ${todayYmd.slice(0, 4)}`;
+  const summary = summarizeSubscriptions(subscriptions, todayYmd);
+
   return (
-    <>
-      <FinancePageHeader
-        title="Chi phí định kỳ"
-        description="Quản lý các khoản thuê bao và lịch thanh toán lặp lại trên web và mobile."
+    <div className="sub-page">
+      <PageHeader
+        eyebrow={monthLabel}
+        title="Giao dịch định kỳ"
+        subtitle="Theo dõi các khoản thuê bao, hóa đơn lặp lại và nhắc nhở sắp đến hạn."
+        actions={
+          <Button href="#new-subscription" icon="plus">
+            Thêm giao dịch định kỳ
+          </Button>
+        }
       />
+
       <MutationError visible={Boolean(error)} />
-      <section className="finance-columns">
-        <article className="finance-panel">
-          <h2>Thêm khoản định kỳ</h2>
-          <form action={createSubscription} className="finance-form">
-            {fields()}
-            <SubmitButton className="button primary">Tạo lịch</SubmitButton>
-          </form>
-        </article>
-        <section className="finance-stack">
-          {subscriptions.map((item) => (
-            <article className="resource-card" key={item.id}>
-              <div className="resource-summary">
-                <div>
-                  <h2>{item.title}</h2>
-                  <p>
-                    {item.cadence} · kỳ tới {dateValue(item.nextDueAt)} ·{" "}
-                    {item.active ? "Đang hoạt động" : "Tạm dừng"}
-                  </p>
-                </div>
-                <strong>{formatVnd(item.amount)}</strong>
-              </div>
-              <details>
-                <summary>Chỉnh sửa</summary>
-                <form action={updateSubscription} className="inline-form">
-                  <input name="id" type="hidden" value={item.id} />
-                  <input name="version" type="hidden" value={item.version} />
-                  {fields(item)}
-                  <label>
-                    <input
-                      defaultChecked={item.active}
-                      name="active"
-                      type="checkbox"
-                    />{" "}
-                    Đang hoạt động
-                  </label>
-                  <SubmitButton className="small-button">
-                    Lưu thay đổi
-                  </SubmitButton>
-                </form>
-              </details>
-              <form action={archiveSubscription}>
-                <input name="id" type="hidden" value={item.id} />
-                <input name="version" type="hidden" value={item.version} />
-                <SubmitButton className="danger-link">
-                  Lưu trữ lịch
-                </SubmitButton>
-              </form>
-            </article>
-          ))}
-          {subscriptions.length === 0 && (
-            <p className="empty-state">Chưa có khoản định kỳ.</p>
-          )}
-        </section>
+      <SubscriptionsFlashNotice hasError={Boolean(error)} />
+
+      <section className="sub-kpi-grid" aria-label="Tổng quan định kỳ">
+        <KpiCard
+          label="Tổng dự kiến"
+          value={formatVnd(summary.next30Amount)}
+          helper={`${summary.next30Count} khoản trong 30 ngày tới`}
+          icon="calendar"
+          tone="blue"
+        />
+        <KpiCard
+          label="Đến hạn trong tuần"
+          value={formatVnd(summary.next7Amount)}
+          helper={`${summary.next7Count} khoản cần chú ý`}
+          icon="bell"
+          tone="peach"
+          delta={summary.next7Count > 0 ? "expense" : "neutral"}
+        />
+        <KpiCard
+          label="Đang hoạt động"
+          value={`${summary.activeCount} khoản`}
+          helper="Lặp theo tuần, tháng hoặc năm"
+          icon="check"
+          tone="mint"
+          delta="income"
+        />
       </section>
-    </>
+
+      <SubscriptionsManager
+        subscriptions={subscriptions}
+        accounts={accounts}
+        categories={categories}
+        todayYmd={todayYmd}
+      />
+    </div>
   );
 }

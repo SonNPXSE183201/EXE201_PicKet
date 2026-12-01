@@ -1,0 +1,134 @@
+.bills-page {
+  min-width: 0;
+  padding-bottom: 30px;
+}
+.bills-page > .uk-page-header {
+  margin-block: 8px 20px;
+}
+.bills-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.bill-create-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 0.8fr);
+  align-items: start;
+  gap: 18px;
+  margin-bottom: 18px;
+  scroll-margin-top: 24px;
+}
+.bill-create-card > p,
+.bill-create-aside > p {
+  margin: -4px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.bill-create-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 13px;
+}
+.bill-create-form > .uk-button {
+  min-height: 46px;
+}
+.bill-create-aside .uk-badge {
+  margin-top: 4px;
+}
+.bill-filter-form {
+  margin-bottom: 18px;
+}
+.bill-filter-form .uk-filter-bar {
+  align-items: stretch;
+}
+.bill-filter-form .uk-filter-search {
+  min-width: 230px;
+}
+.bill-filter-form .uk-filter-chips {
+  flex: 0 1 230px;
+}
+.bill-filter-form .uk-field {
+  gap: 5px;
+}
+.bill-filter-form .uk-field > label {
+  font-size: 11px;
+}
+.bill-filter-form .uk-input {
+  min-height: 40px;
+  font-size: 12px;
+}
+.bill-list-card {
+  padding: 17px 24px 15px;
+}
+.bill-list-card .uk-table th:first-child {
+  width: 36%;
+}
+.bill-list-card .uk-table th:nth-child(2) {
+  width: 20%;
+}
+.bill-list-card .uk-table th:nth-child(3) {
+  width: 19%;
+}
+.bill-list-card .uk-table th:last-child {
+  width: 25%;
+}
+.bill-list-count {
+  margin: 13px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.bill-edit-details > summary {
+  color: var(--mauve);
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.bill-edit-form {
+  display: grid;
+  gap: 12px;
+  min-width: min(310px, 78vw);
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+}
+.bill-edit-form > input[type="hidden"] {
+  display: none;
+}
+.bill-archive-form {
+  margin-top: 10px;
+}
+@media (max-width: 1100px) {
+  .bills-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bill-create-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bill-create-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bill-filter-form .uk-filter-chips {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 768px) {
+  .bill-list-card {
+    padding: 16px;
+  }
+  .bill-edit-form {
+    min-width: 0;
+  }
+}
+@media (max-width: 480px) {
+  .bills-kpis,
+  .bill-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

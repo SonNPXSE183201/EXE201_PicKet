@@ -1,13 +1,35 @@
-import { SubmitButton } from "@/core/ui/submit-button";
 import type { Budget } from "@picket/domain";
 
 import { requireApiSession } from "@/core/auth/require-api-session";
-import { loadTransactionsInRange, monthEnd, monthStart } from "@/core/finance/load-window";
 import { loadSpendingSplits } from "@/core/finance/load-spending-splits";
+import {
+  loadTransactionsInRange,
+  monthEnd,
+  monthStart,
+} from "@/core/finance/load-window";
 import { categorySpending, vietnamDate } from "@/core/finance/overview";
+import {
+  Badge,
+  Button,
+  PageHeader,
+  PaperCard,
+  ProgressBar,
+} from "@/core/ui/kit";
 
-import { archiveBudget, createBudget, updateBudget } from "../actions";
-import { FinancePageHeader, MutationError } from "../finance-ui";
+import { MutationError } from "../finance-ui";
+import {
+  evaluateBudgetStatus,
+  formatBudgetCurrency,
+  pickBudgetIcon,
+  pickBudgetTone,
+  type BudgetPocketItem,
+} from "./budget-helpers";
+import {
+  BudgetsFlashNotice,
+  BudgetsGridSection,
+  CreateBudgetSection,
+} from "./budgets-client";
+import "./budgets.css";
 
 interface PageProps {
   searchParams: Promise<{ error?: string }>;
@@ -31,7 +53,8 @@ export default async function BudgetsPage({ searchParams }: PageProps) {
       api.listAccounts(accessToken),
     ]);
   const splits = await loadSpendingSplits(api, accessToken, rows, month);
-  const spent = (budget: Budget) => {
+
+  const spentFor = (budget: Budget) => {
     const wallets = new Set(
       accounts
         .filter((a) => a.currencyCode === (budget.currencyCode ?? "VND"))
@@ -45,162 +68,111 @@ export default async function BudgetsPage({ searchParams }: PageProps) {
       ).find((s) => s.id === budget.categoryId)?.amount ?? 0
     );
   };
-  const money = (budget: Budget, amount: number) =>
-    new Intl.NumberFormat("vi-VN", {
-      style: "currency",
-      currency: budget.currencyCode ?? "VND",
-    }).format(amount);
+
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const periodLimitMap = new Map(
+    planning.periods.map((p) => [p.budgetId, p.limit]),
+  );
+
+  const visibleBudgets = budgets.filter((b) => !b.deletedAt);
+  const pocketItems: BudgetPocketItem[] = visibleBudgets.map((budget, index) => {
+    const spent = spentFor(budget);
+    const limit = periodLimitMap.get(budget.id) ?? budget.defaultLimit;
+    const { percent, status } = evaluateBudgetStatus(
+      budget.active,
+      spent,
+      limit,
+      budget.alertPercent,
+    );
+    return {
+      budget,
+      categoryName: categoryMap.get(budget.categoryId) ?? "Danh mục chi tiêu",
+      spent,
+      limit,
+      percent,
+      status,
+      tone: pickBudgetTone(index),
+      icon: pickBudgetIcon(budget.name),
+    };
+  });
+
+  const activeItems = pocketItems.filter((item) => item.budget.active);
+  const primaryCurrency = activeItems[0]?.budget.currencyCode ?? "VND";
+  const sameCurrencyActive = activeItems.filter(
+    (item) => (item.budget.currencyCode ?? "VND") === primaryCurrency,
+  );
+  const totalSpent = sameCurrencyActive.reduce((sum, item) => sum + item.spent, 0);
+  const totalLimit = sameCurrencyActive.reduce((sum, item) => sum + item.limit, 0);
+  const totalPercent =
+    totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
+
   const expenseCategories = categories.filter(
     (item) => item.kind === "expense" || item.kind === "both",
   );
   const { error } = await searchParams;
+  const monthLabel = `Tháng ${Number(month.slice(5))} · ${month.slice(0, 4)}`;
+
   return (
-    <>
-      <FinancePageHeader
-        title="Ngân sách"
-        description="Đặt hạn mức và ngưỡng cảnh báo cho từng danh mục chi tiêu."
+    <div className="bdg-page">
+      <PageHeader
+        eyebrow={monthLabel}
+        title="Túi ngân sách"
+        subtitle="Đặt giới hạn chi tiêu theo danh mục để giữ nhịp tháng."
+        actions={
+          <>
+            <Button href="/planning" variant="secondary" icon="calendar">
+              Kế hoạch tháng
+            </Button>
+            <Button href="#new-budget" icon="plus">
+              Tạo túi ngân sách
+            </Button>
+          </>
+        }
       />
+
       <MutationError visible={Boolean(error)} />
-      <section className="finance-columns">
-        <article className="finance-panel">
-          <h2>Ngân sách mới</h2>
-          <form action={createBudget} className="finance-form">
-            <label>
-              Danh mục
-              <select name="categoryId" required>
-                {expenseCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Tên ngân sách
-              <input maxLength={120} name="name" required />
-            </label>
-            <label>
-              Hạn mức
-              <input min="1" name="defaultLimit" required type="number" />
-            </label>
-            <label>
-              Cảnh báo (%)
-              <input
-                defaultValue="80"
-                max="100"
-                min="1"
-                name="alertPercent"
-                required
-                type="number"
-              />
-            </label>
-            <SubmitButton
-              className="button primary"
-              disabled={expenseCategories.length === 0}
-            >
-              Tạo ngân sách
-            </SubmitButton>
-          </form>
-        </article>
-        <section className="finance-stack">
-          {budgets
-            .filter((b) => !b.deletedAt)
-            .map((budget) => (
-              <article className="resource-card" key={budget.id}>
-                <div className="resource-summary">
-                  <div>
-                    <h2>{budget.name}</h2>
-                    <p>
-                      Cảnh báo {budget.alertPercent}% ·{" "}
-                      {budget.active ? "Đang bật" : "Đang tắt"} · phiên bản{" "}
-                      {budget.version}
-                    </p>
-                  </div>
-                  <strong>{money(budget, budget.defaultLimit)}</strong>
-                </div>
-                <p>
-                  Tháng {month}: đã chi {money(budget, spent(budget))} /{" "}
-                  {money(
-                    budget,
-                    planning.periods.find((p) => p.budgetId === budget.id)
-                      ?.limit ?? budget.defaultLimit,
-                  )}
-                </p>
-                <meter
-                  className="budget-meter"
-                  min={0}
-                  max={Math.max(
-                    1,
-                    planning.periods.find((p) => p.budgetId === budget.id)
-                      ?.limit ?? budget.defaultLimit,
-                  )}
-                  value={Math.max(0, spent(budget))}
-                  aria-label={"Mức sử dụng " + budget.name}
-                />
-                <details>
-                  <summary>Chỉnh sửa</summary>
-                  <form action={updateBudget} className="inline-form">
-                    <input name="id" type="hidden" value={budget.id} />
-                    <input
-                      name="version"
-                      type="hidden"
-                      value={budget.version}
-                    />
-                    <label>
-                      Tên
-                      <input
-                        defaultValue={budget.name}
-                        maxLength={120}
-                        name="name"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Hạn mức
-                      <input
-                        defaultValue={budget.defaultLimit}
-                        min="1"
-                        name="defaultLimit"
-                        type="number"
-                      />
-                    </label>
-                    <label>
-                      Cảnh báo
-                      <input
-                        defaultValue={budget.alertPercent}
-                        max="100"
-                        min="1"
-                        name="alertPercent"
-                        type="number"
-                      />
-                    </label>
-                    <label className="checkbox-label">
-                      <input
-                        defaultChecked={budget.active}
-                        name="active"
-                        type="checkbox"
-                      />{" "}
-                      Đang hoạt động
-                    </label>
-                    <SubmitButton className="small-button">
-                      Lưu thay đổi
-                    </SubmitButton>
-                  </form>
-                </details>
-                <form action={archiveBudget}>
-                  <input name="id" type="hidden" value={budget.id} />
-                  <input name="version" type="hidden" value={budget.version} />
-                  <SubmitButton className="danger-link">
-                    Lưu trữ ngân sách
-                  </SubmitButton>
-                </form>
-              </article>
-            ))}
-          {budgets.length === 0 && (
-            <p className="empty-state">Chưa có ngân sách.</p>
-          )}
-        </section>
-      </section>
-    </>
+      <BudgetsFlashNotice hasError={Boolean(error)} />
+
+      <PaperCard className="bdg-summary-card" serrated ariaLabel="Tổng ngân sách tháng">
+        <div className="bdg-summary-copy">
+          <p className="bdg-summary-label">Ngân sách tháng · {primaryCurrency}</p>
+          <strong
+            className={`bdg-summary-spent${totalLimit > 0 && totalSpent > totalLimit ? " is-over" : ""}`}
+          >
+            {formatBudgetCurrency(totalSpent, primaryCurrency)}
+          </strong>
+          <p className="bdg-summary-total">
+            trong {formatBudgetCurrency(totalLimit, primaryCurrency)} ({sameCurrencyActive.length} túi đang bật)
+          </p>
+        </div>
+
+        <div className="bdg-summary-bar">
+          <ProgressBar
+            value={Math.max(0, totalSpent)}
+            max={Math.max(1, totalLimit)}
+            label={`Tổng mức sử dụng ngân sách ${monthLabel}`}
+            tone="lilac"
+          />
+          <div className="bdg-summary-bar-meta">
+            <span>{totalPercent}% đã sử dụng</span>
+            {totalLimit > 0 && totalSpent > totalLimit ? (
+              <Badge status="danger">
+                Vượt {formatBudgetCurrency(totalSpent - totalLimit, primaryCurrency)}
+              </Badge>
+            ) : totalLimit > 0 ? (
+              <Badge status="success">
+                Còn {formatBudgetCurrency(totalLimit - totalSpent, primaryCurrency)}
+              </Badge>
+            ) : (
+              <Badge status="neutral">Chưa đặt hạn mức</Badge>
+            )}
+          </div>
+        </div>
+      </PaperCard>
+
+      <BudgetsGridSection items={pocketItems} monthLabel={monthLabel} />
+
+      <CreateBudgetSection expenseCategories={expenseCategories} />
+    </div>
   );
 }

@@ -6,6 +6,16 @@ import { createClient } from "@/core/supabase/client";
 import { ocrSuggestion } from "@/core/finance/ocr-suggestion";
 import { parseServerOcrResult } from "@/core/finance/receipt-parser";
 import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  Notice,
+  PaperCard,
+  SectionHeading,
+} from "@/core/ui/kit";
+import { FormattedMoneyField } from "../transactions/formatted-money-field";
+import {
   receiptOcrStatus,
   startReceiptOcr,
   submitReceipt,
@@ -228,7 +238,7 @@ export function CaptureForm({
       router.push(
         "/receipts/" +
           result.id +
-          (result.duplicate ? "?duplicate=exact_hash" : ""),
+          (result.duplicate ? "?duplicate=exact_hash" : "?saved=1"),
       );
       router.refresh();
     } catch (e) {
@@ -241,40 +251,18 @@ export function CaptureForm({
     }
   }
   return (
-    <section className="receipt-detail-grid capture-workflow">
-      <article className="finance-panel">
+    <section className="capture-workflow">
+      <PaperCard className="capture-image-card">
         <p className="capture-step">01 · Chọn ảnh</p>
-        <h2>Ảnh hóa đơn</h2>
-        {!preview && <div className="capture-empty"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2ZM8 8h8m-8 4h8m-8 4h5" /></svg><strong>Giữ lại hóa đơn của bạn</strong><span>Chụp rõ toàn bộ hóa đơn hoặc chọn ảnh có sẵn.</span></div>}
-        <div className="capture-picker">
-          <label className="button secondary">
-            Chụp ảnh
-            <input
-              className="visually-hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              disabled={busy}
-              onChange={(e) => void select(e.target.files?.[0])}
-            />
-          </label>
-          <label className="button secondary">
-            Chọn từ thư viện
-            <input
-              className="visually-hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              disabled={busy}
-              onChange={(e) => void select(e.target.files?.[0])}
-            />
-          </label>
-        </div>
-        <p>
-          JPG, PNG hoặc WebP · tối đa 10 MB. Camera tùy thuộc quyền và khả năng
-          của trình duyệt.
-        </p>
-        {preview && (
-          <>
+        <SectionHeading title="Ảnh hóa đơn" />
+        {!preview ? (
+          <div className="capture-empty">
+            <span aria-hidden="true">▧</span>
+            <strong>Giữ lại hóa đơn của bạn</strong>
+            <p>Chụp rõ toàn bộ hóa đơn hoặc chọn ảnh có sẵn.</p>
+          </div>
+        ) : (
+          <div className="capture-preview-wrap">
             <Image
               unoptimized
               width={1080}
@@ -283,87 +271,126 @@ export function CaptureForm({
               src={preview}
               alt="Ảnh hóa đơn đang kiểm tra"
             />
-            <button
+          </div>
+        )}
+        <div className="capture-picker">
+          <label className="uk-button uk-button-secondary">
+            Chụp ảnh
+            <input
+              className="capture-file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              disabled={busy}
+              onChange={(event) => void select(event.target.files?.[0])}
+              aria-label="Chụp ảnh hóa đơn"
+            />
+          </label>
+          <label className="uk-button uk-button-secondary">
+            Chọn từ thư viện
+            <input
+              className="capture-file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
+              onChange={(event) => void select(event.target.files?.[0])}
+              aria-label="Chọn ảnh hóa đơn từ thư viện"
+            />
+          </label>
+          {preview ? (
+            <Button
               type="button"
-              className="button secondary"
+              variant="ghost"
               onClick={() => void rotate()}
               disabled={busy}
             >
               Xoay ảnh 90°
-            </button>
-          </>
-        )}
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
+            </Button>
+          ) : null}
+        </div>
+        <p className="capture-hint">
+          JPG, PNG hoặc WebP · tối đa 10 MB. Camera tùy thuộc quyền và khả năng
+          của trình duyệt.
+        </p>
+        <fieldset className="capture-consent-fieldset" disabled={busy}>
+          <Checkbox
+            id="capture-consent"
+            label="Tôi đồng ý tải ảnh lên vùng lưu trữ riêng của tài khoản; khi chọn OCR, ảnh được gửi đến dịch vụ nhận diện cloud."
             checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            disabled={busy}
+            onChange={(event) => setConsent(event.currentTarget.checked)}
           />
-          Tôi đồng ý tải ảnh lên vùng lưu trữ riêng của tài khoản; khi chọn OCR,
-          ảnh được gửi đến dịch vụ nhận diện cloud.
-        </label>
-        <button
+        </fieldset>
+        <Button
           type="button"
-          className="button secondary"
+          variant="secondary"
+          icon="check"
           disabled={!image || !consent || busy}
           onClick={() => void ocr()}
         >
           Nhận diện trên cloud
-        </button>
-      </article>
-      <article className="finance-panel">
+        </Button>
+      </PaperCard>
+
+      <PaperCard className="capture-form-card">
         <p className="capture-step">02 · Xem lại thông tin</p>
-        <h2>Kiểm tra rồi lưu</h2>
-        <form className="finance-form" onSubmit={save}>
-          <label>
-            Cửa hàng
+        <SectionHeading title="Kiểm tra rồi lưu" />
+        {message ? (
+          <Notice
+            tone={
+              message.startsWith("Nhận diện xong")
+                ? "success"
+                : message.startsWith("Đang") || message.startsWith("Hóa đơn vẫn")
+                  ? "neutral"
+                  : "danger"
+            }
+          >
+            {message}
+          </Notice>
+        ) : null}
+        <form className="capture-review-form" onSubmit={save}>
+          <Field id="capture-merchant" label="Cửa hàng">
             <input
               value={merchant}
-              onChange={(e) => setMerchant(e.target.value)}
+              onChange={(event) => setMerchant(event.currentTarget.value)}
               maxLength={160}
               required
             />
-          </label>
-          <label>
-            Tổng tiền (VND)
-            <input
-              type="number"
-              min="1"
-              max="9000000000000"
-              step="1"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Ngày mua
+          </Field>
+          <FormattedMoneyField
+            id="capture-amount"
+            label="Tổng tiền"
+            name="detectedTotal"
+            value={amount}
+            onValueChange={setAmount}
+            required
+            min={1}
+            max={9000000000000}
+            helper="VND"
+          />
+          <Field id="capture-date" label="Ngày mua">
             <input
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(event) => setDate(event.currentTarget.value)}
               required
             />
-          </label>
-          <p>
+          </Field>
+          <p className="capture-form-note">
             Chưa tạo giao dịch tự động. Sau khi lưu, bạn có thể sửa từng sản
             phẩm trên trang hóa đơn.
           </p>
-          {message && (
-            <p className="capture-status" role="status">
-              {message}
-            </p>
-          )}
-          <button
-            className="button primary"
-            disabled={!image || !consent || busy}
-            type="submit"
-          >
-            {busy ? "Đang xử lý…" : "Lưu và kiểm tra hóa đơn"}
-          </button>
+          <div className="capture-save-row">
+            <Badge status="neutral">Ảnh chỉ lưu trong tài khoản của bạn</Badge>
+            <Button
+              type="submit"
+              disabled={!image || !consent || busy}
+              icon="check"
+            >
+              {busy ? "Đang xử lý…" : "Lưu hóa đơn"}
+            </Button>
+          </div>
         </form>
-      </article>
+      </PaperCard>
     </section>
   );
 }

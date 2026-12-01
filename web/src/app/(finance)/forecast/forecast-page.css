@@ -1,0 +1,81 @@
+.fcp-page {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  padding-bottom: 32px;
+}
+
+.fcp-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.fcp-header-actions .overview-balance-visibility {
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fcp-header-actions .overview-balance-visibility:hover {
+  border-color: var(--mauve);
+  background: var(--elevated);
+}
+
+.fcp-header-actions .overview-balance-visibility svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fcp-frame {
+  min-width: 0;
+}
+
+/* Harmonize existing ForecastDetail / ForecastAccessScreen surfaces with the user kit frame */
+.fcp-frame .fc-card,
+.fcp-frame .fc-tile {
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--paper);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.fcp-frame .fc-card {
+  border-radius: 22px;
+}
+
+.fcp-frame .fc-tile {
+  border-radius: 20px;
+}
+
+.fcp-frame .fc-money-input {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.fcp-loading-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.fcp-loading-span {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+  .fcp-loading-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .fcp-frame .fc-card {
+    border-radius: 20px;
+  }
+}

@@ -25,14 +25,7 @@
 }
 
 .user-sidebar .ap-coin {
-  border-radius: 50%;
-  background: var(--ap-coral);
-  color: var(--ap-mauve);
-}
-
-.user-sidebar .ap-coin svg {
-  width: 19px;
-  height: 19px;
+  background: #fff8ed;
 }
 
 .user-sidebar .ap-nav {
@@ -41,6 +34,7 @@
 
 .user-sidebar .ap-nav-label {
   padding-bottom: 4px;
+  color: rgb(255 255 255 / 72%);
 }
 
 .user-sidebar .ap-security {
@@ -112,6 +106,18 @@
 
 .user-search-input {
   width: 100%;
+}
+
+/* The generic `.workspace input` control styles would draw a second box
+   inside the pill-shaped search field. */
+.user-topbar .user-search .user-search-input {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .user-topbar .user-account-actions {

@@ -1,0 +1,359 @@
+.pln-page {
+  min-width: 0;
+  display: grid;
+  gap: 22px;
+  padding-bottom: 32px;
+}
+
+.pln-month-nav {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pln-month-pill {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pln-month-pill a {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.pln-month-pill a:hover {
+  background: var(--elevated);
+  color: var(--mauve);
+}
+
+.pln-month-pill svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pln-month-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pln-month-jump input {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.pln-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 22px 26px;
+}
+
+.pln-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pln-hero-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.pln-hero-copy h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -0.025em;
+}
+
+.pln-hero-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pln-hero-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pln-limits-section {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pln-plan-list {
+  display: grid;
+  gap: 12px;
+}
+
+.pln-plan-row {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 0.9fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+}
+
+.pln-plan-art {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  flex: none;
+}
+
+.pln-plan-art.is-lilac {
+  background: var(--pocket-lilac);
+}
+
+.pln-plan-art.is-blue {
+  background: var(--pocket-blue);
+}
+
+.pln-plan-art.is-mint {
+  background: var(--mint);
+}
+
+.pln-plan-art.is-peach {
+  background: var(--peach);
+}
+
+.pln-plan-art img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.pln-plan-info {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.pln-plan-info h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 850;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pln-plan-info p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pln-plan-progress {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pln-plan-progress-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pln-plan-progress-top strong {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.pln-plan-progress-top span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pln-plan-share {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pln-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.pln-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.pln-close-panel {
+  grid-column: 1 / -1;
+}
+
+.pln-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.pln-panel-head-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pln-panel-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.pln-panel-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pln-form {
+  display: grid;
+  gap: 14px;
+}
+
+.pln-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pln-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.pln-closed-summary {
+  display: grid;
+  gap: 14px;
+}
+
+.pln-closed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pln-closed-stat {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.pln-closed-stat span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pln-closed-stat strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.pln-income {
+  color: var(--income) !important;
+}
+
+.pln-expense {
+  color: var(--expense) !important;
+}
+
+.pln-closed-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1024px) {
+  .pln-controls-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .pln-hero {
+    padding: 20px;
+  }
+
+  .pln-plan-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .pln-plan-progress {
+    grid-column: 1 / -1;
+  }
+
+  .pln-two-col,
+  .pln-closed-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pln-form-actions .uk-button {
+    width: 100%;
+  }
+}

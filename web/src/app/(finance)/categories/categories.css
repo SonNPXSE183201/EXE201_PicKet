@@ -1,0 +1,280 @@
+.cat-page {
+  min-width: 0;
+  display: grid;
+  gap: 22px;
+  padding-bottom: 32px;
+}
+
+.cat-notice-wrap {
+  min-width: 0;
+}
+
+.cat-grid-section {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.cat-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.cat-tile {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.cat-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cat-tile-icon {
+  width: 48px;
+  height: 48px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+
+.cat-tile-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.cat-tile-art {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.cat-tile-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.cat-tile-copy h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-tile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cat-color-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.cat-tile-drawer {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.cat-edit-form {
+  display: grid;
+  gap: 12px;
+}
+
+.cat-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cat-archive-form {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cat-archive-btn {
+  color: var(--expense);
+  padding-inline: 8px;
+}
+
+.cat-archive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--expense) 10%, transparent);
+}
+
+.cat-color-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cat-swatches {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cat-swatch {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.cat-swatch:hover {
+  transform: scale(1.08);
+}
+
+.cat-swatch.is-active {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper) inset;
+}
+
+.cat-color-native {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cat-color-native input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cat-create-card {
+  display: grid;
+  gap: 18px;
+}
+
+.cat-anchor {
+  position: absolute;
+  top: -80px;
+}
+
+.cat-create-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cat-create-header h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.cat-create-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cat-create-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.cat-create-preview strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.cat-create-preview span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cat-create-form {
+  display: grid;
+  gap: 16px;
+}
+
+.cat-create-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cat-create-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 1200px) {
+  .cat-tiles-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .cat-tiles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .cat-create-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cat-create-actions .uk-button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .cat-tiles-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}

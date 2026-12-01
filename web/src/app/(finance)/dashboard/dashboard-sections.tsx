@@ -10,10 +10,23 @@ export function DailyCashflowChart({
   formatMoney: (amount: number) => string;
 }) {
   const peak = Math.max(0, ...points.map((point) => point.amount));
-  if (!peak) return null;
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return null;
+  if (!peak) {
+    // No income or spending yet: keep the card balanced with a quiet
+    // placeholder instead of a large blank area.
+    return (
+      <figure className="dsh-flow-chart is-empty" aria-label="Chưa có thu chi trong tháng">
+        <div className="dsh-flow-bars" aria-hidden="true">
+          {Array.from({ length: 24 }, (_, index) => (
+            <span key={index} style={{ height: `${22 + ((index * 37) % 7) * 10}%` }} />
+          ))}
+        </div>
+        <p className="dsh-flow-empty-note">Dòng tiền mỗi ngày sẽ hiện ở đây khi bạn ghi khoản thu hoặc chi đầu tiên.</p>
+      </figure>
+    );
+  }
 
   return (
     <figure className="dsh-flow-chart" aria-label="Tổng thu chi theo ngày trong tháng">
