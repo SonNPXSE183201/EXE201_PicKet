@@ -14,7 +14,8 @@ import {
   PaperCard,
   SectionHeading,
 } from "@/core/ui/kit";
-import { updateTransaction, archiveTransaction } from "../../actions";
+import { updateTransaction } from "../../actions";
+import { ArchiveConfirmDialog } from "../archive-confirm-dialog";
 import { FormattedMoneyField } from "../formatted-money-field";
 import { FeedbackForm } from "../feedback-form";
 import "./../transactions.css";
@@ -163,21 +164,14 @@ export default async function TransactionDetail({
       <PaperCard className="tx-archive-card">
         <SectionHeading title="Lưu trữ giao dịch" />
         <p>Giao dịch đã lưu trữ sẽ không còn được tính vào số dư và thống kê.</p>
-        <details>
-          <summary>Xem trước khi lưu trữ</summary>
-          <FeedbackForm
-            action={archiveTransaction}
-            error={Boolean(query.error)}
-            successMessage="Đã lưu trữ giao dịch."
-            successTarget="/transactions"
-          >
-            <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="version" value={row.version} />
-            <SubmitButton className="uk-button uk-button-danger uk-button-sm">
-              Xác nhận lưu trữ
-            </SubmitButton>
-          </FeedbackForm>
-        </details>
+        <ArchiveConfirmDialog
+          transactionId={id}
+          version={row.version}
+          title={row.title}
+          amountLabel={`${sign}${amount}`}
+          dateLabel={transactionDateTimeLabel(row.occurredAt)}
+          hasError={Boolean(query.error)}
+        />
       </PaperCard>
     </div>
   );

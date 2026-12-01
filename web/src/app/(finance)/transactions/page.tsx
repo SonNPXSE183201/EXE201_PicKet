@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { type TransactionFilters } from "@/core/finance/transaction-filter";
 import { loadTransactionPage } from "@/core/finance/transaction-page";
+import { loadTransactionsInRange, monthEnd, monthStart } from "@/core/finance/load-window";
+import { loadSpendingSplits } from "@/core/finance/load-spending-splits";
 import { vietnamDate } from "@/core/finance/overview";
 import { SubmitButton } from "@/core/ui/submit-button";
 import {
@@ -24,10 +26,12 @@ import {
   type DataColumn,
   type KitTone,
 } from "@/core/ui/kit";
-import { createTransaction } from "../actions";
-import { FeedbackForm } from "./feedback-form";
 import { ActionNotice } from "./action-notice";
-import { FormattedMoneyField } from "./formatted-money-field";
+import { TransactionCreateForm } from "./transaction-create-form";
+import {
+  buildDuplicateCandidates,
+  buildMonthlyBudgetGuards,
+} from "./transaction-form-helpers";
 import { TransactionExport } from "./transaction-export";
 import { TransactionPeriodChips } from "./transaction-period-chips";
 import "./transactions.css";
@@ -35,6 +39,7 @@ import "./transactions.css";
 interface PageProps {
   searchParams: Promise<
     TransactionFilters & {
+      wallet?: string;
       error?: string;
       page?: string;
       period?: string;
@@ -97,13 +102,39 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
         : {};
   const filters: TransactionFilters = {
     ...query,
+    account: query.account ?? query.wallet,
     ...(query.period ? range : {}),
   };
-  const [{ accounts }, { categories }, listed] = await Promise.all([
+  const [
+    { accounts },
+    { categories },
+    listed,
+    { budgets },
+    planning,
+    monthTransactions,
+  ] = await Promise.all([
     api.listAccounts(accessToken),
     api.listCategories(accessToken),
     loadTransactionPage(api, accessToken, filters, Number(query.page) || 1),
+    api.listBudgets(accessToken).catch(() => ({ budgets: [] })),
+    api.getPlanning(accessToken, currentMonth).catch(() => ({ periods: [] })),
+    loadTransactionsInRange(
+      api,
+      accessToken,
+      { from: monthStart(currentMonth), to: monthEnd(currentMonth) },
+      { refundOriginals: true },
+    ).catch(() => []),
   ]);
+  const monthSplits =
+    budgets.some((budget) => budget.active && !budget.deletedAt) &&
+    monthTransactions.length > 0
+      ? await loadSpendingSplits(
+          api,
+          accessToken,
+          monthTransactions,
+          currentMonth,
+        ).catch(() => [])
+      : [];
   const { rows, total, page, pages } = listed;
   const activeRows = rows.filter((row) => !row.deletedAt);
   const byAccount = Object.fromEntries(
@@ -111,6 +142,32 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
   );
   const byCategory = Object.fromEntries(
     categories.map((category) => [category.id, category.name]),
+  );
+  const activeAccounts = accounts
+    .filter((account) => !account.archived && !account.deletedAt)
+    .map((account) => ({
+      id: account.id,
+      name: account.name,
+      currencyCode: account.currencyCode,
+    }));
+  const activeCategories = categories
+    .filter((category) => !category.deletedAt)
+    .map((category) => ({
+      id: category.id,
+      name: category.name,
+      kind: category.kind,
+    }));
+  const budgetGuards = buildMonthlyBudgetGuards({
+    budgets,
+    periods: planning.periods,
+    accounts,
+    transactions: monthTransactions,
+    splits: monthSplits,
+    month: currentMonth,
+  });
+  const duplicateCandidates = buildDuplicateCandidates(
+    [...activeRows, ...monthTransactions],
+    byAccount,
   );
   const income = activeRows
     .filter((row) => row.kind === "income" || row.kind === "refund")
@@ -287,7 +344,7 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
                 </select>
               </Field>
               <Field id="transaction-wallet-filter" label="Ví">
-                <select name="account" defaultValue={query.account ?? ""}>
+                <select name="account" defaultValue={filters.account ?? ""}>
                   <option value="">Tất cả ví</option>
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
@@ -375,79 +432,20 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
 
       <section className="tx-create-layout" id="new" aria-labelledby="tx-create-title">
         <PaperCard className="tx-create-card">
-          <SectionHeading title="Tạo giao dịch" />
+          <div id="tx-create-title">
+            <SectionHeading title="Tạo giao dịch" />
+          </div>
           <p className="tx-create-intro">
             Ghi lại một khoản thu hoặc chi mới. Các trường bắt buộc được đánh dấu trong biểu mẫu.
           </p>
-          <FeedbackForm
-            action={createTransaction}
-            className="tx-create-form"
-            error={Boolean(query.error)}
-            successMessage="Đã lưu giao dịch."
-            successTarget="/transactions"
-          >
-            <Field id="transaction-kind" label="Loại giao dịch">
-              <select defaultValue="expense" name="kind">
-                <option value="expense">Chi tiêu</option>
-                <option value="income">Thu nhập</option>
-              </select>
-            </Field>
-            <div className="tx-wide-field">
-              <Field id="transaction-title" label="Nội dung">
-                <input maxLength={160} name="title" required />
-              </Field>
-            </div>
-            <FormattedMoneyField
-              id="transaction-amount"
-              label="Số tiền"
-              name="amount"
-              required
-              min={1}
-              max={9_000_000_000_000}
-            />
-            <Field id="transaction-account" label="Ví thanh toán">
-              <select
-                name="accountId"
-                required
-                defaultValue={accounts.find((account) => !account.archived)?.id ?? ""}
-              >
-                {accounts
-                  .filter((account) => !account.archived)
-                  .map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name} · {account.currencyCode}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field id="transaction-new-category" label="Danh mục">
-              <select name="categoryId" defaultValue="">
-                <option value="">Chưa phân loại</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field id="transaction-date" label="Ngày giao dịch">
-              <input defaultValue={today} name="occurredAt" required type="date" />
-            </Field>
-            <div className="tx-wide-field">
-              <Field id="transaction-note" label="Ghi chú">
-                <textarea maxLength={1000} name="note" rows={3} />
-              </Field>
-            </div>
-            <div className="tx-create-actions">
-              <SubmitButton
-                className="uk-button uk-button-primary"
-                disabled={!accounts.some((account) => !account.archived)}
-                pendingLabel="Đang lưu giao dịch…"
-              >
-                Lưu giao dịch
-              </SubmitButton>
-            </div>
-          </FeedbackForm>
+          <TransactionCreateForm
+            accounts={activeAccounts}
+            categories={activeCategories}
+            today={today}
+            hasError={Boolean(query.error)}
+            budgetGuards={budgetGuards}
+            duplicateCandidates={duplicateCandidates}
+          />
         </PaperCard>
         <PaperCard className="tx-create-aside">
           <SectionHeading title="Sau khi lưu" />

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { Badge, Button, Field, IconTile, Notice, PageHeader, PaperCard, SectionHeading } from "@/core/ui/kit";
-import { updatePreferences, updateProfile } from "../actions";
+import { updatePreferences } from "../actions";
 import { AppearanceSetting } from "./appearance-setting";
+import { ProfileEditForm } from "./profile-edit-form";
 import { ProfileSubmitFeedback } from "./submit-feedback";
 import "./profile.css";
 
@@ -49,16 +50,13 @@ export default async function ProfilePage({ searchParams }: PageProps) {
 
       <div className="pf-main-grid">
         <PaperCard className="pf-profile-card">
-          <div className="pf-person-head">
-            <span className="pf-avatar" aria-hidden="true">{profile.displayName.trim().charAt(0).toUpperCase() || "P"}</span>
-            <div><h2>{profile.displayName}</h2><p>Thông tin hồ sơ chỉ hiển thị với bạn.</p></div>
-          </div>
-          <form action={updateProfile} className="pf-form">
-            <Field id="profile-display-name" label="Tên hiển thị"><input defaultValue={profile.displayName} maxLength={120} name="displayName" required autoComplete="name" /></Field>
-            <Field id="profile-locale" label="Ngôn ngữ"><select defaultValue={profile.locale} name="locale"><option value="vi-VN">Tiếng Việt</option><option value="en-US">English</option></select></Field>
-            <Field id="profile-timezone" label="Múi giờ"><select defaultValue={profile.timezone} name="timezone"><option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh</option><option value="UTC">UTC</option></select></Field>
-            <ProfileSubmitFeedback failed={Boolean(error)} id="picket-profile-save" label="Lưu hồ sơ" pendingLabel="Đang lưu hồ sơ…" />
-          </form>
+          <ProfileEditForm
+            initialProfile={{
+              displayName: profile.displayName,
+              locale: profile.locale,
+              timezone: profile.timezone,
+            }}
+          />
         </PaperCard>
 
         <aside className="pf-side-stack">

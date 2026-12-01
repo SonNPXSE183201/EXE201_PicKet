@@ -23,20 +23,25 @@ import {
 } from "@/core/ui/kit";
 import { checkReceiptDuplicate } from "../actions";
 import { FormattedMoneyField } from "../transactions/formatted-money-field";
+import {
+  receiptStatusMeta,
+  summarizeReceiptStatuses,
+} from "./receipt-status-helpers";
 import "./receipts.css";
 
-function statusText(status: string) {
-  if (status === "confirmed") return "Đã xác nhận";
-  if (status === "review_required") return "Cần kiểm tra";
-  if (status === "processing") return "Đang xử lý";
-  return "Xử lý thất bại";
-}
-
-function statusTone(status: string) {
-  if (status === "confirmed") return "success" as const;
-  if (status === "review_required") return "warning" as const;
-  if (status === "processing") return "neutral" as const;
-  return "danger" as const;
+function statusFilterHref(
+  query: Record<string, string | undefined>,
+  status?: string,
+) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value && key !== "status" && key !== "duplicate") {
+      params.set(key, value);
+    }
+  }
+  if (status) params.set("status", status);
+  const qs = params.toString();
+  return qs ? `/receipts?${qs}` : "/receipts";
 }
 
 export default async function ReceiptsPage({
@@ -51,11 +56,14 @@ export default async function ReceiptsPage({
     to?: string;
   }>;
 }) {
-  const query = await searchParams;
-  const { accessToken, api } = await requireApiSession();
+  const [query, { accessToken, api }] = await Promise.all([
+    searchParams,
+    requireApiSession(),
+  ]);
   const { receipts } = await api.listReceipts(accessToken);
-  const day =
-    /^\d{4}-\d{2}-\d{2}$/.test(query.day ?? "") ? query.day : undefined;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(query.day ?? "")
+    ? query.day
+    : undefined;
   const q = (query.q ?? "").trim().toLocaleLowerCase("vi");
   const visible = receipts.filter((receipt) => {
     const purchased = receipt.purchasedAt
@@ -73,29 +81,38 @@ export default async function ReceiptsPage({
       (!query.to || (Boolean(purchased) && purchased <= query.to))
     );
   });
-  const confirmed = receipts.filter((receipt) => receipt.status === "confirmed").length;
-  const review = receipts.filter((receipt) => receipt.status === "review_required").length;
-  const processing = receipts.filter((receipt) => receipt.status === "processing").length;
-  const totalValue = receipts.reduce((sum, receipt) => sum + (receipt.detectedTotal ?? 0), 0);
+
+  const stats = summarizeReceiptStatuses(receipts);
   type ReceiptRow = (typeof receipts)[number];
   const columns: DataColumn<ReceiptRow>[] = [
     {
       key: "receipt",
       label: "Hóa đơn",
-      render: (receipt) => (
-        <TableIdentity
-          title={receipt.merchant ?? "Hóa đơn chưa có cửa hàng"}
-          secondary={receipt.lineItems.length + " sản phẩm · " + receipt.ocrProvider}
-          icon="receipt"
-          tone="peach"
-        />
-      ),
+      render: (receipt) => {
+        const meta = receiptStatusMeta(receipt.status);
+        const hint =
+          receipt.status === "failed"
+            ? "Ảnh khó đọc · cần nhập tay hoặc chụp lại"
+            : receipt.status === "processing"
+              ? "Đang trích xuất nội dung OCR"
+              : receipt.lineItems.length + " sản phẩm · " + receipt.ocrProvider;
+        return (
+          <TableIdentity
+            title={receipt.merchant ?? "Hóa đơn chưa có cửa hàng"}
+            secondary={hint}
+            icon={meta.icon}
+            tone={meta.tone}
+          />
+        );
+      },
     },
     {
       key: "date",
       label: "Ngày mua",
       render: (receipt) =>
-        receipt.purchasedAt ? vietnamDate(receipt.purchasedAt).split("-").reverse().join("/") : "Chưa có ngày",
+        receipt.purchasedAt
+          ? vietnamDate(receipt.purchasedAt).split("-").reverse().join("/")
+          : "Chưa có ngày",
     },
     {
       key: "amount",
@@ -103,14 +120,19 @@ export default async function ReceiptsPage({
       align: "right",
       render: (receipt) => (
         <TableAmount tone="neutral">
-          {receipt.detectedTotal === null ? "Chưa có tổng" : formatVnd(receipt.detectedTotal)}
+          {receipt.detectedTotal === null
+            ? "Chưa có tổng"
+            : formatVnd(receipt.detectedTotal)}
         </TableAmount>
       ),
     },
     {
       key: "status",
-      label: "Trạng thái",
-      render: (receipt) => <Badge status={statusTone(receipt.status)}>{statusText(receipt.status)}</Badge>,
+      label: "Trạng thái OCR",
+      render: (receipt) => {
+        const meta = receiptStatusMeta(receipt.status);
+        return <Badge status={meta.badge}>{meta.label}</Badge>;
+      },
     },
     {
       key: "open",
@@ -123,12 +145,20 @@ export default async function ReceiptsPage({
     },
   ];
 
+  const statusChips = [
+    { key: "", label: `Tất cả (${stats.total})` },
+    { key: "processing", label: `Đang xử lý (${stats.processing})` },
+    { key: "review_required", label: `Cần xem lại (${stats.reviewRequired})` },
+    { key: "failed", label: `Lỗi ảnh (${stats.failed})` },
+    { key: "confirmed", label: `Đã xác nhận (${stats.confirmed})` },
+  ];
+
   return (
     <div className="receipts-page">
       <PageHeader
         eyebrow="Kho lưu trữ"
         title="Hóa đơn & chứng từ"
-        subtitle="Lưu, tìm và đối chiếu chứng từ của bạn."
+        subtitle="Theo dõi trạng thái OCR, đối chiếu ảnh gốc và lưu chứng từ của bạn."
         actions={
           <Button href={day ? "/capture?date=" + day : "/capture"} icon="plus">
             Tải hóa đơn
@@ -139,21 +169,51 @@ export default async function ReceiptsPage({
         <Notice tone="success">Không tìm thấy hóa đơn tương tự.</Notice>
       ) : null}
       {query.duplicate === "check_failed" ? (
-        <Notice tone="danger">Không kiểm tra được hóa đơn trùng. Hãy thử lại.</Notice>
+        <Notice tone="danger">
+          Không kiểm tra được hóa đơn trùng. Hãy thử lại.
+        </Notice>
       ) : null}
 
       <section className="receipt-kpis" aria-label="Tổng quan hóa đơn">
-        <KpiCard label="Hóa đơn đã lưu" value={receipts.length + " ảnh"} helper="Trong kho lưu trữ" icon="receipt" tone="peach" />
-        <KpiCard label="Đã xác nhận" value={confirmed + " ảnh"} helper="Đã kiểm tra xong" icon="check" tone="mint" />
-        <KpiCard label="Cần kiểm tra" value={review + " ảnh"} helper={processing + " hóa đơn đang xử lý"} icon="alert" tone="lilac" />
-        <KpiCard label="Tổng giá trị" value={formatVnd(totalValue)} helper="Theo tổng tiền đã nhận diện" icon="wallet" tone="blue" />
+        <KpiCard
+          label="Hóa đơn đã lưu"
+          value={stats.total + " ảnh"}
+          helper={stats.processing + " đang xử lý"}
+          icon="receipt"
+          tone="peach"
+        />
+        <KpiCard
+          label="Đã xác nhận"
+          value={stats.confirmed + " ảnh"}
+          helper="Đã kiểm tra xong"
+          icon="check"
+          tone="mint"
+        />
+        <KpiCard
+          label="Cần xem lại & lỗi"
+          value={stats.reviewRequired + stats.failed + " ảnh"}
+          helper={`${stats.reviewRequired} cần xem lại · ${stats.failed} lỗi ảnh`}
+          icon="alert"
+          tone="lilac"
+        />
+        <KpiCard
+          label="Tổng giá trị"
+          value={formatVnd(stats.totalValue)}
+          helper="Theo tổng tiền đã nhận diện"
+          icon="wallet"
+          tone="blue"
+        />
       </section>
 
       <PaperCard className="receipt-calendar-card">
         <SectionHeading title="Lịch hóa đơn" />
         <ReceiptCalendar
-          dates={receipts.flatMap((receipt) => receipt.purchasedAt ? [receipt.purchasedAt] : [])}
-          initialMonth={day?.slice(0, 7) ?? vietnamDate(new Date().toISOString()).slice(0, 7)}
+          dates={receipts.flatMap((receipt) =>
+            receipt.purchasedAt ? [receipt.purchasedAt] : [],
+          )}
+          initialMonth={
+            day?.slice(0, 7) ?? vietnamDate(new Date().toISOString()).slice(0, 7)
+          }
           selectedDay={day}
         />
         {day ? (
@@ -164,22 +224,42 @@ export default async function ReceiptsPage({
         ) : null}
       </PaperCard>
 
+      <nav className="receipt-status-strip" aria-label="Lọc nhanh theo trạng thái OCR">
+        {statusChips.map((chip) => {
+          const active = (query.status ?? "") === chip.key;
+          return (
+            <Link
+              key={chip.key || "all"}
+              href={statusFilterHref(query, chip.key || undefined)}
+              className={`uk-chip${active ? " is-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+            >
+              {chip.label}
+            </Link>
+          );
+        })}
+      </nav>
+
       <form method="get" role="search" className="receipt-filter-form">
         {day ? <input type="hidden" name="day" value={day} /> : null}
         <FilterBar
           search={
             <Field id="receipt-search" label="Tìm hóa đơn">
-              <input name="q" defaultValue={query.q} placeholder="Cửa hàng hoặc sản phẩm" />
+              <input
+                name="q"
+                defaultValue={query.q}
+                placeholder="Cửa hàng hoặc sản phẩm"
+              />
             </Field>
           }
           filters={
-            <Field id="receipt-status-filter" label="Trạng thái">
+            <Field id="receipt-status-filter" label="Trạng thái OCR">
               <select name="status" defaultValue={query.status ?? ""}>
                 <option value="">Tất cả hóa đơn</option>
-                <option value="confirmed">Đã xác nhận</option>
-                <option value="review_required">Cần kiểm tra</option>
                 <option value="processing">Đang xử lý</option>
-                <option value="failed">Xử lý thất bại</option>
+                <option value="review_required">Cần xem lại</option>
+                <option value="failed">Lỗi ảnh</option>
+                <option value="confirmed">Đã xác nhận</option>
               </select>
             </Field>
           }
@@ -196,8 +276,12 @@ export default async function ReceiptsPage({
           }
           actions={
             <>
-              <Button href="/receipts" variant="ghost" size="sm">Xóa lọc</Button>
-              <SubmitButton className="uk-button uk-button-secondary uk-button-sm">Áp dụng</SubmitButton>
+              <Button href="/receipts" variant="ghost" size="sm">
+                Xóa lọc
+              </Button>
+              <SubmitButton className="uk-button uk-button-secondary uk-button-sm">
+                Áp dụng
+              </SubmitButton>
             </>
           }
         />
@@ -213,9 +297,17 @@ export default async function ReceiptsPage({
           empty={
             <EmptyState
               icon="receipt"
-              title={day ? "Chưa có hóa đơn trong ngày này" : "Chưa có hóa đơn phù hợp"}
+              title={
+                day
+                  ? "Chưa có hóa đơn trong ngày này"
+                  : "Chưa có hóa đơn phù hợp"
+              }
               description="Thử đổi bộ lọc hoặc tải ảnh hóa đơn đầu tiên để bắt đầu."
-              action={<Button href="/capture" icon="plus">Tải hóa đơn</Button>}
+              action={
+                <Button href="/capture" icon="plus">
+                  Tải hóa đơn
+                </Button>
+              }
             />
           }
         />
@@ -244,7 +336,9 @@ export default async function ReceiptsPage({
             min={1}
             max={9000000000000}
           />
-          <SubmitButton className="uk-button uk-button-secondary">Kiểm tra trùng</SubmitButton>
+          <SubmitButton className="uk-button uk-button-secondary">
+            Kiểm tra trùng
+          </SubmitButton>
         </form>
       </PaperCard>
     </div>

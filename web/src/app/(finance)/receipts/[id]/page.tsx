@@ -1,4 +1,3 @@
-import { SubmitButton } from "@/core/ui/submit-button";
 import { formatVnd } from "@picket/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,14 +8,19 @@ import {
   Badge,
   Button,
   EmptyState,
-  Field,
+  IconTile,
   Notice,
   PageHeader,
   PaperCard,
+  ProgressBar,
   SectionHeading,
 } from "@/core/ui/kit";
-import { updateReceipt } from "../../actions";
-import { FormattedMoneyField } from "../../transactions/formatted-money-field";
+import { ReceiptImageViewer } from "../receipt-image-viewer";
+import { ReceiptReviewForm } from "../receipt-review-form";
+import {
+  receiptFileName,
+  receiptStatusMeta,
+} from "../receipt-status-helpers";
 import "../receipts.css";
 
 interface PageProps {
@@ -34,8 +38,11 @@ function dateInput(value: string | null) {
 }
 
 export default async function ReceiptPage({ params, searchParams }: PageProps) {
-  const [{ id }, query] = await Promise.all([params, searchParams]);
-  const { accessToken, api } = await requireApiSession();
+  const [{ id }, query, { accessToken, api }] = await Promise.all([
+    params,
+    searchParams,
+    requireApiSession(),
+  ]);
   const { receipt } = await api.getReceipt(accessToken, id).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
@@ -44,38 +51,60 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
   const signed = await supabase.storage
     .from("picket-media")
     .createSignedUrl(receipt.storagePath, 300);
+
+  const meta = receiptStatusMeta(receipt.status);
+  const fileName = receiptFileName(receipt.storagePath);
   const rows = [
     ...receipt.lineItems.map((item) => ({
       name: item.name,
       quantity: String(item.quantity),
       unitPrice: item.unitPrice === null ? "" : String(item.unitPrice),
       total: String(item.total),
+      persisted: true,
     })),
-    ...Array.from({
-      length: Math.min(3, Math.max(0, 100 - receipt.lineItems.length)),
-    }, () => ({
-      name: "",
-      quantity: "1",
-      unitPrice: "",
-      total: "",
-    })),
+    ...Array.from(
+      {
+        length: Math.min(3, Math.max(0, 100 - receipt.lineItems.length)),
+      },
+      () => ({
+        name: "",
+        quantity: "1",
+        unitPrice: "",
+        total: "",
+        persisted: false,
+      }),
+    ),
   ];
 
   return (
     <div className="receipt-detail-page">
       <PageHeader
-        eyebrow="Kho lưu trữ"
-        title="Chi tiết hóa đơn"
-        subtitle="Đối chiếu ảnh và thông tin nhận diện trước khi xác nhận."
+        eyebrow={
+          receipt.purchasedAt
+            ? `Hóa đơn · ${dateInput(receipt.purchasedAt).split("-").reverse().join("/")}`
+            : "Kho lưu trữ"
+        }
+        title={receipt.merchant || "Chi tiết hóa đơn"}
+        subtitle="Xem ảnh gốc, theo dõi trạng thái nhận diện và chỉnh sửa thông tin hóa đơn."
         actions={
           <>
-            <Button href="/receipts" variant="secondary">Về hóa đơn</Button>
-            <Badge status={receipt.status === "confirmed" ? "success" : receipt.status === "review_required" ? "warning" : "neutral"}>
-              {receipt.status === "confirmed" ? "Đã xác nhận" : receipt.status === "review_required" ? "Cần kiểm tra" : receipt.status}
-            </Badge>
+            <Button href="/receipts" variant="secondary">
+              Về hóa đơn
+            </Button>
+            {receipt.transactionId ? (
+              <Button
+                href={`/transactions/${receipt.transactionId}`}
+                variant="secondary"
+                icon="receipt"
+              >
+                Mở giao dịch
+              </Button>
+            ) : null}
+            <Badge status={meta.badge}>{meta.label}</Badge>
           </>
         }
       />
+
       {query.error ? (
         <Notice tone="danger" title="Chưa lưu được hóa đơn">
           Tải lại hóa đơn để lấy dữ liệu mới nhất rồi thử lại.
@@ -88,6 +117,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
             : "Kết quả đã được xác nhận và lưu."}
         </Notice>
       ) : null}
+
       {receipt.status === "review_required" ? (
         <Notice tone="warning" title="Hóa đơn cần kiểm tra">
           Đối chiếu ảnh, tổng tiền và sản phẩm trước khi xác nhận.
@@ -96,7 +126,54 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
         <Notice tone="success" title="Hóa đơn đã được xác nhận">
           Thông tin này đã được lưu vào kho của bạn.
         </Notice>
-      ) : null}
+      ) : receipt.status === "processing" ? (
+        <PaperCard className="receipt-ocr-banner is-processing">
+          <div className="receipt-ocr-banner-head">
+            <IconTile icon={meta.icon} tone={meta.tone} />
+            <div>
+              <h2>{meta.headline}</h2>
+              <p>{meta.description}</p>
+            </div>
+            <Button
+              href={`/receipts/${receipt.id}`}
+              variant="secondary"
+              size="sm"
+            >
+              Tải lại trạng thái
+            </Button>
+          </div>
+          {meta.stepLabel && meta.progressPercent ? (
+            <div className="receipt-ocr-progress">
+              <span>{meta.stepLabel}</span>
+              <ProgressBar
+                value={meta.progressPercent}
+                max={100}
+                label={meta.stepLabel}
+                tone="blue"
+              />
+            </div>
+          ) : null}
+        </PaperCard>
+      ) : (
+        <PaperCard className="receipt-ocr-banner is-failed">
+          <div className="receipt-ocr-banner-head">
+            <IconTile icon={meta.icon} tone={meta.tone} />
+            <div>
+              <h2>{meta.headline}</h2>
+              <p>{meta.description}</p>
+            </div>
+            <div className="receipt-ocr-banner-actions">
+              <Button href="/capture" icon="camera" size="sm">
+                Chụp lại
+              </Button>
+              <Button href="#receipt-review-form" variant="secondary" size="sm">
+                Nhập thủ công
+              </Button>
+            </div>
+          </div>
+        </PaperCard>
+      )}
+
       {query.duplicate ? (
         <Notice tone="warning" title="Hóa đơn có thể bị trùng">
           {query.duplicate === "exact_hash"
@@ -109,11 +186,11 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
         <PaperCard className="receipt-preview-card">
           <SectionHeading title="Ảnh hóa đơn gốc" />
           {signed.data?.signedUrl ? (
-            <div className="receipt-preview-art">
-              {/* The URL is short-lived and generated from the authenticated user's Storage policy. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="Ảnh hóa đơn" src={signed.data.signedUrl} />
-            </div>
+            <ReceiptImageViewer
+              src={signed.data.signedUrl}
+              alt={`Ảnh hóa đơn ${receipt.merchant ?? ""}`.trim()}
+              fileName={fileName}
+            />
           ) : (
             <EmptyState
               icon="receipt"
@@ -122,10 +199,21 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
             />
           )}
           <div className="receipt-preview-meta">
-            <span>{receipt.ocrProvider} · {receipt.confidence === null ? "Chưa có độ tin cậy" : "Độ tin cậy " + Math.round(receipt.confidence * 100) + "%"}</span>
-            <strong>{receipt.detectedTotal === null ? "Chưa có tổng tiền" : formatVnd(receipt.detectedTotal)}</strong>
+            <span>
+              {receipt.ocrProvider} ·{" "}
+              {receipt.confidence === null
+                ? "Chưa có độ tin cậy"
+                : "Độ tin cậy " + Math.round(receipt.confidence * 100) + "%"}
+            </span>
+            <strong>
+              {receipt.detectedTotal === null
+                ? "Chưa có tổng tiền"
+                : formatVnd(receipt.detectedTotal)}
+            </strong>
           </div>
-          <Link className="receipt-back-link" href="/receipts">← Danh sách hóa đơn</Link>
+          <Link className="receipt-back-link" href="/receipts">
+            ← Danh sách hóa đơn
+          </Link>
         </PaperCard>
 
         <PaperCard className="receipt-review-card">
@@ -136,75 +224,21 @@ export default async function ReceiptPage({ params, searchParams }: PageProps) {
               <strong>{Math.round(receipt.confidence * 100)}%</strong>
             </div>
           ) : null}
-          <form action={updateReceipt} className="receipt-review-form-new">
-            <input name="receiptId" type="hidden" value={receipt.id} />
-            <input name="version" type="hidden" value={receipt.version} />
-            <div className="receipt-metadata-new">
-              <Field id="receipt-merchant" label="Cửa hàng">
-                <input defaultValue={receipt.merchant ?? ""} maxLength={160} name="merchant" />
-              </Field>
-              <FormattedMoneyField
-                id="receipt-total"
-                label="Tổng hóa đơn"
-                name="detectedTotal"
-                defaultValue={receipt.detectedTotal ?? ""}
-                min={1}
-                max={9_000_000_000_000}
-                helper="Để trống nếu hóa đơn chưa có tổng tiền."
-              />
-              <Field id="receipt-purchased-at" label="Ngày mua">
-                <input defaultValue={dateInput(receipt.purchasedAt)} name="purchasedAt" type="date" />
-              </Field>
-            </div>
-            <div className="receipt-lines-heading">
-              <SectionHeading title="Chi tiết dòng hàng" />
-              <span>Tối đa 100 dòng · 3 dòng trống để thêm mới.</span>
-            </div>
-            <div className="receipt-line-editors">
-              {rows.map((row, index) => (
-                <fieldset className="receipt-line-editor-new" key={index}>
-                  <legend>Sản phẩm {index + 1}</legend>
-                  <Field id={"line-name-" + index} label="Tên sản phẩm">
-                    <input defaultValue={row.name} maxLength={200} name={"lineName:" + index} />
-                  </Field>
-                  <Field id={"line-quantity-" + index} label="Số lượng">
-                    <input defaultValue={row.quantity} min="0.000001" name={"lineQuantity:" + index} step="any" type="number" />
-                  </Field>
-                  <FormattedMoneyField
-                    id={"line-unit-price-" + index}
-                    label="Đơn giá"
-                    name={"lineUnitPrice:" + index}
-                    defaultValue={row.unitPrice}
-                    min={0}
-                    max={9_000_000_000_000}
-                  />
-                  <FormattedMoneyField
-                    id={"line-total-" + index}
-                    label="Thành tiền"
-                    name={"lineTotal:" + index}
-                    defaultValue={row.total}
-                    required={Boolean(row.name)}
-                    min={1}
-                    max={9_000_000_000_000}
-                  />
-                  {index < receipt.lineItems.length ? (
-                    <label className="uk-checkbox receipt-line-delete">
-                      <input name={"lineDelete:" + index} type="checkbox" />
-                      <span>Xóa dòng này</span>
-                    </label>
-                  ) : null}
-                </fieldset>
-              ))}
-            </div>
-            <div className="receipt-review-actions">
-              <Button href="/receipts" variant="secondary">Hủy</Button>
-              <SubmitButton className="uk-button uk-button-primary" pendingLabel="Đang lưu…">
-                Lưu kết quả kiểm tra
-              </SubmitButton>
-            </div>
-          </form>
+          <ReceiptReviewForm
+            receiptId={receipt.id}
+            version={receipt.version}
+            merchant={receipt.merchant ?? ""}
+            detectedTotal={receipt.detectedTotal}
+            purchasedAt={dateInput(receipt.purchasedAt)}
+            rows={rows}
+          />
+          <p className="receipt-delete-gap-note">
+            Lưu ý: Xóa toàn bộ hóa đơn gốc hiện chưa có trên máy chủ; bạn có thể
+            chỉnh sửa thông tin hoặc xóa từng dòng sản phẩm bên trên.
+          </p>
         </PaperCard>
       </div>
+
       {receipt.rawText ? (
         <PaperCard className="receipt-raw-text-new">
           <details>

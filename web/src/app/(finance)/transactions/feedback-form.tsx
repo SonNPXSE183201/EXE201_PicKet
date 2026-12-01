@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useFormStatus } from "react-dom";
 
 type FormAction = (data: FormData) => void | Promise<void>;
@@ -34,6 +41,8 @@ export function FeedbackForm({
   error = false,
   successMessage,
   successTarget,
+  formRef,
+  onBeforeSubmit,
 }: {
   action: FormAction;
   children: ReactNode;
@@ -41,6 +50,8 @@ export function FeedbackForm({
   error?: boolean;
   successMessage: string;
   successTarget: string;
+  formRef?: RefObject<HTMLFormElement | null>;
+  onBeforeSubmit?: (event: FormEvent<HTMLFormElement>) => boolean;
 }) {
   useEffect(() => {
     if (error) {
@@ -76,9 +87,14 @@ export function FeedbackForm({
 
   return (
     <form
+      ref={formRef}
       action={action}
       className={className}
-      onSubmit={() => {
+      onSubmit={(event) => {
+        if (onBeforeSubmit && onBeforeSubmit(event) === false) {
+          event.preventDefault();
+          return;
+        }
         try {
           window.sessionStorage.setItem(
             feedbackStorageKey,
