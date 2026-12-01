@@ -52,6 +52,22 @@ const planningHelpers = loadTs("planning/planning-helpers.ts");
 const subscriptionHelpers = loadTs("subscriptions/subscription-helpers.ts");
 const categoryHelpers = loadTs("categories/category-helpers.ts");
 const reconcileHelpers = loadTs("reconcile/reconcile-helpers.ts");
+const transactionHelpers = loadTs("transactions/transaction-helpers.ts");
+
+test("transaction detail dates use Vietnam time and omit date-only anchor times", () => {
+  assert.equal(
+    transactionHelpers.transactionDateTimeLabel("2026-12-01T12:00:00.000Z"),
+    "01/12/2026",
+  );
+  assert.equal(
+    transactionHelpers.transactionDateTimeLabel("2026-12-01T00:00:00.000Z"),
+    "01/12/2026",
+  );
+  assert.equal(
+    transactionHelpers.transactionDateTimeLabel("2026-12-01T03:20:45.000Z"),
+    "01/12/2026 · 10:20",
+  );
+});
 
 test("wallet money formatting accepts only non-negative digits and formats thousand dots", () => {
   assert.equal(walletHelpers.extractMoneyDigits("-1.500.000 đ"), "1500000");

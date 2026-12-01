@@ -58,6 +58,10 @@
 .tx-table-card {
   padding: 15px 24px 16px;
 }
+.tx-table-card .uk-table-wrap,
+.tx-table-card .uk-table {
+  width: 100%;
+}
 .tx-table-heading {
   display: flex;
   align-items: center;

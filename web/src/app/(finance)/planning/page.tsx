@@ -22,6 +22,7 @@ import { Icon } from "@/core/ui/workspace-icon";
 import {
   PlanningCloseMonthCard,
   PlanningMethodCard,
+  PlanningMonthPicker,
   PlanningTransferCard,
 } from "./planning-client";
 import { BUDGET_METHOD_META } from "./planning-helpers";
@@ -72,25 +73,11 @@ export default async function PlanningPage({
               <Link href={`/planning?month=${shiftMonth(month, -1)}`} aria-label="Tháng trước">
                 <Icon name="arrowLeft" />
               </Link>
-              <span>{monthLabel}</span>
+              <PlanningMonthPicker month={month} />
               <Link href={`/planning?month=${shiftMonth(month, 1)}`} aria-label="Tháng sau">
                 <Icon name="arrowRight" />
               </Link>
             </div>
-            <form className="pln-month-jump" action="/planning" method="get">
-              <label className="sr-only" htmlFor="pln-month-input">
-                Chọn tháng
-              </label>
-              <input
-                id="pln-month-input"
-                type="month"
-                name="month"
-                defaultValue={month}
-              />
-              <Button type="submit" variant="secondary" size="sm">
-                Xem tháng
-              </Button>
-            </form>
           </div>
         }
       />

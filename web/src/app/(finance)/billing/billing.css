@@ -14,6 +14,7 @@
 .bill-page .payment-chip-link:hover { border-color: var(--mauve); background: var(--paper); }
 .bill-payment-panel { min-width: 0; }
 .bill-payment-panel .payment-plans { margin: 8px 0 20px; }
+.bill-payment-panel .payment-eyebrow { display: none; }
 .bill-payment-panel .payment-plans-head { align-items: center; }
 .bill-payment-panel .payment-plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .bill-payment-panel .payment-plan { min-height: 390px; padding: 22px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 22px; background: var(--paper); box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 7%, transparent); }

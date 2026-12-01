@@ -283,28 +283,18 @@ export function CategoriesWorkspace({
                   ? "Danh mục dùng cho cả thu và chi"
                   : `Tất cả danh mục (${visibleAll.length})`
           }
-          action={
-            <Button href="#new-category" icon="plus" size="sm">
-              Thêm danh mục
-            </Button>
-          }
         />
 
         <FilterBar
           search={
-            <div className="uk-field-control has-icon">
-              <span className="uk-field-icon" aria-hidden="true">
-                <Icon name="search" />
-              </span>
+            <Field id="category-search" label="Tìm danh mục" icon="search">
               <input
-                className="uk-input"
                 type="search"
-                aria-label="Tìm danh mục"
                 placeholder="Tìm tên danh mục…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-            </div>
+            </Field>
           }
           filters={
             <>

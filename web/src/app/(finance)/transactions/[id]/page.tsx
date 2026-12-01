@@ -4,6 +4,7 @@ import { requireApiSession } from "@/core/auth/require-api-session";
 import { loadTransactionById } from "@/core/finance/load-window";
 import { vietnamDate } from "@/core/finance/overview";
 import { SubmitButton } from "@/core/ui/submit-button";
+import { transactionDateTimeLabel } from "../transaction-helpers";
 import {
   Badge,
   Button,
@@ -91,7 +92,7 @@ export default async function TransactionDetail({
             <div><dt>Danh mục</dt><dd>{category?.name ?? "Chưa phân loại"}</dd></div>
             <div><dt>Ví</dt><dd>{wallet?.name ?? "Ví đã lưu trữ"}</dd></div>
             {destination ? <div><dt>Đến ví</dt><dd>{destination.name}</dd></div> : null}
-            <div><dt>Thời gian</dt><dd>{new Date(row.occurredAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</dd></div>
+            <div><dt>Thời gian</dt><dd>{transactionDateTimeLabel(row.occurredAt)}</dd></div>
             <div><dt>Ghi chú</dt><dd>{row.note || "Chưa có ghi chú."}</dd></div>
             <div><dt>Mã giao dịch</dt><dd>{row.id}</dd></div>
           </dl>

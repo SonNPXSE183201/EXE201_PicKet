@@ -21,6 +21,23 @@ import {
   validateTransferLimitInput,
 } from "./planning-helpers";
 
+export function PlanningMonthPicker({ month }: { month: string }) {
+  return (
+    <form className="pln-month-jump" action="/planning" method="get">
+      <label className="sr-only" htmlFor="pln-month-input">
+        Chọn tháng
+      </label>
+      <input
+        id="pln-month-input"
+        type="month"
+        name="month"
+        value={month}
+        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+      />
+    </form>
+  );
+}
+
 export function PlanningMethodCard({
   month,
   currentMethod,

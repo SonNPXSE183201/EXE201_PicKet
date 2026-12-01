@@ -214,6 +214,9 @@ export default async function TransactionsPage({ searchParams }: PageProps) {
             <Button href="/transactions/bulk" variant="ghost">
               Chọn nhiều
             </Button>
+            <Button href="/transactions#new" icon="plus">
+              Thêm giao dịch
+            </Button>
           </>
         }
       />

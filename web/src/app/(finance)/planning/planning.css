@@ -49,19 +49,26 @@
 .pln-month-jump {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
 }
 
 .pln-month-jump input {
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
+  width: 126px;
+  min-height: 30px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pln-month-jump input:focus-visible {
+  outline: 2px solid var(--mauve);
+  outline-offset: 2px;
 }
 
 .pln-hero {

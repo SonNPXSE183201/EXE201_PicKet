@@ -305,14 +305,7 @@ export function WalletGridSection({
 
   return (
     <section className="acc-list-section" aria-label="Danh sách các ví của bạn">
-      <SectionHeading
-        title="Các ví của bạn"
-        action={
-          <Button href="#new-account" icon="plus" size="sm">
-            Thêm ví
-          </Button>
-        }
-      />
+      <SectionHeading title="Các ví của bạn" />
 
       {accounts.length > 0 && archivedCount > 0 ? (
         <div className="acc-filter-wrap">

@@ -211,14 +211,7 @@ export function BudgetsGridSection({
 
   return (
     <section className="bdg-list-section" aria-label="Danh sách túi ngân sách">
-      <SectionHeading
-        title="Túi đang hoạt động"
-        action={
-          <Button href="#new-budget" icon="plus" size="sm">
-            Tạo túi ngân sách
-          </Button>
-        }
-      />
+      <SectionHeading title="Túi đang hoạt động" />
 
       {items.length > 0 ? (
         <FilterBar
@@ -548,9 +541,7 @@ export function CreateBudgetSection({
             height={76}
             className="bdg-preview-art"
           />
-          <div className="bdg-preview-track" aria-hidden="true">
-            <span />
-          </div>
+          <div className="bdg-preview-track" aria-hidden="true" />
         </div>
         <p className="bdg-preview-hint">
           Cảnh báo sẽ xuất hiện khi chi tiêu đạt {alertPercent || "80"}% hạn mức.

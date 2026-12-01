@@ -460,14 +460,7 @@ export function SubscriptionsManager({
   return (
     <>
       <section className="sub-schedule-section" aria-label="Lịch thanh toán định kỳ">
-        <SectionHeading
-          title="Lịch thanh toán"
-          action={
-            <Button href="#new-subscription" icon="plus" size="sm">
-              Thêm giao dịch định kỳ
-            </Button>
-          }
-        />
+        <SectionHeading title="Lịch thanh toán" />
 
         {visibleAll.length > 0 ? (
           <FilterBar

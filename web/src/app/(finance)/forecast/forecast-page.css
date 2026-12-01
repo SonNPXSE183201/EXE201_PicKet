@@ -59,6 +59,15 @@
   border-color: var(--line);
 }
 
+.fc-upgrade .fc-intro .fc-hero-copy h2 {
+  color: #fff;
+}
+
+.fc-upgrade .fc-intro .fc-hero-label,
+.fc-upgrade .fc-intro .fc-hero-copy > p:not(.fc-hero-label) {
+  color: rgba(255, 255, 255, 0.75);
+}
+
 .fcp-loading-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -15,6 +15,10 @@
   gap: 14px;
 }
 
+.cat-grid-section .uk-filter-search .uk-field-control.has-icon > .uk-input {
+  padding-left: 42px;
+}
+
 .cat-tiles-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
