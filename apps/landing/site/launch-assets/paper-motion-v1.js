@@ -1,4 +1,4 @@
-export const PLAY_STORE_URL = '#';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.picket.mobile';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
@@ -48,8 +48,7 @@ const enableStickers = () => {
 
 const enablePlayStoreLinks = () => {
   document.querySelectorAll('[data-play-link]').forEach(link => link.addEventListener('click', event => {
-    event.preventDefault();
-    if (PLAY_STORE_URL !== '#') location.assign(PLAY_STORE_URL);
+    if (PLAY_STORE_URL === '#') event.preventDefault();
   }));
 };
 

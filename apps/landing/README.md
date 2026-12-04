@@ -12,7 +12,7 @@ Readback ngày 01/11/2026: landing public đang phục vụ APK **1.0.14/code 28
 - `site/launch-assets/paper-motion-v1.js`: link cửa hàng, parallax, chọn bước, vé tải; không gọi API, không có animation theo cuộn.
 - `site/launch-assets/legal-v2.css`, `site/privacy.html`, `site/account-deletion.html`: trang chính sách dùng chung header/footer với landing.
 - `site/launch-assets/`: ảnh v2, logo `picket-mark-192.png`, badge Google Play/APKPure, font Nunito 600/800 local.
-- Nút tải: APKPure (`https://apkpure.com/picket/com.picket.mobile`) là link tải chính; Google Play giữ `PLAY_STORE_URL` cho tới khi có listing công khai; link APK trực tiếp vẫn có ở mục tải và footer.
+- Nút tải: Google Play (`https://play.google.com/store/apps/details?id=com.picket.mobile`) và APKPure (`https://apkpure.com/picket/com.picket.mobile`) cùng gắn ở hero, vé tải và footer; link APK trực tiếp vẫn có ở mục tải và footer.
 - `release.json`: metadata của APK đã được ký và xác minh. Không đổi metadata chỉ vì sửa landing.
 
 Để xem source landing trong lúc chỉnh sửa:
@@ -82,9 +82,9 @@ Admin có quyền **Phát hành APK trên landing** tải APK đã ký ở `app.
 
 ### Liên kết Google Play
 
-Landing v2 dùng một nguồn cấu hình duy nhất: `PLAY_STORE_URL` trong
-`site/launch-assets/paper-motion-v1.js`. Giá trị tạm thời là `#`; thay bằng URL listing chính thức
-khi Google Play đã sẵn sàng. Badge vẫn là ảnh chính thức tiếng Việt lưu cục bộ, không dùng CDN.
+Landing v2 cấu hình `PLAY_STORE_URL` trong `site/launch-assets/paper-motion-v1.js` (hiện trỏ tới
+`https://play.google.com/store/apps/details?id=com.picket.mobile`) và đồng bộ `href` trực tiếp
+trong các trang HTML để vẫn hoạt động khi tắt JavaScript. Badge vẫn là ảnh chính thức tiếng Việt lưu cục bộ, không dùng CDN.
 
 Để đưa **mobile source mới** tới người dùng, phải build APK/AAB production mới với versionCode tăng và khóa ký hiện có; xác minh bằng `apksigner`/`aapt2`, kiểm tra cấu hình API và nghiệm thu cài mới/cập nhật giữ dữ liệu. Sau đó cập nhật `release.json` bằng metadata thực, dùng filename có hash mới rồi chạy lại script landing. Google Play cần upload AAB riêng; script landing không phát hành Google Play.
 

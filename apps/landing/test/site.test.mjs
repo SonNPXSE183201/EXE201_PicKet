@@ -65,7 +65,7 @@ test('landing v2 keeps store rollout configurable and avoids scroll-driven motio
   const html = await readFile(new URL('site/index.html', root), 'utf8');
   const motion = await readFile(new URL('site/launch-assets/paper-motion-v1.js', root), 'utf8');
   const styles = await readFile(new URL('site/launch-assets/paper-motion-v1.css', root), 'utf8');
-  assert.match(motion, /PLAY_STORE_URL = '#'/);
+  assert.match(motion, /PLAY_STORE_URL = 'https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.picket\.mobile'/);
   assert.match(html, /data-play-link/);
   assert.doesNotMatch(`${html}\n${motion}\n${styles}`, /scroll-progress|IntersectionObserver|animation-timeline|scroll-timeline/);
   assert.match(motion, /prefers-reduced-motion: reduce/);
@@ -81,13 +81,16 @@ test('landing publishes only verified support and policy details', async () => {
   assert.match(html, /\/account-deletion\.html/);
 });
 
-test('APKPure is the working store download wherever the Google Play badge appears', async () => {
+test('APKPure and Google Play are wired as working store downloads wherever the badges appear', async () => {
   for (const page of ['index.html', 'privacy.html', 'account-deletion.html', 'terms.html']) {
     const html = await readFile(new URL('site/' + page, root), 'utf8');
-    const links = [...html.matchAll(/<a\b[^>]*data-apkpure-link[^>]*>/g)].map((m) => m[0]);
+    const apkpureLinks = [...html.matchAll(/<a\b[^>]*data-apkpure-link[^>]*>/g)].map((m) => m[0]);
+    const playLinks = [...html.matchAll(/<a\b[^>]*data-play-link[^>]*>/g)].map((m) => m[0]);
     const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0] ?? '';
     assert.match(footer, /data-apkpure-link/, `${page} needs APKPure in the footer`);
-    for (const link of links) assert.match(link, /href="https:\/\/apkpure\.com\/picket\/com\.picket\.mobile"/);
+    assert.match(footer, /data-play-link/, `${page} needs Google Play in the footer`);
+    for (const link of apkpureLinks) assert.match(link, /href="https:\/\/apkpure\.com\/picket\/com\.picket\.mobile"/);
+    for (const link of playLinks) assert.match(link, /href="https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.picket\.mobile"/);
     const pageHeader = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? '';
     assert.doesNotMatch(pageHeader, /data-apkpure-link|data-play-link/, `${page} header has no store badge`);
   }
@@ -95,6 +98,7 @@ test('APKPure is the working store download wherever the Google Play badge appea
   const header = index.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? '';
   assert.doesNotMatch(header, /data-apkpure-link|data-play-link/);
   assert.equal((index.match(/data-apkpure-link/g) ?? []).length, 3);
+  assert.equal((index.match(/data-play-link/g) ?? []).length, 3);
 });
 
 test('every asset referenced by the landing and policy pages exists', async () => {
