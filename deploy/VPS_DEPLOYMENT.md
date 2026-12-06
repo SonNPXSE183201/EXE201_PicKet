@@ -1,6 +1,8 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
+**Deploy 07/12/2026 (`landing-worker-202612061902-28d65d10`):** api/web/admin-worker chuyển từ `main-202612041331-03afa638` (giữ để rollback) sang `landing-worker-202612061902-28d65d10`; Caddyfile mới bỏ khối landing và hai tên miền `sslip.io`, caddy đã được tạo lại theo compose mới. Landing chạy trên Cloudflare Worker + R2; 20 APK cũ (1.0.0 → 1.6.0) đã chép lên R2 để khôi phục. Sao lưu env trước deploy: `deploy/.env.production.bak-20261207-pre-landing-deploy`.
+
 Trạng thái triển khai và nghiệm thu cập nhật 01/11/2026: [PROJECT_STATUS](../docs/PROJECT_STATUS.md) · [readback store](../docs/migration/STORE_RELEASE_READBACK_20261101.md) · [web production report](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md). Lần deploy web mới nhất chỉ thay web container; API, database và OCR không đổi.
 
 **Checkpoint web ngày 22/10/2026 (lịch sử):** image `picket-web:web-20261022-6993560`, source/build context ở `/opt/picket/releases/web-20261022-6993560/source`. Đợt mới hơn 01/11 dùng `picket-web:web-20261101-responsive-839e5cb-01`; xem report hiện hành ở trên. Giữ báo cáo [web production 22/10](../docs/migration/WEB_PRODUCTION_20261022.md) làm bằng chứng của rollout cũ.
@@ -143,7 +145,7 @@ hai tham số đó. Mỗi lần chạy dùng thư mục `/opt/picket/releases/<t
    `PICKET_ADMIN_WORKER_IMAGE` (thêm dòng nếu thiếu), `up -d --no-deps --no-build`
    cho `api web` và `admin-worker` (profile `admin`), rồi `caddy reload` nếu
    Caddyfile đổi — không restart caddy.
-6. Kiểm tra 3 URL (policy, forecast, `/register`) và `admin-worker` phải
+6. Kiểm tra 4 URL (policy, forecast, `/register`, trang chủ landing) và `admin-worker` phải
    `running`, không restart sau ~20 giây.
 7. Thành công: in tóm tắt image và file nào đã đổi, rồi dọn image cũ (giữ 5 tag
    mới nhất mỗi repo cùng mọi image env/container đang dùng) và build cache cũ
@@ -162,7 +164,7 @@ Rollback tay về một release cũ: chép lại các file trong
   chúng (script chỉ sửa các dòng `PICKET_*_IMAGE`; compose mới thiếu biến bắt buộc
   sẽ dừng ở bước kiểm tra).
 - Cập nhật OCR (`ocr-provider`, `ocr-worker`), `learning-worker`, landing
-  `apps/landing/dist`, `deploy/secrets`, volume. Nếu compose đổi định nghĩa
+  (Cloudflare Worker: `cd apps/landing && npm run deploy:worker`), `deploy/secrets`, volume. Nếu compose đổi định nghĩa
   `caddy`/OCR, script chỉ in cảnh báo; chạy `up -d <service>` bằng tay.
 - Migration Supabase chạy ở workflow (`SUPABASE_DB_URL`), không trong script.
 
@@ -171,6 +173,10 @@ trong job `deployment` của CI.
 
 ### Phát hành APK landing từ trang quản trị
 
+Từ 07/12/2026 `picketfinance.com` là Cloudflare Worker `picket-landing`
+(`apps/landing`, xem README ở đó); APK và `release.json` nằm trong bucket R2
+`picket-landing`. VPS không còn phục vụ landing hay các tên miền `sslip.io`.
+
 Admin có quyền `release.landing.publish` (và MFA) tải APK ở **Cấu hình ứng dụng ›
 Phát hành APK landing**. Trình duyệt cắt APK thành các phần 45 MiB
 (`<đường dẫn>.part000`, `.part001`, …) và tải thẳng vào bucket riêng
@@ -178,22 +184,33 @@ Phát hành APK landing**. Trình duyệt cắt APK thành các phần 45 MiB
 nâng gói Supabase. `admin-worker` (profile `admin`) ghép các phần theo thứ tự
 (thiếu/thừa phần hoặc vượt 150 MiB là từ chối), rồi kiểm tra gói, versionCode, chữ ký v2/v3 với
 chứng chỉ phát hành đã ghim (`LANDING_RELEASE_CERT_SHA256`), kích thước và
-SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào `downloads/`, đổi
-link trong 4 trang HTML và ghi `release.json` cuối cùng (temp file + rename).
+SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào
+`downloads/<file>.apk` trên R2 (kèm metadata `sha256`) và ghi `release.json` cuối
+cùng. Worker đọc lại `release.json` (cache 30 giây) để render trang, nên không cần
+deploy lại landing. Khôi phục chỉ đổi `release.json` sang APK cũ đã có trên R2;
+thiếu file thì job báo lỗi và landing giữ nguyên.
 
-Bật một lần trên VPS:
+Biến cần có trong `deploy/.env.production` (bật đăng APK khi đủ cả bốn biến R2):
 
 ```bash
-# worker chạy uid 10001: chỉ cấp quyền ghi thư mục landing, giữ chủ sở hữu hiện tại
-sudo setfacl -R -m u:10001:rwX -m d:u:10001:rwX /opt/picket/apps/landing/dist
-echo 'LANDING_PUBLISH_ENABLED=true' >> deploy/.env.production
-docker compose --env-file deploy/.env.production -f compose.production.yml   --profile admin up -d --build admin-worker
+LANDING_PUBLISH_ENABLED=true
+LANDING_R2_ACCOUNT_ID=...              # account Cloudflare giữ tên miền
+LANDING_R2_ACCESS_KEY_ID=...           # R2 API token: Object Read & Write, chỉ bucket picket-landing
+LANDING_R2_SECRET_ACCESS_KEY=...
+LANDING_R2_BUCKET=picket-landing
+CLOUDFLARE_ACCOUNT_ID=...              # đếm lượt tải APK (Analytics Engine)
+CLOUDFLARE_ANALYTICS_TOKEN=...         # API token: Account Analytics Read
 ```
 
-Worker nhận việc mỗi ~60 giây; file tạm nằm trong volume `admin_worker_scratch`,
-không dùng tmpfs `/tmp`. APK cũ được giữ để khôi phục. Lưu ý: chạy lại
-`apps/landing/scripts/deploy.ps1` sẽ ghi đè `release.json`/HTML bằng bản build từ
-repo, nên trước đó cập nhật `apps/landing/release.json` (`npm run sync:release`).
+Hai token đều giới hạn IP của VPS (cả IPv4 lẫn IPv6, vì Python trên host ưu tiên
+IPv6; container admin-worker đi ra bằng IPv4). Đổi IP VPS thì phải sửa bộ lọc IP
+của token. Worker nhận việc mỗi ~60 giây; file tạm nằm trong volume
+`admin_worker_scratch`, không dùng tmpfs `/tmp`.
+
+Ba trang `/privacy.html`, `/account-deletion.html`, `/terms.html` được loại khỏi
+luật WAF "managed challenge for page visits" để Google Play (user agent
+`GooglePlayConsole`) đọc được URL chính sách và URL xoá tài khoản; không bật lại
+bước xác minh cho ba trang này.
 
 ### Triển khai bằng image từ GHCR
 
