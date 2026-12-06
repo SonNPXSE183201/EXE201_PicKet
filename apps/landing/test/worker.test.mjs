@@ -131,10 +131,11 @@ test('/events forwards a small JSON body to the API telemetry endpoint', async (
   t.mock.method(globalThis, 'fetch', async (url, init) => { calls.push({ url, init }); return new Response(null, { status: 202 }); });
   const { env, handler } = setup({}, { TELEMETRY_URL: 'https://api.example.test/v1/telemetry' });
   const body = JSON.stringify({ event: 'landing_view', channel: 'landing' });
-  const response = await handler.fetch(get('/events', { method: 'POST', body, headers: { 'cf-connecting-ip': '203.0.113.9' } }), env, {});
+  const response = await handler.fetch(get('/events', { method: 'POST', body, headers: { 'cf-connecting-ip': '203.0.113.9', origin: 'https://picketfinance.com' } }), env, {});
   assert.equal(response.status, 202);
   assert.equal(calls[0].url, 'https://api.example.test/v1/telemetry');
   assert.equal(calls[0].init.headers['x-forwarded-for'], '203.0.113.9');
+  assert.equal(calls[0].init.headers.origin, 'https://picketfinance.com', 'the API requires the landing origin');
   assert.equal((await handler.fetch(get('/events', { method: 'POST', body: 'x'.repeat(5000) }), env, {})).status, 413);
   assert.equal((await handler.fetch(get('/events'), env, {})).status, 405);
 });

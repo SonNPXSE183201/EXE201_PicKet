@@ -113,6 +113,9 @@ export function createHandler({ pages, now = () => Date.now() }) {
     const headers = { 'content-type': 'application/json' };
     const client = request.headers.get('cf-connecting-ip');
     if (client) headers['x-forwarded-for'] = client;
+    // The API accepts anonymous landing events only from the landing origin (as Caddy passed it).
+    const origin = request.headers.get('origin');
+    if (origin) headers.origin = origin;
     const upstream = await fetch(target, { method: 'POST', headers, body });
     return new Response(null, { status: upstream.status, headers: withSecurity(new Headers({ 'cache-control': 'no-store' })) });
   }
