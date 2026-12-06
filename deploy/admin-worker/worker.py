@@ -215,9 +215,44 @@ def play_financial(state):
         source_failure('google_play_financial', 'No monthly sales reports available yet', 'not_configured')
 
 
+DOWNLOADS_SQL = ("SELECT toDate(timestamp) AS day, blob1 AS file, SUM(_sample_interval) AS n "
+                 "FROM picket_landing_downloads WHERE timestamp > NOW() - INTERVAL '40' DAY "
+                 "GROUP BY day, file FORMAT JSON")
+
+
+def worker_download_counts():
+    """APK requests counted by the landing Worker (Analytics Engine), per UTC day and file.
+    None when the Cloudflare analytics token is not configured."""
+    account = os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip()
+    token = os.getenv('CLOUDFLARE_ANALYTICS_TOKEN', '').strip()
+    if not account or not token:
+        return None
+    if not re.fullmatch(r'[0-9a-f]{32}', account):
+        raise ValueError('Invalid Cloudflare account id')
+    request = urllib.request.Request(f'https://api.cloudflare.com/client/v4/accounts/{account}/analytics_engine/sql',
+                                     DOWNLOADS_SQL.encode(), {'authorization': f'Bearer {token}', 'content-type': 'text/plain',
+                                                              'user-agent': WORKER_UA}, method='POST')
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read(5_000_000))
+    counts = {}
+    for row in payload.get('data', []):
+        day, name = str(row.get('day', ''))[:10], str(row.get('file', ''))
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', day) and re.fullmatch(r'[a-zA-Z0-9_.-]+\.apk', name):
+            counts[day + '|' + name] = counts.get(day + '|' + name, 0) + int(float(row.get('n', 0)))
+    return counts
+
+
 def apk_logs(state):
+    """Served APK requests: the old Caddy access logs (kept while files remain) plus the landing
+    Worker's Analytics Engine counts since the move to Cloudflare. Both are summed per day/file."""
     files = sorted(glob.glob('/logs/landing*.json') + glob.glob('/logs/landing*.log'))
-    if not files:
+    try:
+        worker_counts = worker_download_counts()
+    except Exception:
+        # Do not persist exception text: provider errors can contain credential URLs.
+        source_failure('apk_access', 'Cloudflare download analytics unavailable')
+        return
+    if not files and worker_counts is None:
         source_failure('apk_access', 'No sanitized access logs found', 'not_configured')
         return
     offsets = state.setdefault('logOffsets', {})
@@ -245,7 +280,10 @@ def apk_logs(state):
                     key = item['day'] + '|' + item['dimension']
                     counts[key] = counts.get(key, 0) + 1
             offsets[identity] = stream.tell()
-    rows = [{'day': key.split('|')[0], 'dimension': key.split('|')[1], 'metric': 'served_requests', 'value': count, 'timezone': 'UTC'} for key, count in counts.items()]
+    totals = dict(counts)
+    for key, value in (worker_counts or {}).items():
+        totals[key] = totals.get(key, 0) + value
+    rows = [{'day': key.split('|')[0], 'dimension': key.split('|')[1], 'metric': 'served_requests', 'value': count, 'timezone': 'UTC'} for key, count in totals.items()]
     ingest('apk_access', rows, message='Successful GET 200/206 requests; not unique people or completed installs')
 
 

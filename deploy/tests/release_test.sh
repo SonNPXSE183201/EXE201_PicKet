@@ -129,7 +129,7 @@ run_case() {
   : > "$dir/calls.log"
   set +e
   env PATH="$STUBS:$PATH" PICKET_BASE="$dir/base" STUB_LOG="$dir/calls.log" \
-    PICKET_HEALTH_ATTEMPTS=3 "$@" bash "$RELEASE_SH" "$tag" "$dir/source.tar.gz" > "$dir/out.log" 2>&1
+    PICKET_HEALTH_ATTEMPTS=3 PICKET_LANDING_ON_VPS=1 "$@" bash "$RELEASE_SH" "$tag" "$dir/source.tar.gz" > "$dir/out.log" 2>&1
   RC=$?
   set -e
 }
@@ -319,6 +319,16 @@ check "exit 0" test "$RC" -eq 0
 check "landing untouched" diff -r "$WORK/$CASE/snapshot/apps/landing/dist" "$WORK/$CASE/base/apps/landing/dist"
 check "no render" bash -c "! grep -q 'docker run' '$WORK/$CASE/calls.log'"
 check "warning printed" grep -q 'WARNING: landing skipped' "$WORK/$CASE/out.log"
+
+# --- landing on the Cloudflare Worker (default): the VPS copy is never rendered or touched ---
+CASE=landing-worker
+echo "case: $CASE"
+make_case "$CASE"
+run_case "$CASE" main-202611300013-abcdef12 PICKET_PRUNE=0 PICKET_LANDING_ON_VPS=0
+check "exit 0" test "$RC" -eq 0
+check "landing untouched" diff -r "$WORK/$CASE/snapshot/apps/landing/dist" "$WORK/$CASE/base/apps/landing/dist"
+check "no render" bash -c "! grep -q 'docker run' '$WORK/$CASE/calls.log'"
+check "no landing warning" bash -c "! grep -q 'landing skipped' '$WORK/$CASE/out.log'"
 
 if ((FAILURES)); then
   echo "$FAILURES check(s) failed"

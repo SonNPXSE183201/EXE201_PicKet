@@ -1,0 +1,23 @@
+// Landing picketfinance.com trên Cloudflare Workers.
+// Build trước: npm run build:worker. Triển khai: npx wrangler deploy (đã wrangler login).
+// Tên miền chỉ gắn khi chuyển đổi chính thức (xem README, mục Cloudflare Workers).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "picket-landing",
+  // Tài khoản Cloudflare đang giữ tên miền picketfinance.com (Worker phải cùng tài khoản).
+  "account_id": "0a63b06aacf66d3a1355b68f4cbe4724",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist-worker/public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "r2_buckets": [{ "binding": "LANDING", "bucket_name": "picket-landing" }],
+  "analytics_engine_datasets": [{ "binding": "DOWNLOADS", "dataset": "picket_landing_downloads" }],
+  "observability": { "enabled": true }
+}

@@ -2,28 +2,28 @@
 
 verify:  join the uploaded 45 MiB parts from the private bucket into one scratch file, run apk_verify and
          report the recomputed metadata (or a short rejection reason).
-publish: put the APK (new upload) or the kept old file (rollback) under downloads/, then
-         rewrite the four built HTML pages and release.json with temp file + rename; the
-         manifest is written last. An existing filename is never overwritten with other bytes,
-         and old APKs are kept so a rollback can point back at them.
+publish: put the APK (new upload) or point at the kept old file (rollback) under downloads/ in
+         the R2 landing bucket, then write release.json last (one object write, so the switch is
+         atomic). The landing Worker renders its pages from release.json, so no page is rewritten.
+         An existing filename is never overwritten with other bytes, and old APKs are kept so a
+         rollback can point back at them.
 """
 import datetime as dt
 import json
 import os
 from pathlib import Path
 import re
-import shutil
-import tempfile
 import urllib.request
+import hashlib
 
 from apk_verify import ApkRejected, DEFAULT_RELEASE_CERT_SHA256, file_sha256, inspect_apk, release_filename
+from r2_store import R2Store
 
 BUCKET = 'landing-apk-uploads'
 MAX_APK_BYTES = 150 * 1024 * 1024
 # One stored object per 45 MiB part (Supabase Free plan: 50 MB per object).
 PART_BYTES = 45 * 1024 * 1024
 MAX_PARTS = 4
-PAGES = ('index.html', 'privacy.html', 'account-deletion.html', 'terms.html')
 FILENAME = re.compile(r'^[a-z0-9][a-z0-9.-]*\.apk$')
 STORAGE_PATH = re.compile(r'^uploads/[0-9a-f-]{36}\.apk$')
 VIETNAM = dt.timezone(dt.timedelta(hours=7))
@@ -37,8 +37,8 @@ class PublishFailed(Exception):
         self.reject = reject
 
 
-def landing_dir():
-    return Path(os.getenv('LANDING_DIST', '/landing'))
+def landing_store():
+    return R2Store.from_environment()
 
 
 def scratch_dir():
@@ -53,14 +53,17 @@ def release_cert():
 
 
 def enabled():
-    """Only claim jobs where the landing directory is mounted writable."""
-    root = landing_dir()
-    return (os.getenv('LANDING_PUBLISH_ENABLED', 'false') == 'true' and (root / 'release.json').is_file()
-            and os.access(root, os.W_OK) and os.access(root / 'downloads', os.W_OK))
+    """Only claim jobs when publishing is switched on and the R2 credentials are configured."""
+    return (os.getenv('LANDING_PUBLISH_ENABLED', 'false') == 'true'
+            and all(os.getenv(name, '').strip() for name in
+                    ('LANDING_R2_ACCOUNT_ID', 'LANDING_R2_ACCESS_KEY_ID', 'LANDING_R2_SECRET_ACCESS_KEY')))
 
 
-def read_manifest(root):
-    manifest = json.loads((root / 'release.json').read_text(encoding='utf-8'))
+def read_manifest(store):
+    raw = store.get_bytes('release.json')
+    if raw is None:
+        raise PublishFailed('Chưa có release.json trên landing')
+    manifest = json.loads(raw.decode('utf-8'))
     if not isinstance(manifest, dict) or not FILENAME.match(str(manifest.get('filename', ''))) or '..' in manifest['filename']:
         raise PublishFailed('release.json hiện tại không hợp lệ')
     return manifest
@@ -158,48 +161,37 @@ def delete_upload(storage_path, part_count):
         print('Landing upload cleanup unavailable; parts left in private bucket', flush=True)
 
 
-# --- Landing files -----------------------------------------------------------------------------
+# --- Landing files (R2) ------------------------------------------------------------------------
 
-def _write_temp(directory, prefix, data):
-    handle, name = tempfile.mkstemp(prefix=prefix, suffix='.landing-new', dir=directory)
-    try:
-        with os.fdopen(handle, 'wb') as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(name, 0o644)
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
-    return Path(name)
+def stored_sha256(store, key, info):
+    """SHA-256 of a stored object: the metadata written at upload, else hashed by streaming it."""
+    if info.get('sha256') and re.fullmatch(r'[a-f0-9]{64}', info['sha256']):
+        return info['sha256']
+    digest = hashlib.sha256()
+    for chunk in store.iter_chunks(key):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
-def place_apk(root, source, filename, sha256, size):
-    """Copy into downloads/ via temp + rename; an existing name must already hold the same bytes."""
-    downloads = root / 'downloads'
-    target = downloads / filename
-    if target.exists():
-        if target.stat().st_size != size or file_sha256(target) != sha256:
+def place_apk(store, source, filename, sha256, size):
+    """Upload to downloads/; an existing name must already hold the same bytes."""
+    key = 'downloads/' + filename
+    info = store.head(key)
+    if info is not None:
+        if info['size'] != size or stored_sha256(store, key, info) != sha256:
             raise PublishFailed('Tên tệp đã tồn tại trên landing với nội dung khác', reject=True)
     else:
-        handle, name = tempfile.mkstemp(prefix='.apk-', suffix='.landing-new', dir=downloads)
-        temporary = Path(name)
-        try:
-            with os.fdopen(handle, 'wb') as output, open(source, 'rb') as stream:
-                shutil.copyfileobj(stream, output, 1024 * 1024)
-                output.flush()
-                os.fsync(output.fileno())
-            os.chmod(temporary, 0o644)
-            if temporary.stat().st_size != size or file_sha256(temporary) != sha256:
-                raise PublishFailed('APK sao chép không khớp SHA-256')
-            os.replace(temporary, target)
-        finally:
-            temporary.unlink(missing_ok=True)
-    checksum = downloads / (filename + '.sha256')
+        with open(source, 'rb') as stream:
+            store.put(key, stream, 'application/vnd.android.package-archive', size, sha256)
+        info = store.head(key)
+        if info is None or info['size'] != size:
+            raise PublishFailed('APK tải lên landing không khớp kích thước')
+    checksum_key = key + '.sha256'
     expected = f'{sha256}  {filename}\n'.encode()
-    if not checksum.exists():
-        os.replace(_write_temp(downloads, '.sha-', expected), checksum)
-    elif checksum.read_bytes().split()[:1] != [sha256.encode()]:
+    current = store.get_bytes(checksum_key, limit=4096)
+    if current is None:
+        store.put(checksum_key, expected, 'text/plain; charset=utf-8', len(expected))
+    elif current.split()[:1] != [sha256.encode()]:
         raise PublishFailed('Tệp .sha256 trên landing không khớp', reject=True)
 
 
@@ -219,35 +211,12 @@ def build_manifest(current, release, today):
     return manifest
 
 
-def switch_landing(root, release, today):
-    """Point the built pages and release.json at `release['filename']`; all-or-nothing."""
-    current = read_manifest(root)
-    old_ref, new_ref = '/downloads/' + current['filename'], '/downloads/' + release['filename']
+def switch_landing(store, release, today):
+    """Point release.json (and so every page the Worker renders) at `release['filename']`."""
+    current = read_manifest(store)
     manifest = build_manifest(current, release, today)
-    staged, originals = [], {}
-    try:
-        for page in PAGES:
-            path = root / page
-            text = path.read_text(encoding='utf-8')
-            if page == 'index.html' and old_ref not in text and new_ref not in text:
-                raise PublishFailed('Trang landing không chứa liên kết tải hiện tại')
-            originals[page] = text
-            staged.append((_write_temp(root, '.' + page + '-', text.replace(old_ref, new_ref).encode('utf-8')), path))
-        originals['release.json'] = (root / 'release.json').read_text(encoding='utf-8')
-        staged.append((_write_temp(root, '.release-', (json.dumps(manifest, indent=2) + '\n').encode('utf-8')), root / 'release.json'))
-        done = []
-        try:
-            # HTML first, manifest last (same order as deploy-landing.py).
-            for temporary, target in staged:
-                os.replace(temporary, target)
-                done.append(target)
-        except Exception:
-            for target in done:
-                os.replace(_write_temp(root, '.restore-', originals[target.name].encode('utf-8')), target)
-            raise
-    finally:
-        for temporary, _ in staged:
-            temporary.unlink(missing_ok=True)
+    body = (json.dumps(manifest, indent=2) + '\n').encode('utf-8')
+    store.put('release.json', body, 'application/json; charset=utf-8', len(body))
     return manifest
 
 
@@ -266,7 +235,7 @@ def verify_job(job, call_rpc, now=None):
     try:
         try:
             download_upload(job['storagePath'], job.get('partCount'), path)
-            current = read_manifest(landing_dir())
+            current = read_manifest(landing_store())
             meta = inspect_apk(path, release_cert(), current.get('versionCode'))
             day = (now or dt.datetime.now(VIETNAM)).date()
             meta['filename'] = release_filename(meta['version'], meta['versionCode'], day, meta['sha256'])
@@ -281,7 +250,7 @@ def verify_job(job, call_rpc, now=None):
 
 
 def publish_job(job, call_rpc, now=None):
-    root = landing_dir()
+    store = landing_store()
     path = _scratch_file(job['id'])
     release = {key: job.get(key) for key in ('version', 'versionCode', 'filename', 'sha256', 'bytes', 'minSdk')}
     try:
@@ -289,10 +258,11 @@ def publish_job(job, call_rpc, now=None):
             if not FILENAME.match(str(release['filename'])) or not re.fullmatch(r'[a-f0-9]{64}', str(release['sha256'])):
                 raise PublishFailed('Bản phát hành chưa được kiểm tra', reject=True)
             if job.get('isRollback'):
-                kept = root / 'downloads' / release['filename']
-                if not kept.is_file():
+                key = 'downloads/' + release['filename']
+                kept = store.head(key)
+                if kept is None:
                     raise PublishFailed('Không còn tệp APK cũ trên landing')
-                if kept.stat().st_size != release['bytes'] or file_sha256(kept) != release['sha256']:
+                if kept['size'] != release['bytes'] or stored_sha256(store, key, kept) != release['sha256']:
                     raise PublishFailed('Tệp APK cũ trên landing không khớp SHA-256', reject=True)
             else:
                 try:
@@ -301,11 +271,11 @@ def publish_job(job, call_rpc, now=None):
                     raise PublishFailed(str(error), reject=True) from error
                 if path.stat().st_size != release['bytes'] or file_sha256(path) != release['sha256']:
                     raise PublishFailed('APK trong kho lưu trữ đã thay đổi sau khi kiểm tra', reject=True)
-                current = read_manifest(root)
+                current = read_manifest(store)
                 if isinstance(current.get('versionCode'), int) and release['versionCode'] <= current['versionCode']:
                     raise PublishFailed(f'versionCode phải lớn hơn bản đang phát hành ({current["versionCode"]})')
-                place_apk(root, path, release['filename'], release['sha256'], release['bytes'])
-            manifest = switch_landing(root, release, (now or dt.datetime.now(VIETNAM)).date())
+                place_apk(store, path, release['filename'], release['sha256'], release['bytes'])
+            manifest = switch_landing(store, release, (now or dt.datetime.now(VIETNAM)).date())
         except PublishFailed as failure:
             call_rpc('landing_release_report', {'p_id': job['id'], 'p_action': 'publish', 'p_ok': False,
                                                 'p_result': {'reason': str(failure), 'reject': failure.reject}})
