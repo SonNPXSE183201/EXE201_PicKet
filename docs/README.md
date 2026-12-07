@@ -5,6 +5,7 @@ Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới �
 - [Trạng thái toàn dự án](PROJECT_STATUS.md)
 - [Triển khai VPS, deploy tay từ Windows, bảng lỗi thường gặp, sao lưu và khôi phục DB](../deploy/VPS_DEPLOYMENT.md)
 - [Landing trên Cloudflare Worker + R2 và phát hành APK từ trang quản trị](../apps/landing/README.md)
+- [Đo tải API và OCR trên production, đề xuất cho 10.000 người dùng — 07/12/2026](performance/LOAD_OCR_BENCHMARK_20261207.md)
 - [Việc còn mở và quyết định MVP](BACKLOG.md)
 - [Kế hoạch PayOS, SĐT + mật khẩu, Zalo OTP và phân quyền tùy chỉnh — 03/11/2026](PLAN_PAYOS_AUTH_RBAC_20261103.md)
 - [Triển khai PayOS, SĐT và phân quyền; SMS để lại — 04/11/2026](PAYOS_AUTH_RBAC_IMPLEMENTATION_20261104.md)
