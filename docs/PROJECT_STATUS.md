@@ -7,7 +7,7 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Thành phần | Trạng thái đã xác minh (07/12/2026) |
 | --- | --- |
 | Mobile source/release | **1.7.0 / versionCode 44** (`apps/mobile/app.json`, commit `f04bc8ba`). OCR hai tầng ML Kit → Gemini tự động, màn kiểm tra món dạng dòng hoá đơn. |
-| Google Play production | 1.7.0 (44) đã đưa vào track production ngày 07/12/2026 (Publisher API readback `completed` 100%); Play Console báo đang kiểm tra nhanh rồi gửi duyệt, managed publishing nên người dùng chỉ nhận sau khi chủ tài khoản bấm "Phát hành thay đổi". Trước đó 1.6.0 (43). |
+| Google Play production | 1.7.0 (44) đã đưa vào track production ngày 07/12/2026 (Publisher API readback `completed` 100%); đã được Google duyệt và phát hành: kiểm tra ngày 08/12/2026, trang Play Store công khai hiện phiên bản 1.7.0, cập nhật 07/12/2026; API chỉ còn bản 44 trên production. Trước đó 1.6.0 (43). |
 | Google Play closed testing (`alpha`) | 1.6.0 (43) `completed`, rollout 100%. Không đóng track, không đổi tester. |
 | Google Play internal | 1.7.0 (44) `completed`, rollout 100% (07/12/2026). Beta trống. |
 | Landing public | Cloudflare Worker `picket-landing` + R2 bucket `picket-landing` (từ 07/12/2026; VPS không còn phục vụ landing). `release.json` live: APK 1.7.0 (44) ARM64, 63.574.047 bytes, file `picket-1.7.0-44-20261207-80f35453.apk`, SHA-256 `80f35453084abeb22b4ab99069ca261e9ec30f06d4f81a5c491d32103e675f4e` (tải lên R2 bằng wrangler ngày 07/12/2026; privacy/terms mới deploy cùng ngày, Worker version `cfbad40f`). Admin phát hành APK từ trang quản trị. |
