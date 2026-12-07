@@ -29,8 +29,10 @@ services:
       - caddy_logs:/var/log/caddy
     networks:
       - edge
-    cpus: 0.25
-    mem_limit: 160m
+    # Caddy terminates TLS for every Cloudflare connection; 0.25 CPU capped it at ~400 req/s
+    # with multi-second latency at 500 connections (load test 07/12/2026).
+    cpus: 1.0
+    mem_limit: 256m
 
   web:
     <<: *service-defaults
@@ -115,6 +117,8 @@ services:
     environment:
       OCR_PROVIDER_TOKEN: ${OCR_PROVIDER_TOKEN}
       OCR_CPU_THREADS: ${OCR_CPU_THREADS:-2}
+      OCR_MAX_SIDE: ${OCR_MAX_SIDE:-2560}
+      OCR_MAX_PENDING: ${OCR_MAX_PENDING:-6}
       OMP_NUM_THREADS: "1"
     expose:
       - "8000"

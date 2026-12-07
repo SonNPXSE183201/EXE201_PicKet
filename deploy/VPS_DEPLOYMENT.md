@@ -1,6 +1,8 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
+**Deploy 07/12/2026 (`perf-tuning-202612070756-6e220da5`):** Caddyfile thêm pool kết nối tới api/web (`caddy reload`); giới hạn caddy nâng lên 1 CPU / 256 MB bằng `docker update` (không khởi động lại; compose đã ghi cùng giá trị). `ocr-provider` build tay thành `picket-ocr-provider:perf-tuning-202612070756-6e220da5`, env thêm `PICKET_OCR_PROVIDER_IMAGE`; image cũ gắn tag `picket-ocr-provider:pre-perf-20261207`, env cũ ở `deploy/.env.production.bak-20261207-pre-ocr-perf`. Đo lại cùng ngày: 500 kết nối từ 310 lên 3924 req/s (p99 6,3 s → 291 ms), không còn 502; 10 ảnh OCR cùng lúc RAM đỉnh 1,91 GB (trước 3,36 GB), yêu cầu vượt hàng chờ nhận 429.
+
 **Deploy 07/12/2026 (`landing-worker-202612061902-28d65d10`):** api/web/admin-worker chuyển từ `main-202612041331-03afa638` (giữ để rollback) sang `landing-worker-202612061902-28d65d10`; Caddyfile mới bỏ khối landing và hai tên miền `sslip.io`, caddy đã được tạo lại theo compose mới. Landing chạy trên Cloudflare Worker + R2; 20 APK cũ (1.0.0 → 1.6.0) đã chép lên R2 để khôi phục. Sao lưu env trước deploy: `deploy/.env.production.bak-20261207-pre-landing-deploy`.
 
 Trạng thái triển khai và nghiệm thu cập nhật 01/11/2026: [PROJECT_STATUS](../docs/PROJECT_STATUS.md) · [readback store](../docs/migration/STORE_RELEASE_READBACK_20261101.md) · [web production report](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md). Lần deploy web mới nhất chỉ thay web container; API, database và OCR không đổi.
@@ -27,7 +29,9 @@ không chạy trên VPS này.
 
 Các ghi chú audit đầy đủ bên dưới là kết quả theo thời điểm. `npm audit --omit=dev` trong report web 01/11 không có vulnerability; điều này không thay cho lần audit mới trước một release khác.
 
-Compose giới hạn PP-OCR ở 2.25 CPU, 4 GB RAM và một inference đồng thời. Web,
+Compose giới hạn PP-OCR ở 2.25 CPU, 4 GB RAM và một inference đồng thời; từ
+07/12/2026 provider nhận tối đa `OCR_MAX_PENDING` yêu cầu (chạy + chờ), vượt thì
+trả 429, và chỉ giải nén ảnh khi tới lượt. Caddy có 1 CPU / 256 MB. Web,
 API và Caddy vẫn còn tài nguyên để phản hồi khi OCR đang chạy. Đây là cấu hình
 MVP lưu lượng thấp; nếu hàng đợi OCR tăng liên tục thì tách riêng provider/worker
 hoặc chuyển fallback sang serverless GPU.
@@ -223,6 +227,8 @@ bằng trình duyệt đã đăng nhập.
 | 8 | Khoá `age1pq1…` bị từ chối | age 1.2.1 trong image chưa hỗ trợ khoá post-quantum | Tạo khoá X25519: `age-keygen -pq=false -o picket-db-backup-x25519.key` |
 | 9 | Nhầm giá trị `DB_BACKUP_DATABASE_URL` | Dán endpoint R2 hoặc chuỗi Direct/Transaction | Supabase › Connect › Direct › **Session pooler** › URI, cổng 5432, thay mật khẩu DB |
 | 10 | Khoá R2 bị lộ | Dán Access Key/Secret vào chat | Nhập thẳng bằng `set_var`; đã lộ thì Roll token rồi nhập lại |
+| 11 | Lệnh kiểm tra `\r` in số lớn (ví dụ 406) dù file đúng LF | `$'\r'` bị hiểu sai trong một số phiên Git Bash nên `grep` khớp mọi dòng | Đếm bằng Python: `tar --force-local -xzOf src.tar.gz deploy/release.sh \| python -c "import sys;print(sys.stdin.buffer.read().count(b'\r'))"` (phải in 0) |
+| 12 | `git archive -o` không tạo file ở thư mục hiện tại | `git -C <repo>` đổi thư mục làm việc nên `-o` tương đối ghi vào repo | Dùng đường dẫn tuyệt đối cho `-o`, hoặc `cd` vào repo |
 
 Hàm `set_var` (chạy trong phiên `sudo -s` trên VPS; ký tự nhập không hiện, giá trị
 không vào lịch sử shell):
