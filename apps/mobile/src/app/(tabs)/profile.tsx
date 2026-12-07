@@ -6,8 +6,9 @@ import { useTranslation } from "react-i18next";
 import { useMobileStyles } from "@/core/theme/use-mobile-styles";
 import type { MobileThemeColors } from "@/core/theme/mobile-theme-adapter";
 import type { CurrentProfile, Entitlements } from "@picket/domain";
-import { Redirect, router } from "expo-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Redirect, router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { readAiConsent, saveAiConsent } from "@/core/ocr/receipt-ai-client";
 import { PicketTextInput as TextInput } from "@/core/ui/picket-text-input";
 import { ActivityIndicator, Image, Linking, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -77,6 +78,15 @@ function ProfileForm({ profile }: { profile: CurrentProfile }) {
   const { language, themeMode, update: updateThemeSettings } = useAppTheme();
   const { session, localMode, leaveLocalMode, signOut } = useAuth();
   const consent = useAnalyticsConsent();
+  const [allowAi, setAllowAi] = useState<boolean | null>(null);
+  const [savingAi, setSavingAi] = useState(false);
+  const ownerId = session?.user.id;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setAllowAi(null);
+    if (ownerId) void readAiConsent(ownerId).then(value => { if (active) setAllowAi(value === true); });
+    return () => { active = false; };
+  }, [ownerId]));
   const { updatePreferences, updateProfile } = useProfile();
   const deviceLock = useDeviceLock();
   const [displayName, setDisplayName] = useState(profile.displayName);
@@ -197,7 +207,7 @@ function ProfileForm({ profile }: { profile: CurrentProfile }) {
 
   const tierLabel = entitlements?.tier === "pro" ? "PicKet PRO" : entitlements?.tier === "plus" ? "PicKet PLUS" : "PicKet Miễn phí";
   const tierSummary = entitlements?.tier === "pro"
-    ? "Hạn mức tối đa · 100 lượt OCR Cloud/ngày"
+    ? "Hạn mức tối đa · 100 lượt OCR Cloud/tháng"
     : entitlements?.tier === "plus"
     ? "Không giới hạn túi ngân sách · OCR AI thông minh"
     : "Quản lý cơ bản trên thiết bị · OCR offline";
@@ -270,6 +280,20 @@ function ProfileForm({ profile }: { profile: CurrentProfile }) {
           <PaperGroup>
             <FieldRow icon="palette-outline" meta={themeMeta} title={hub.appearance} onPress={() => router.push(routes.appearance)} />
             <FieldRow icon="translate" meta={language === "vi" ? hub.vietnamese : "English"} title={hub.language} onPress={() => setShowLanguagePicker(true)} />
+            {ownerId && entitlements?.ocrAiMonthlyLimit ? (
+              <FieldRow icon="camera" title={t("Cho phép gửi ảnh hóa đơn đến Gemini")}
+                trailing={<Switch accessibilityLabel={t("Đọc hóa đơn bằng Gemini")} hitSlop={12}
+                  disabled={allowAi === null || savingAi} value={allowAi === true} {...switchProps}
+                  onValueChange={async next => {
+                    setSavingAi(true);
+                    try {
+                      await saveAiConsent(ownerId, next);
+                      if (activeOwner.current === ownerId) setAllowAi(next);
+                    } catch {
+                      if (activeOwner.current === ownerId) setMessage("Chưa lưu được tùy chọn OCR.");
+                    } finally { setSavingAi(false); }
+                  }} />} />
+            ) : null}
             {session && (
               <FieldRow
                 icon="shield-account-outline"

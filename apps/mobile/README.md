@@ -1,6 +1,6 @@
 # Picket Expo mobile
 
-Hiện trạng: [PROJECT_STATUS.md](../../docs/PROJECT_STATUS.md). Source là **1.0.14/code 28**; Google Play Internal và closed testing (`alpha`) đều đọc lại `completed`, rollout 100%. Landing public cũng đang công bố APK 1.0.14/code 28. Beta/production Google Play chưa có release; APKPure có artifact code 28 nhưng trạng thái nộp/duyệt chưa xác minh. Xem [readback cửa hàng ngày 01/11](../../docs/migration/STORE_RELEASE_READBACK_20261101.md). Các kết quả test Pixel, mobile và merge bên dưới là checkpoint theo ngày trong từng báo cáo; thiết bị thật vẫn cần nghiệm thu riêng bằng package QA `com.picket.mobile.bugqa`.
+Hiện trạng ngày **07/12/2026**: [PROJECT_STATUS.md](../../docs/PROJECT_STATUS.md). Source và bản phát hành hiện hành là **1.6.0 / versionCode 43** (Google Play production, closed testing `alpha`, internal đều `completed` 100%; landing public phục vụ APK 1.6.0/code 43 ARM64). Các kết quả test Pixel, mobile và merge bên dưới là checkpoint theo ngày trong từng báo cáo; thiết bị thật vẫn cần nghiệm thu riêng bằng package QA `com.picket.mobile.bugqa`.
 
 Đây là Android client chính thức của Picket. Dự án không còn duy trì Flutter
 hoặc iOS trong repository này.
@@ -14,7 +14,7 @@ Sao chép `.env.example` thành `.env.local` và điền:
 - `EXPO_PUBLIC_API_URL`: URL Dart API mà emulator/thiết bị truy cập được.
 - `EXPO_PUBLIC_SUPABASE_URL`: URL public của Supabase project.
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key, không dùng secret key.
-- `EXPO_PUBLIC_OCR_FALLBACK_ENABLED`: đặt `true` khi OCR worker production đã sẵn sàng.
+- `EXPO_PUBLIC_OCR_AI_ENABLED`: đặt `false` để chỉ đọc trên máy. Khi bật, tài khoản Plus/Pro có thể dùng Gemini khi ML Kit thiếu trường và người dùng đã đồng ý gửi ảnh.
 
 Supabase Auth phải allow redirect URL:
 
@@ -104,7 +104,7 @@ $env:NODE_ENV = "production"
 $env:EXPO_PUBLIC_API_URL = "https://api.your-domain.example"
 $env:EXPO_PUBLIC_SUPABASE_URL = "https://your-project.supabase.co"
 $env:EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "YOUR_PUBLISHABLE_KEY"
-$env:EXPO_PUBLIC_OCR_FALLBACK_ENABLED = "true"
+$env:EXPO_PUBLIC_OCR_AI_ENABLED = "true"
 npm run release:preflight
 ```
 
@@ -142,6 +142,12 @@ APK hoặc file signing vào Git.
 
 Màn quét hỗ trợ chọn/chụp ảnh nguyên khung và xoay ảnh 90° trước khi chạy lại
 ML Kit. Không bật crop cố định vì có thể cắt mất phần tổng tiền của hóa đơn dài.
+Trên nhánh `feat/ocr-gemini-auto` ngày 07/12/2026 (chưa triển khai lên production),
+ML Kit trên máy chạy không giới hạn; khi thiếu trường hoặc cần kiểm tra, tài khoản
+Plus/Pro (hạn mức tháng 30/100 lượt theo lịch Việt Nam; Free 0) tự động gọi Gemini
+qua `POST /v1/ocr/receipt` sau khi người dùng đồng ý một lần (bật/tắt lại trong
+tab Hồ sơ). Nút "OCR nâng cao" đã được gỡ bỏ; màn kiểm tra cho phép sửa từng ô
+của từng dòng món trước khi lưu. Chi tiết: [OCR_AI.md](../../docs/OCR_AI.md).
 Sau khi thêm hoặc nâng cấp module native như `expo-image-manipulator`, cần tạo
 lại development build bằng `npx expo run:android` trước khi kiểm thử.
 Parser OCR có corpus tổng hợp, không chứa dữ liệu người dùng, cho các kiểu hóa

@@ -36,7 +36,7 @@ export function createPickerRecoveryStore(open: () => Promise<{
 export type CaptureSnapshot = {
   version: 1; id: string; imageRef: string; title: string; amount: string;
   purchasedAt: string; explicitDate: string | null; attachReceipt: boolean;
-  provider: "manual" | "ml-kit" | "pp-ocr"; localConfidence: number;
+  provider: "manual" | "ml-kit" | "pp-ocr" | "gemini"; localConfidence: number;
   needsFallback: boolean; rawText: string | null; lineItems: ReceiptDraftLine[];
   fallbackStoragePath: string | null;
 };
@@ -52,7 +52,7 @@ function validate(value: unknown): CaptureSnapshot {
   if (!d || d.version !== 1 || !d.id || typeof d.id !== "string" || typeof d.imageRef !== "string" || !d.imageRef
     || typeof d.title !== "string" || typeof d.amount !== "string" || typeof d.purchasedAt !== "string"
     || !Number.isFinite(Date.parse(d.purchasedAt)) || !(d.explicitDate === null || typeof d.explicitDate === "string")
-    || typeof d.attachReceipt !== "boolean" || !["manual", "ml-kit", "pp-ocr"].includes(d.provider)
+    || typeof d.attachReceipt !== "boolean" || !["manual", "ml-kit", "pp-ocr", "gemini"].includes(d.provider)
     || !Number.isFinite(d.localConfidence) || typeof d.needsFallback !== "boolean" || !Array.isArray(d.lineItems)
     || !(d.rawText === null || typeof d.rawText === "string") || !(d.fallbackStoragePath === null || typeof d.fallbackStoragePath === "string")) {
     throw new Error("Invalid capture draft");
