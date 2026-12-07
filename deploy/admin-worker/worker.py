@@ -1,4 +1,5 @@
-"""Low-memory scheduled admin ingestion. Does not send user email or payments."""
+"""Low-memory scheduled admin ingestion. Does not send user email or payments; only owner
+Telegram alerts when a bot token is configured."""
 import datetime as dt
 import glob
 import hashlib
@@ -15,6 +16,7 @@ import socket
 import ssl
 import db_backup
 import landing_publish
+import telegram_alerts
 from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip
 
 STATE = Path(os.getenv('ADMIN_WORKER_STATE', '/state/state.json'))
@@ -426,18 +428,28 @@ def backup_tick():
         print('Database backup claim unavailable; it will be retried', flush=True)
 
 
+def telegram_tick():
+    """Owner alerts for new revenue rows and the 08:00 daily report; off without a bot token."""
+    try:
+        telegram_alerts.tick(call_rpc, STATE.with_name('telegram.json'))
+    except Exception:
+        print('Telegram alerts unavailable; undelivered rows will be retried', flush=True)
+
+
 class Schedule:
     """Due times for the loops sharing one process: the ingestion cycle (default 300 s),
     PayOS reconciliation (60 s), the cheap landing-job claim (10 s, so an admin upload or
-    Phát hành starts within seconds) and the database-backup claim (60 s)."""
+    Phát hành starts within seconds), the database-backup claim (60 s) and Telegram
+    owner alerts (60 s)."""
 
-    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, now=0.0):
-        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds, 'backup': backup_seconds}
+    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, telegram_seconds=60, now=0.0):
+        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds, 'backup': backup_seconds,
+                        'telegram': telegram_seconds}
         self.due = {name: now for name in self.periods}
 
     def take(self, now):
         """Names due at `now` (in a stable order); their next due time is scheduled."""
-        ready = [name for name in ('payos', 'landing', 'backup', 'cycle') if now >= self.due[name]]
+        ready = [name for name in ('payos', 'landing', 'backup', 'telegram', 'cycle') if now >= self.due[name]]
         for name in ready:
             self.due[name] = now + self.periods[name]
         return ready
@@ -450,7 +462,8 @@ if __name__ == '__main__':
     schedule = Schedule(max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300'))),
                         max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60'))),
                         max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))),
-                        max(30, int(os.getenv('DB_BACKUP_POLL_INTERVAL', '60'))), time.monotonic())
+                        max(30, int(os.getenv('DB_BACKUP_POLL_INTERVAL', '60'))),
+                        max(30, int(os.getenv('TELEGRAM_POLL_INTERVAL', '60'))), time.monotonic())
     landing_publish.clean_scratch()
     while True:
         for task in schedule.take(time.monotonic()):
@@ -460,6 +473,8 @@ if __name__ == '__main__':
                 landing_tick()
             elif task == 'backup':
                 backup_tick()
+            elif task == 'telegram':
+                telegram_tick()
             else:
                 try:
                     cycle()

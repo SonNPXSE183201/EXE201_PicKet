@@ -172,13 +172,13 @@ class ReleaseReadbackTests(unittest.TestCase):
 class ScheduleTests(unittest.TestCase):
     def test_landing_claims_every_10_seconds_without_more_ingestion(self):
         schedule = worker.Schedule(300, 60, 10, 60, now=0)
-        runs = {'cycle': 0, 'payos': 0, 'landing': 0, 'backup': 0}
+        runs = {'cycle': 0, 'payos': 0, 'landing': 0, 'backup': 0, 'telegram': 0}
         now = 0.0
         while now < 600:
             for task in schedule.take(now):
                 runs[task] += 1
             now += schedule.sleep_for(now)
-        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60, 'backup': 10})
+        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60, 'backup': 10, 'telegram': 10})
         self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)
 
 

@@ -224,6 +224,10 @@ services:
       DB_BACKUP_R2_ACCESS_KEY_ID: ${DB_BACKUP_R2_ACCESS_KEY_ID:-}
       DB_BACKUP_R2_SECRET_ACCESS_KEY: ${DB_BACKUP_R2_SECRET_ACCESS_KEY:-}
       DB_BACKUP_R2_BUCKET: ${DB_BACKUP_R2_BUCKET:-picket-db-backups}
+      # Owner Telegram alerts: a message per new revenue row (PayOS, Google Play, renewals,
+      # refunds) and the previous day's revenue at 08:00 Vietnam time. Off while either is empty.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_OWNER_CHAT_ID: ${TELEGRAM_OWNER_CHAT_ID:-}
     volumes:
       - caddy_logs:/logs:ro
       - admin_worker_state:/state

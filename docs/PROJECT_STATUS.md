@@ -11,12 +11,13 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Google Play closed testing (`alpha`) | 1.6.0 (43) `completed`, rollout 100%. Không đóng track, không đổi tester. |
 | Google Play internal | 1.6.0 (43) `completed`, rollout 100%. Beta trống. |
 | Landing public | Cloudflare Worker `picket-landing` + R2 bucket `picket-landing` (từ 07/12/2026; VPS không còn phục vụ landing). `release.json` live: APK 1.6.0 (43) ARM64, 104.805.694 bytes, SHA-256 `7b9fb98c81906866edc827354603c6432d234a08612e9319fa36a38997186692`. Admin phát hành APK từ trang quản trị. |
-| Web/API production | VPS, release `admin-ai-keys-202612071634-0d1c1dce` (07/12/2026; api, web, admin-worker, ocr-provider, ocr-worker, learning-worker). Deploy tự động từ `main` qua workflow `Deploy production`; deploy tay theo [VPS_DEPLOYMENT](../deploy/VPS_DEPLOYMENT.md). |
+| Web/API production | VPS, release `admin-ai-keys-202612071742-7bc07459` (07/12/2026; api, web, admin-worker, ocr-provider, ocr-worker, learning-worker). Deploy tự động từ `main` qua workflow `Deploy production`; deploy tay theo [VPS_DEPLOYMENT](../deploy/VPS_DEPLOYMENT.md). |
 | Dự báo cuối tháng | Chỉ cho tài khoản Plus/Pro đã đăng nhập; kịch bản "Nếu tôi mua…?" chỉ cho Pro. Admin chỉnh trong Cấu hình. |
 | Domain landing | https://picketfinance.com |
 | Domain web | https://app.picketfinance.com |
 | Domain Dart API | https://api.picketfinance.com |
-| Supabase | Project `qyokoyopodjtvfyunyde`; 94 migration, production đã áp đủ (mới nhất `20261207102637_ai_provider_live_models`, 07/12/2026). |
+| Supabase | Project `qyokoyopodjtvfyunyde`; 95 migration, production đã áp đủ (mới nhất `20261207110236_telegram_revenue_alerts`, 07/12/2026). |
+| Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
 | Sao lưu DB | `admin-worker` chạy `pg_dump` hằng ngày 03:00 giờ Việt Nam, mã hoá `age`, giữ 7 bản trên VPS và 30 bản trên R2 `picket-db-backups`. Bản đầu 07/12/2026 (127 bảng) đã giải mã và khôi phục thử vào Postgres trống; số dòng khớp production. |
 
 Thiết kế duy nhất: [PICKET-DESIGN.md](../PICKET-DESIGN.md). Danh sách việc còn mở: [BACKLOG](BACKLOG.md). [Readback Google Play, landing, APKPure artifact và web](migration/STORE_RELEASE_READBACK_20261101.md). Không dùng số liệu phiên bản trong báo cáo cũ làm hiện trạng. Bản máy ảo không thay thế nghiệm thu điện thoại ARM64 hoặc Play Billing.

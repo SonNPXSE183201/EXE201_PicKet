@@ -22,6 +22,7 @@ Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới �
 - [APKPure build và store listing artifact — 01/11/2026](../.artifacts/apkpure-store-20261101/BUILD-AND-LISTING.txt)
 - [Kế hoạch hậu đài admin, đo lường và xác thực tài khoản](ADMIN_PLATFORM_PLAN_20261028.md)
 - [Vận hành, triển khai và rollback admin](ADMIN_PLATFORM_RUNBOOK.md)
+- [Báo Telegram cho chủ: gói mới và doanh thu ngày](TELEGRAM_ALERTS.md)
 - [Nghiệm thu admin, Auth và APK 1.0.10](migration/ADMIN_PLATFORM_ACCEPTANCE_20261028.md)
 - [Thiết kế duy nhất — PICKET-DESIGN.md](../PICKET-DESIGN.md)
 - [Kiến trúc](ARCHITECTURE.md)
