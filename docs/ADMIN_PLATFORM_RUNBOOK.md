@@ -34,6 +34,16 @@ Ngày 28/10/2026. Source triển khai: Next.js admin/Auth → Dart Frog → Supa
 - Doanh số sales là ước tính theo từng tiền tệ, không phải payout. Purchase cũ chưa có `is_test` giữ unknown đến khi verify lại; chỉ `false` được tính thuê bao thực.
 - Nội dung: admin quản lý draft/review/publish và liên kết phiên bản đáp án cloud đã có. Nội dung giáo trình offline trong mobile vẫn cần build app khi sửa. Không tự tuyên bố review tài chính độc lập đã hoàn tất.
 
+## Khoá & model AI (Gemini)
+
+Thêm 07/12/2026 (migration `20261207120000_ai_provider_settings.sql`). Thẻ **Khoá & model AI** ở **Cấu hình ứng dụng**, quyền `ai.keys.manage` (owner có sẵn) và MFA:
+
+- Nhập khoá mới (để trống nếu chỉ đổi model), chọn model trong danh sách giá rẻ (`gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`) và lý do. API gọi Google kiểm tra khoá dùng được model đó trước khi lưu; Google từ chối thì không lưu gì.
+- Khoá nằm trong Supabase Vault (`picket_ai_gemini_key`), bảng `ai_provider_settings` chỉ giữ 4 ký tự cuối; lịch sử thay đổi không chứa khoá. Trình duyệt không bao giờ nhận lại khoá.
+- `learning-worker` đọc khoá/model qua `ai_provider_runtime` mỗi phút, nên đổi có hiệu lực trong khoảng 1 phút, không cần SSH hay khởi động lại. Chưa lưu khoá nào thì worker dùng `GEMINI_API_KEY`/`GEMINI_MODEL` trong env như trước.
+- Khoá phải thuộc project Google Cloud **PicKet `picket-510311`** (đang ở billing Prepay, trừ credit "Prepay – AI Studio"). Khoá của project không bật billing là free tier: giới hạn rất thấp và Google được dùng nội dung để cải thiện sản phẩm.
+- Sau khi xoay: xoá khoá cũ trong Google AI Studio › API Keys.
+
 ## Quyền và phục hồi
 
 Mọi mutation cần lý do và aal2, kiểm role mới ở SQL. Không cho admin đọc/sửa nội dung tài chính riêng tư. Thay role có hiệu lực với request tiếp theo. Thu hồi phiên dùng denylist session ID; refresh cùng ID vẫn bị chặn, đăng nhập mới được tạo phiên mới nếu tài khoản không bị khóa.
