@@ -29,14 +29,6 @@ jobs:
             context: apps/api
             dockerfile: apps/api/Dockerfile
             image: picket-api
-          - name: ocr-worker
-            context: apps/api
-            dockerfile: apps/api/Dockerfile.worker
-            image: picket-ocr-worker
-          - name: ocr-provider
-            context: services/ocr-provider
-            dockerfile: services/ocr-provider/Dockerfile
-            image: picket-ocr-provider
     steps:
       - uses: actions/checkout@v4
 

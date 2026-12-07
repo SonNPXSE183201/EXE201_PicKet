@@ -16,7 +16,7 @@
 #
 # Never touched: secrets in deploy/.env.production (only the PICKET_*_IMAGE lines),
 # deploy/secrets, deploy/backups, the published APK (apps/landing/dist/release.json and
-# downloads/, owned by the admin "Phát hành APK" flow), volumes and the OCR services.
+# downloads/, owned by the admin "Phát hành APK" flow), and volumes.
 #
 # Usage (on the server): deploy/release.sh <tag> <path-to-source.tar.gz>
 # Used by .github/workflows/deploy-production.yml; safe to run by hand with the same arguments.
@@ -261,13 +261,11 @@ fail() { local code=$1; shift; echo "$*" >&2; exit "$code"; }
 
 # 2. Validate before anything live changes.
 "${NEW[@]}" --profile admin config --quiet || fail 4 "new compose.production.yml does not validate with $ENV_FILE"
-for svc in caddy ocr-provider ocr-worker; do
-  old_hash=$("${LIVE[@]}" config --hash "$svc" 2>/dev/null || true)
-  new_hash=$("${NEW[@]}" config --hash "$svc" 2>/dev/null || true)
-  if [[ $old_hash != "$new_hash" ]]; then
-    WARNINGS+=("$svc definition changed in compose; it is NOT recreated by release.sh (run 'up -d $svc' by hand)")
-  fi
-done
+old_hash=$("${LIVE[@]}" config --hash caddy 2>/dev/null || true)
+new_hash=$("${NEW[@]}" config --hash caddy 2>/dev/null || true)
+if [[ "$old_hash" != "$new_hash" ]]; then
+  WARNINGS+=("caddy definition changed in compose; run 'up -d caddy' to recreate it")
+fi
 if (( CADDY_CHANGED )); then
   "${LIVE[@]}" exec -T caddy sh -c 'cat > /tmp/Caddyfile.candidate' < "$SRC/deploy/Caddyfile" \
     || fail 4 "cannot copy the new Caddyfile into the caddy container (is caddy running?)"

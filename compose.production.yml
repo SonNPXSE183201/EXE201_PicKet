@@ -78,6 +78,8 @@ services:
       SUPABASE_URL: ${SUPABASE_URL}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
       LEARNING_AI_ENABLED: ${LEARNING_AI_ENABLED:-false}
       GOOGLE_PLAY_BILLING_ENABLED: ${GOOGLE_PLAY_BILLING_ENABLED:-false}
       PAYOS_ENABLED: ${PAYOS_ENABLED:-false}
@@ -106,65 +108,6 @@ services:
     # headroom for in-flight upstream responses and per-isolate caches.
     mem_limit: 384m
 
-  ocr-provider:
-    <<: *service-defaults
-    image: ${PICKET_OCR_PROVIDER_IMAGE:-picket-ocr-provider:local}
-    build:
-      context: ./services/ocr-provider
-      dockerfile: Dockerfile
-      args:
-        PRELOAD_MODELS: ${OCR_PRELOAD_MODELS:-1}
-    environment:
-      OCR_PROVIDER_TOKEN: ${OCR_PROVIDER_TOKEN}
-      OCR_CPU_THREADS: ${OCR_CPU_THREADS:-2}
-      OCR_MAX_SIDE: ${OCR_MAX_SIDE:-2560}
-      OCR_MAX_PENDING: ${OCR_MAX_PENDING:-6}
-      OMP_NUM_THREADS: "1"
-    expose:
-      - "8000"
-    networks:
-      - backend
-    cap_drop:
-      - ALL
-    shm_size: 512m
-    cpus: 2.25
-    mem_limit: 4g
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 180s
-
-  ocr-worker:
-    <<: *service-defaults
-    image: ${PICKET_OCR_WORKER_IMAGE:-picket-ocr-worker:local}
-    build:
-      context: ./apps/api
-      dockerfile: Dockerfile.worker
-    environment:
-      SUPABASE_URL: ${SUPABASE_URL}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      OCR_PROVIDER_URL: http://ocr-provider:8000/predict
-      OCR_PROVIDER_TOKEN: ${OCR_PROVIDER_TOKEN}
-      OCR_ALLOW_INSECURE_PRIVATE_URL: "true"
-      OCR_WORKER_ID: ${OCR_WORKER_ID:-picket-vps-worker-01}
-      OCR_POLL_INTERVAL_MS: ${OCR_POLL_INTERVAL_MS:-2000}
-    depends_on:
-      ocr-provider:
-        condition: service_healthy
-    networks:
-      - backend
-    read_only: true
-    cap_drop:
-      - ALL
-    cpus: 0.25
-    mem_limit: 192m
-
   learning-worker:
     <<: *service-defaults
     profiles: [learning-ai]
@@ -177,8 +120,8 @@ services:
       LEARNING_AI_ENABLED: ${LEARNING_AI_ENABLED:-false}
       SUPABASE_URL: ${SUPABASE_URL}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      GEMINI_MODEL: ${GEMINI_MODEL}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
       LEARNING_AI_POLL_INTERVAL_MS: ${LEARNING_AI_POLL_INTERVAL_MS:-2000}
     networks: [backend]
     read_only: true

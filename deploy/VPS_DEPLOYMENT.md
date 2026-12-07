@@ -9,40 +9,31 @@
 
 **Deploy 07/12/2026 (`landing-worker-202612061902-28d65d10`):** api/web/admin-worker chuyển từ `main-202612041331-03afa638` (giữ để rollback) sang `landing-worker-202612061902-28d65d10`; Caddyfile mới bỏ khối landing và hai tên miền `sslip.io`, caddy đã được tạo lại theo compose mới. Landing chạy trên Cloudflare Worker + R2; 20 APK cũ (1.0.0 → 1.6.0) đã chép lên R2 để khôi phục. Sao lưu env trước deploy: `deploy/.env.production.bak-20261207-pre-landing-deploy`.
 
-Trạng thái triển khai và nghiệm thu cập nhật 01/11/2026: [PROJECT_STATUS](../docs/PROJECT_STATUS.md) · [readback store](../docs/migration/STORE_RELEASE_READBACK_20261101.md) · [web production report](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md). Lần deploy web mới nhất chỉ thay web container; API, database và OCR không đổi.
+Trạng thái triển khai và nghiệm thu hiện hành (07/12/2026): [PROJECT_STATUS](../docs/PROJECT_STATUS.md). Các ghi chú cũ hơn bên dưới (`01/11`, `22/10`, `21/10`) là checkpoint lịch sử, không phải trạng thái production mới nhất. Trước mỗi lần triển khai, kiểm lại source, lockfile và artifact hiện hành.
 
-**Checkpoint web ngày 22/10/2026 (lịch sử):** image `picket-web:web-20261022-6993560`, source/build context ở `/opt/picket/releases/web-20261022-6993560/source`. Đợt mới hơn 01/11 dùng `picket-web:web-20261101-responsive-839e5cb-01`; xem report hiện hành ở trên. Giữ báo cáo [web production 22/10](../docs/migration/WEB_PRODUCTION_20261022.md) làm bằng chứng của rollout cũ.
+**Checkpoint web ngày 01/11/2026 và 22/10/2026 (lịch sử):** đợt 01/11 dùng `picket-web:web-20261101-responsive-839e5cb-01` ([web production report](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md), [readback store](../docs/migration/STORE_RELEASE_READBACK_20261101.md)); đợt 22/10 dùng `picket-web:web-20261022-6993560` ([web production 22/10](../docs/migration/WEB_PRODUCTION_20261022.md)).
 
-Phát hành/nghiệm thu hiện hành: [PROJECT_STATUS.md](../docs/PROJECT_STATUS.md). Landing static đang phục vụ Android **1.0.14/code 28**; manifest và URL APK đã được đọc lại 01/11 ([bằng chứng](../docs/migration/STORE_RELEASE_READBACK_20261101.md)). Phần hướng dẫn và các phiên bản bên dưới ghi theo ngày là checkpoint lịch sử, không phải trạng thái production mới nhất. Trước mỗi lần triển khai, kiểm lại source, lockfile và artifact hiện hành.
+Increment API riêng ngày 21/10 (lịch sử): migrations `202610210003`/`202610210004` và image `picket-api:transaction-attempt-20261021` đã triển khai theo phê duyệt. Source dùng để build giữ ở `/opt/picket/releases/transaction-attempt-20261021`, không ghi đè cây `/opt/picket/apps/api`; không rebuild cây cũ khi triển khai tiếp. Image rollback được giữ, nhưng không tháo SQL fence sau khi đã xác nhận bỏ yêu cầu. Xem [báo cáo rollout/rollback](../docs/migration/RECEIPT_ATTEMPT_RECOVERY_TDD_20261021.md).
 
-Increment API riêng ngày 21/10: migrations `202610210003`/`202610210004` và image `picket-api:transaction-attempt-20261021` đã triển khai theo phê duyệt. Source dùng để build giữ ở `/opt/picket/releases/transaction-attempt-20261021`, không ghi đè cây `/opt/picket/apps/api`; không rebuild cây cũ khi triển khai tiếp. Image rollback được giữ, nhưng không tháo SQL fence sau khi đã xác nhận bỏ yêu cầu. Xem [báo cáo rollout/rollback](../docs/migration/RECEIPT_ATTEMPT_RECOVERY_TDD_20261021.md).
-
-Stack production gồm Caddy (HTTPS), Next.js, Dart Frog, OCR worker và
-PP-OCRv5 mobile chạy CPU. Supabase/Postgres/Auth/Storage vẫn là managed service,
-không chạy trên VPS này.
+Compose trên nhánh `feat/ocr-gemini-auto` ngày 07/12/2026 (**chưa triển khai lên production**) gồm Caddy (HTTPS), Next.js và Dart Frog, cùng các worker theo profile (`admin-worker`, `learning-worker`); `ocr-provider` và `ocr-worker` (PaddleOCR) đã được gỡ bỏ. Supabase cung cấp Postgres, Auth và Storage. API gọi Gemini qua HTTPS khi ứng dụng cần đọc lại hóa đơn; chi tiết hợp đồng và thứ tự rollout xem [OCR_AI.md](../docs/OCR_AI.md).
 
 ## Cấu hình tối thiểu
 
 - Ubuntu 24.04 LTS, 4 vCPU, 8 GB RAM, 80 GB NVMe.
 - Docker Engine cùng Docker Compose plugin.
 - Hai DNS record trỏ về VPS: một cho web và một cho API.
-- Mở inbound TCP `80`, TCP/UDP `443`; không mở `3000`, `8000`, `8080`.
-- Swap 2-4 GB chỉ để chống OOM đột ngột, không coi là RAM cho OCR.
+- Mở inbound TCP `80`, TCP/UDP `443`; không mở `3000`, `8080`.
+- Swap 2–4 GB để chống OOM đột ngột.
 
 > Ghi chú bảo mật ngày 10/10/2026 đã lỗi thời: site đã mở production và Next.js/dependency đã được cập nhật sau checkpoint đó. Báo cáo deploy web 01/11 ghi build, test, lint và `npm audit --omit=dev` hiện hành. Trước một rollout tiếp theo, chạy lại các kiểm tra trên lockfile của chính source sắp phát hành; không dùng số phiên bản trong checkpoint cũ làm security gate.
 
 Các ghi chú audit đầy đủ bên dưới là kết quả theo thời điểm. `npm audit --omit=dev` trong report web 01/11 không có vulnerability; điều này không thay cho lần audit mới trước một release khác.
 
-Compose giới hạn PP-OCR ở 2.25 CPU, 4 GB RAM và một inference đồng thời; từ
-07/12/2026 provider nhận tối đa `OCR_MAX_PENDING` yêu cầu (chạy + chờ), vượt thì
-trả 429, và chỉ giải nén ảnh khi tới lượt. Caddy có 1 CPU / 256 MB. Web,
-API và Caddy vẫn còn tài nguyên để phản hồi khi OCR đang chạy. Đây là cấu hình
-MVP lưu lượng thấp; nếu hàng đợi OCR tăng liên tục thì tách riêng provider/worker
-hoặc chuyển fallback sang serverless GPU.
+Khi chuyển từ stack PaddleOCR đang chạy sang Gemini, kiểm tra lượng job đang xử lý và các ảnh OCR tạm chờ dọn. Giữ worker cũ cho đến khi job và ảnh hết hạn đã được xử lý. Sau khi triển khai thành công, dừng riêng `ocr-worker` và `ocr-provider` bằng Compose của bản cũ (bản sao trong thư mục backup của release). Giữ image cũ cho cửa sổ rollback.
 
 ## 1. Chuẩn bị Supabase và DNS
 
-1. Giữ nguyên migrations production đã push.
+1. Áp dụng migration `20261207120000_receipt_ai_scans.sql` trước khi bật API OCR Gemini. Migration đóng đường tạo job PaddleOCR cũ.
 2. Tạo `A` record cho `app.example.com` và `api.example.com` về IP VPS.
 3. Trong Supabase Authentication > URL Configuration:
    - Site URL: `https://app.example.com`
@@ -66,7 +57,7 @@ openssl rand -hex 32
 
 Điền giá trị thật vào `deploy/.env.production`. Compose truyền
 `SUPABASE_SECRET_KEY` cho Dart API thực hiện PayOS/PIN/quản trị và các worker
-backend cần quyền server. Web/Expo và OCR provider không nhận secret này.
+backend cần quyền server. Chỉ backend nhận secret này. Thiết lập khóa và model Gemini trong trang quản trị AI hoặc dùng hai biến dự phòng `GEMINI_API_KEY`, `GEMINI_MODEL` của API.
 Không commit file `.env.production`. Nếu VPS đã có file thật, giữ cấu hình đang
 chạy và chỉ bổ sung các biến mới; không ghi đè bằng file local chưa điền đầy đủ.
 
@@ -89,19 +80,7 @@ docker compose --env-file deploy/.env.production \
   -f compose.production.yml ps
 ```
 
-Build OCR lần đầu lâu vì tải PaddlePaddle và hai model mobile vào image. Theo
-dõi trạng thái mà không in biến môi trường:
-
-```bash
-docker compose -f compose.production.yml logs -f --tail=100 \
-  caddy web api ocr-provider ocr-worker
-```
-
-Khi chạy ổn, `docker compose ps` phải cho thấy `web`, `api`, `ocr-provider` và
-`ocr-worker` ở trạng thái `Up`; provider chuyển sang `healthy` sau khi nạp hai
-model. Nếu API restart, kiểm tra trước tiên `SUPABASE_PUBLISHABLE_KEY` và
-`ALLOWED_ORIGINS`. Nếu worker restart, kiểm tra `SUPABASE_SECRET_KEY`, token OCR
-và log lease job.
+Kiểm tra trạng thái `caddy`, `web` và `api` bằng `docker compose ps`. Nếu API khởi động lại, xem log riêng của `api` và kiểm tra `SUPABASE_PUBLISHABLE_KEY`, `ALLOWED_ORIGINS`.
 
 ## 4. Smoke test
 
@@ -113,10 +92,7 @@ Từ máy Windows phát triển:
   -ApiUrl https://api.example.com
 ```
 
-Sau đó thực hiện E2E bằng tài khoản test: đăng nhập Google/email, tạo giao dịch,
-chụp hóa đơn, buộc dùng cloud fallback, kiểm tra receipt rồi đăng xuất/đăng nhập
-lại. Chỉ bật `EXPO_PUBLIC_OCR_FALLBACK_ENABLED=true` trong APK demo sau khi bước
-này đạt.
+Với tài khoản test, quét một ảnh đủ trường khi offline và một hóa đơn thiếu trường trên máy bằng gói Plus/Pro khi online. Kiểm tra yêu cầu đồng ý gửi ảnh, hạn mức trước/sau một lượt, màn sửa thông tin và ảnh đính kèm khi mở lại giao dịch. `EXPO_PUBLIC_OCR_AI_ENABLED=false` trong Android build chỉ bật luồng trên máy.
 
 ## 5. Vận hành và rollback
 
@@ -124,7 +100,7 @@ này đạt.
 docker compose --env-file deploy/.env.production \
   -f compose.production.yml pull
 docker compose --env-file deploy/.env.production \
-  -f compose.production.yml up -d --build --remove-orphans
+  -f compose.production.yml up -d --build
 docker compose -f compose.production.yml ps
 docker stats --no-stream
 ```
@@ -171,9 +147,7 @@ Rollback tay về một release cũ: chép lại các file trong
 - Thêm **secret/biến mới** vào `deploy/.env.production` trước khi merge code cần
   chúng (script chỉ sửa các dòng `PICKET_*_IMAGE`; compose mới thiếu biến bắt buộc
   sẽ dừng ở bước kiểm tra).
-- Cập nhật OCR (`ocr-provider`, `ocr-worker`), `learning-worker`, landing
-  (Cloudflare Worker: `cd apps/landing && npm run deploy:worker`), `deploy/secrets`, volume. Nếu compose đổi định nghĩa
-  `caddy`/OCR, script chỉ in cảnh báo; chạy `up -d <service>` bằng tay.
+- Cập nhật `learning-worker`, landing (Cloudflare Worker), `deploy/secrets` và volume riêng. Nếu cấu hình container `caddy` thay đổi, script báo để vận hành viên áp dụng lại dịch vụ.
 - Migration Supabase chạy ở workflow (`SUPABASE_DB_URL`), không trong script.
 
 Kiểm thử offline (docker/curl giả): `bash deploy/tests/release_test.sh`, chạy
@@ -344,24 +318,23 @@ Supabase mới thì không cần tạo role.
 ### Triển khai bằng image từ GHCR
 
 Workflow `Publish production images` chạy thủ công hoặc khi push tag `v*` và
-đẩy bốn image `picket-web`, `picket-api`, `picket-ocr-worker` và
-`picket-ocr-provider` lên GitHub Container Registry. Trước lần chạy đầu, cấu
+đẩy hai image `picket-web` và `picket-api` lên GitHub Container Registry. Trước lần chạy đầu, cấu
 hình ba repository variables `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`
 và `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; đây đều là cấu hình public được đóng
 vào bundle web, không dùng Supabase secret key.
 
-Trên VPS, đặt bốn biến `PICKET_*_IMAGE` trong `deploy/.env.production` theo đúng
+Trên VPS, đặt `PICKET_WEB_IMAGE` và `PICKET_API_IMAGE` trong `deploy/.env.production` theo đúng
 tag immutable, đăng nhập GHCR nếu package chưa public, rồi cập nhật mà không
 build lại trên VPS:
 
 ```bash
-docker compose --env-file deploy/.env.production -f compose.production.yml pull web api ocr-worker ocr-provider
-docker compose --env-file deploy/.env.production -f compose.production.yml up -d --no-build web api ocr-provider ocr-worker
+docker compose --env-file deploy/.env.production -f compose.production.yml pull web api
+docker compose --env-file deploy/.env.production -f compose.production.yml up -d --no-build web api
 docker compose -f compose.production.yml ps
 ```
 
 Không dùng tag `latest` cho production. Tag phiên bản giúp rollback bằng cách
-đổi lại bốn biến image và chạy lại `pull`/`up -d --no-build`.
+đổi lại hai biến image và chạy lại `pull`/`up -d --no-build`.
 
 Worker profile `admin` có thể ghim riêng bằng `PICKET_ADMIN_WORKER_IMAGE`.
 Lượt PayOS/PIN ngày 04/11 đã deploy API/web/worker theo tag riêng và giữ Play
