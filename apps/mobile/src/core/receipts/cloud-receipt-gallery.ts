@@ -1,13 +1,85 @@
-import { fromByteArray } from "base64-js";
 import * as FileSystem from "expo-file-system/legacy";
 import { picketApi } from "@/core/api/client";
 import { supabase } from "@/core/supabase/client";
 import { readOfflineCache, writeOfflineCache, withLocalOwnerAccess } from "@/core/sync/offline-cache";
-import { loadReceiptGallery, trimReceiptImages, indexReceiptImagePaths, indexReceiptThumbnailPaths, hydrateReceiptPreviews, type ReceiptPreview, type ReceiptImageCacheEntry } from "@/core/ui/receipt-gallery-policy";
+import { loadReceiptGallery, indexReceiptImagePaths, hydrateReceiptPreviews, type ReceiptPreview, type ReceiptImageCacheEntry } from "@/core/ui/receipt-gallery-policy";
 import { calendarReceiptDay } from "@/core/ui/receipt-calendar";
 import { createReceiptThumbnail } from "./receipt-thumbnail";
+import {
+  createReceiptPhotoLoader,
+  type LoadReceiptImageOptions,
+} from "./receipt-photo-loader";
 
 export type GalleryEntry = { id: string; day: string; title: string; uri?: string; thumbnailUri?: string; path?: string; transactionId?: string | null };
+
+const RECEIPT_PHOTO_DIR = "receipt-photos/";
+
+function receiptPhotoDirectory(owner: string) {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(owner)) return null;
+  return FileSystem.cacheDirectory ? `${FileSystem.cacheDirectory}${RECEIPT_PHOTO_DIR}${owner}/` : null;
+}
+
+/** App-private cache file for one stored receipt photo (path already starts with the owner id). */
+export function receiptPhotoFile(path: string) {
+  const [owner, ...parts] = path.split("/");
+  if (!parts.length || parts.some(part => !/^[\w.-]+$/.test(part) || part === "." || part === "..")) return null;
+  const dir = receiptPhotoDirectory(owner);
+  return dir ? `${dir}${parts.join("!")}` : null;
+}
+
+function uniquePartPath(targetUri: string) {
+  return `${targetUri}.${Date.now()}-${Math.random().toString(36).slice(2, 10)}.part`;
+}
+
+async function signStoragePath(path: string, expiresInSeconds: number) {
+  if (!supabase) return null;
+  const signed = await supabase.storage.from("picket-media").createSignedUrl(path, expiresInSeconds);
+  if (signed.error || !signed.data?.signedUrl) return null;
+  return signed.data.signedUrl;
+}
+
+const photoLoader = createReceiptPhotoLoader({
+  photoFile: receiptPhotoFile,
+  fileExists: async (uri) => {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && (info.size ?? 1) > 0;
+  },
+  createSignedUrl: (path, expiresInSeconds) => signStoragePath(path, expiresInSeconds),
+  downloadToTemp: async (url, tempUri, signal) => {
+    const dir = tempUri.slice(0, tempUri.lastIndexOf("/") + 1);
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+    const resumable = FileSystem.createDownloadResumable(url, tempUri);
+    const onAbort = () => { void resumable.cancelAsync().catch(() => undefined); };
+    if (signal.aborted) {
+      onAbort();
+      const error = new Error("Aborted");
+      error.name = "AbortError";
+      throw error;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const result = await resumable.downloadAsync();
+      return { status: result?.status ?? 0 };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  },
+  moveIntoCache: async (owner, tempUri, targetUri) => {
+    await withLocalOwnerAccess(owner, async () => {
+      const dir = receiptPhotoDirectory(owner);
+      if (dir) await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+      await FileSystem.deleteAsync(targetUri, { idempotent: true }).catch(() => undefined);
+      await FileSystem.moveAsync({ from: tempUri, to: targetUri });
+    });
+  },
+  deleteCachedFile: async (owner, targetUri) => {
+    await withLocalOwnerAccess(owner, async () => {
+      await FileSystem.deleteAsync(targetUri, { idempotent: true });
+    });
+  },
+  deleteTempFile: (tempUri) => FileSystem.deleteAsync(tempUri, { idempotent: true }),
+  tempPath: uniquePartPath,
+});
 
 export async function loadCloudReceiptGallery(owner: string, accessToken: string, month: string, transactionDates: Map<string, string>, signal: AbortSignal, onSnapshot?: (result: { rows: GalleryEntry[]; stale: boolean }) => void) {
   const previews = await readOfflineCache<ReceiptPreview[]>(owner, "receipt-thumbnails").then(result => Array.isArray(result?.value) ? result.value : []).catch(() => []);
@@ -36,16 +108,12 @@ export async function loadCloudReceiptGallery(owner: string, accessToken: string
   publish(result.rows, result.stale);
   const monthly = result.rows.filter(row => row.day.startsWith(month));
   if (monthly.every(row => !row.path || row.thumbnailUri)) return result;
-  let images = await readCachedImages();
-  const validIds = new Set(result.rows.map((r) => r.id));
-  const validPaths = new Set(result.rows.flatMap(row => row.path ? [row.path] : []));
-  const originalImageCount = images.length;
-  images = trimReceiptImages(images, validIds, undefined, validPaths);
-  const imagePaths = indexReceiptImagePaths(images);
-  const thumbnailPaths = indexReceiptThumbnailPaths(images);
-  const rows = result.rows.map((r) => ({ ...r, uri: r.path ? imagePaths.get(r.path) : undefined, thumbnailUri: (r.path ? thumbnailPaths.get(r.path) : undefined) ?? r.thumbnailUri }));
-  publish(rows, result.stale);
-  let cacheChanged = images.length !== originalImageCount;
+  // Older builds kept full images in one encrypted offline record. Only open it
+  // to recover an offline photo. Fresh downloads use the same per-photo cache
+  // as the viewer, so opening a day never downloads the image a second time.
+  const rows = result.rows;
+  const legacyImages = result.stale ? indexReceiptImagePaths(await readCachedImages()) : null;
+  let changed = false;
   async function persistPreviews() {
     let remaining = 2 * 1024 * 1024;
     const compact = rows.flatMap(row => {
@@ -53,92 +121,80 @@ export async function loadCloudReceiptGallery(owner: string, accessToken: string
       remaining -= row.thumbnailUri.length;
       return [{ path: row.path, thumbnailUri: row.thumbnailUri }];
     });
-    try { await writeOfflineCache(owner, "receipt-thumbnails", compact); } catch { /* Preserve original full-photo cache on a failed small-cache write. */ }
+    await writeOfflineCache(owner, "receipt-thumbnails", compact).catch(() => undefined);
   }
-  await persistPreviews();
-  async function thumbnail(row: GalleryEntry) {
-    if (row.thumbnailUri || !row.path || !row.uri?.startsWith("data:image/") || signal.aborted) return;
-    try {
-      const uri = await withLocalOwnerAccess(owner,()=>createReceiptThumbnail(row.uri!));
-      if (signal.aborted) return;
-      row.thumbnailUri = uri; thumbnailPaths.set(row.path, uri);
-      images = trimReceiptImages(images.map(image => image.path === row.path ? { ...image, thumbnailUri: uri } : image), validIds, undefined, validPaths);
-      cacheChanged = true; publish(rows, result.stale);
-      await persistPreviews();
-    } catch { /* Preserve the full offline image even when its preview fails. */ }
-  }
-  for (const row of rows.filter((r) => r.day.startsWith(month))) {
+  for (const row of monthly) {
     if (signal.aborted) throw new Error("aborted");
-    if (!row.uri && row.path) row.uri = imagePaths.get(row.path);
-    if (!row.thumbnailUri && row.path) row.thumbnailUri = thumbnailPaths.get(row.path);
-    await thumbnail(row);
-    if (row.uri || result.stale || !row.path || !supabase) continue;
+    if (row.thumbnailUri || !row.path || !row.path.startsWith(owner + "/")) continue;
+    let uri: string | null = null;
+    if (result.stale) {
+      const local = receiptPhotoFile(row.path);
+      const info = local && await FileSystem.getInfoAsync(local).catch(() => null);
+      uri = info && info.exists ? local : legacyImages?.get(row.path) ?? null;
+    } else {
+      uri = await photoLoader.load(owner, row.path, signal);
+    }
+    if (!uri || signal.aborted) continue;
+    row.uri = uri;
+    publish(rows, result.stale);
     try {
-      const signed = await supabase.storage.from("picket-media").createSignedUrl(row.path, 300);
-      if (signed.error) continue;
-      row.uri = signed.data.signedUrl;
-      const response = await fetch(row.uri, { signal });
-      if (!response.ok || !/^image\/(jpeg|png|webp)(?:;|$)/i.test(response.headers.get("content-type") ?? "")) continue;
-      const size = Number(response.headers.get("content-length"));
-      if (size > 10 * 1024 * 1024) continue;
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (!bytes.length || bytes.length > 10 * 1024 * 1024 || signal.aborted) continue;
-      const mime = response.headers.get("content-type")!.split(";")[0];
-      const dataUri = `data:${mime};base64,${fromByteArray(bytes)}`;
-      images = trimReceiptImages([...images, { id: row.id, path: row.path, dataUri, usedAt: Date.now() }], validIds, undefined, validPaths);
-      row.uri = dataUri;
-      imagePaths.set(row.path, dataUri);
-      cacheChanged = true;
-      await thumbnail(row);
+      const thumbnail = await withLocalOwnerAccess(owner, () => createReceiptThumbnail(uri));
+      if (signal.aborted) throw new Error("aborted");
+      row.thumbnailUri = thumbnail;
+      changed = true;
       publish(rows, result.stale);
-    } catch { /* Keep the signed image or cached gallery usable when download fails. */ }
+    } catch { /* The full photo is still available if thumbnail generation fails. */ }
   }
-  if (signal.aborted) throw new Error("aborted");
-  if (cacheChanged) {
-    try { await writeOfflineCache(owner, "receipt-images", images); } catch { /* Images remain available for this session. */ }
-  }
-  return { rows, stale: result.stale };
+  if (changed && !signal.aborted) await persistPreviews();
+  return result;
 }
-
-const SIGNED_URL_SECONDS = 1800;
-const signedUrls = new Map<string, { url: string; expiresAt: number }>();
 
 /** The selected-photo viewer, not calendar startup, reads full-size bytes. */
-export async function loadCloudReceiptImage(owner: string, path: string, signal: AbortSignal): Promise<string | null> {
-  if (!path.startsWith(owner + "/") || signal.aborted) return null;
-  const local = receiptPhotoFile(path);
-  if (local && (await FileSystem.getInfoAsync(local).catch(() => ({ exists: false }))).exists) return local;
-  if (signal.aborted) return null;
-  const remembered = signedUrls.get(path);
-  if (remembered && remembered.expiresAt > Date.now()) return remembered.url;
-  const cached = await readOfflineCache<ReceiptImageCacheEntry[]>(owner, "receipt-images").catch(() => null);
-  if (signal.aborted) return null;
-  const uri = cached?.value.find(row => row.path === path)?.dataUri;
-  if (uri) return uri;
-  if (!supabase) return null;
-  const signed = await supabase.storage.from("picket-media").createSignedUrl(path, SIGNED_URL_SECONDS);
-  if (signal.aborted || signed.error) return null;
-  // Reuse for 25 of the 30 minutes so the same URL hits the native image cache.
-  signedUrls.set(path, { url: signed.data.signedUrl, expiresAt: Date.now() + (SIGNED_URL_SECONDS - 300) * 1000 });
-  if (local) void cacheReceiptPhoto(owner, signed.data.signedUrl, local);
-  return signed.data.signedUrl;
+export async function loadCloudReceiptImage(
+  owner: string,
+  path: string,
+  signal: AbortSignal,
+  options?: LoadReceiptImageOptions,
+): Promise<string | null> {
+  return photoLoader.load(owner, path, signal, options);
 }
 
-const RECEIPT_PHOTO_DIR = "receipt-photos/";
-
-/** App-private cache file for one stored receipt photo (path already starts with the owner id). */
-export function receiptPhotoFile(path: string) {
-  return FileSystem.cacheDirectory ? `${FileSystem.cacheDirectory}${RECEIPT_PHOTO_DIR}${path.replace(/[^\w.-]+/g, "_")}` : null;
+/** Drops the cached signed URL for a storage path so the next load re-signs. */
+export function clearCloudReceiptSignedUrl(path: string) {
+  photoLoader.clearSignedUrl(path);
 }
 
-async function cacheReceiptPhoto(owner: string, url: string, file: string) {
+/** Drops both the cached signed URL and any cached local file for a storage path. */
+export async function invalidateCloudReceiptImage(owner: string, path: string): Promise<void> {
+  await photoLoader.invalidate(owner, path);
+}
+
+/** Copies a freshly uploaded local receipt image into the per-path file cache before the draft is deleted. */
+export async function seedReceiptPhotoCache(
+  owner: string,
+  storagePath: string,
+  sourceUri: string,
+): Promise<string | null> {
+  if (!storagePath.startsWith(`${owner}/`) || !sourceUri) return null;
+  const target = receiptPhotoFile(storagePath);
+  const dir = receiptPhotoDirectory(owner);
+  if (!target || !dir) return null;
+  const partial = uniquePartPath(target);
+  let moved = false;
   try {
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+    await FileSystem.copyAsync({ from: sourceUri, to: partial });
     await withLocalOwnerAccess(owner, async () => {
-      await FileSystem.makeDirectoryAsync(`${FileSystem.cacheDirectory}${RECEIPT_PHOTO_DIR}`, { intermediates: true }).catch(() => undefined);
-      const partial = `${file}.part`;
-      const result = await FileSystem.downloadAsync(url, partial);
-      if (result.status !== 200) { await FileSystem.deleteAsync(partial, { idempotent: true }); return; }
-      await FileSystem.moveAsync({ from: partial, to: file });
+      await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+      await FileSystem.moveAsync({ from: partial, to: target });
     });
-  } catch { /* The signed URL still shows the photo; caching is best effort. */ }
+    moved = true;
+    return target;
+  } catch {
+    return null;
+  } finally {
+    if (!moved) {
+      await FileSystem.deleteAsync(partial, { idempotent: true }).catch(() => undefined);
+    }
+  }
 }

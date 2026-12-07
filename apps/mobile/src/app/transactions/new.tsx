@@ -33,6 +33,8 @@ import {
   inspectReceiptImage,
   uploadReceiptImage,
 } from "@/core/receipts/receipt-upload";
+import { seedReceiptPhotoCache } from "@/core/receipts/cloud-receipt-gallery";
+import { rememberReceipt } from "@/core/receipts/receipt-memory";
 import { isOfflineQueuedError } from "@/core/sync/offline-queued-error";
 import { useAccounts } from "@/features/accounts/accounts-context";
 import { useAuth } from "@/features/auth/auth-context";
@@ -152,7 +154,7 @@ export default function NewTransactionScreen() {
   async function submit() {
     if (loadingDraft || busy) return;
     if (params.receiptDraftId && !receiptDraft) return setMessage("Không đọc được bản nháp ảnh. Hãy quay lại bước quét; giao dịch chưa được tạo.");
-    if (receiptDraft && !receiptDraft.transactionId && !canAttachReceipt(receiptDraft)) return setMessage("Ảnh chưa được nhận diện là hóa đơn hợp lệ. Hãy quay lại chụp hoặc chọn ảnh khác.");
+    if (receiptDraft && !receiptDraft.transactionId && receiptDraft.provider !== "gemini" && !canAttachReceipt(receiptDraft)) return setMessage("Ảnh chưa được nhận diện là hóa đơn hợp lệ. Hãy quay lại chụp hoặc chọn ảnh khác.");
     const parsedAmount = Number.parseInt(amount, 10);
     let targetAccountId = selectedAccountId;
     if (!targetAccountId && !receiptDraft?.transactionRequest) {
@@ -315,6 +317,8 @@ export default function NewTransactionScreen() {
         imageSha256: image.sha256,
         lineItems: draft.lineItems,
       });
+      rememberReceipt(session.user.id, receipt.receipt);
+      await seedReceiptPhotoCache(session.user.id, draft.storagePath!, draft.imageUri).catch(() => undefined);
       await removePendingReceiptDraft(draft);
       if (params.captureDraftId) await captureJournal.complete(session.user.id, params.captureDraftId).catch(() => undefined);
       await refresh();

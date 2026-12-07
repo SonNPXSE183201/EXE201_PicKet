@@ -45,7 +45,11 @@ export async function uploadReceiptImage(input: {
   await withLocalOwnerAccess(input.userId,()=>uploadVerifiedFallbackImage(input.image, input.sha256, {
     digest: async bytes => hex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes)),
     upload: async () => {
-      const result = await storage.upload(storagePath, input.image, { contentType: input.contentType, upsert: false });
+      const result = await storage.upload(storagePath, input.image, {
+        contentType: input.contentType,
+        upsert: false,
+        cacheControl: "31536000",
+      });
       if (result.error) throw result.error;
     },
     readExisting: async () => {

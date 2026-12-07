@@ -14,7 +14,7 @@ import { useAuth } from "@/features/auth/auth-context";
 export default function ReceiptSavedScreen() {
   const { colors, styles } = useMobileStyles(createStyles);
   const { session, localMode } = useAuth();
-  const { receiptId, transactionId, month = "" } = useLocalSearchParams<{ receiptId?: string; transactionId?: string; month?: string }>();
+  const { transactionId, month = "" } = useLocalSearchParams<{ receiptId?: string; transactionId?: string; month?: string }>();
   if (!session && !localMode) return <Redirect href={routes.login} />;
   if (!transactionId) return <Redirect href={routes.home} />;
   return <PicketScreen>
@@ -36,7 +36,7 @@ export default function ReceiptSavedScreen() {
       </View>
     </View>
     <View style={styles.actions}>
-      <FigmaButton fullWidth label="Xem giao dịch" onPress={() => router.replace(localMode ? routes.transaction(transactionId) : receiptId ? routes.receipt(receiptId) : routes.transaction(transactionId))} />
+      <FigmaButton fullWidth label="Xem giao dịch" onPress={() => router.replace(routes.transaction(transactionId))} />
       <FigmaButton fullWidth variant="outline" icon="camera-outline" label="Quét tiếp" onPress={() => router.replace(routes.capture)} />
       <FigmaButton variant="text" size="medium" label="Về màn hình chính" onPress={() => router.dismissTo(receiptHome(month))} />
     </View>
