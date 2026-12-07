@@ -108,14 +108,15 @@ if [[ -d $LIVE_WORKER ]]; then
 fi
 install -m 600 "$ENV_FILE" "$RELEASE/env.before"
 
-# Landing: only when the live site has a published release and the source has the landing app.
+# Landing: picketfinance.com is now the Cloudflare Worker in apps/landing (npm run deploy:worker), so
+# the VPS copy is rendered only when PICKET_LANDING_ON_VPS=1 (rollback to the old Caddy landing).
 LANDING=0
 LANDING_CHANGED=0
 LANDING_SYNCED=0
 LANDING_ASSETS_EXISTED=0
 LANDING_OUT=$RELEASE/landing
 LANDING_MANIFEST=$RELEASE/landing-release.json
-if [[ -f $LIVE_LANDING/release.json && -f $SRC/apps/landing/scripts/build.mjs ]]; then
+if [[ ${PICKET_LANDING_ON_VPS:-0} == 1 && -f $LIVE_LANDING/release.json && -f $SRC/apps/landing/scripts/build.mjs ]]; then
   LANDING=1
   mkdir -p "$BACKUP/landing"
   for page in "${LANDING_PAGES[@]}"; do
@@ -145,7 +146,9 @@ LIVE=(docker compose -p picket --project-directory "$BASE" --env-file "$ENV_FILE
 STATE=prepare   # prepare -> synced (live files changed) -> switched (containers changed) -> done
 WORKER_WAS_RUNNING=0
 WARNINGS=()
-(( LANDING )) || WARNINGS+=("landing skipped: $LIVE_LANDING/release.json or apps/landing/scripts/build.mjs missing")
+if [[ ${PICKET_LANDING_ON_VPS:-0} == 1 ]] && (( ! LANDING )); then
+  WARNINGS+=("landing skipped: $LIVE_LANDING/release.json or apps/landing/scripts/build.mjs missing")
+fi
 
 # Render the landing pages for the release.json that is live now; release.json itself and
 # downloads/ are never written here.

@@ -1,22 +1,24 @@
 # Trạng thái hiện hành của Picket
 
-Cập nhật **04/11/2026, Asia/Saigon** cho API/web/Supabase; trạng thái cửa hàng vẫn theo readback ngày 01/11 được ghi riêng bên dưới. Đây là nguồn trạng thái chung cho mobile, web, API, Supabase và phát hành. [Mục lục tài liệu](README.md). Các báo cáo theo ngày giữ bằng chứng của lần chạy đó; danh sách pending cũ không tự động là backlog hiện tại.
+Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung cho mobile, web, API, Supabase và phát hành. [Mục lục tài liệu](README.md). Các mục theo ngày bên dưới mục "Phiên bản và môi trường" là checkpoint lịch sử; danh sách pending cũ không tự động là backlog hiện tại.
 
 ## Phiên bản và môi trường
 
-| Thành phần | Trạng thái đã xác minh |
+| Thành phần | Trạng thái đã xác minh (07/12/2026) |
 | --- | --- |
-| Mobile source/release | Source khai báo **1.0.14/code 28**. Build record ghi APK ARM64+x86_64 và AAB code 28; OCR QA riêng vẫn là code 36. |
-| Landing public | APK 1.0.14/code 28 ARM64; ngày 01/11, manifest live trả HTTP 200 và APK URL trả HEAD HTTP 200, kích thước 161.644.903 bytes. SHA-256 manifest khớp artifact build `1713c3dfbbe220720e5a355442d0de8b4d5cc27b7c89840c1b1f0a2a0120b17b`. |
-| Google Play Internal | 1.0.14/code 28 `completed`, rollout 100%; Publisher API readback ngày 01/11. |
-| Google Play closed testing (`alpha`) | 1.0.14/code 28 `completed`, rollout 100%. Có một Google Group cấu hình; số thành viên, opt-in và số ngày tham gia liên tục chưa xác minh. |
-| Google Play beta/production | Chưa có release. |
-| APKPure | Artifact universal 1.0.14/code 28, ký xác minh, 7 ảnh store đã chuẩn bị. Nộp/duyệt/phát hành trên portal chưa có readback hiện hành. |
-| Web/API production | Web `rbac-mfa-20261103t204838z`, API/worker `payos-20261103t194746z`; PayOS/PIN/Play Billing bật. Đã nghiệm thu tiền thật 19.000đ/cấp Plus và phân quyền user/group/MFA/thu hồi trên API/web. OCR/Caddy không đổi. Xem [nghiệm thu RBAC/MFA](RBAC_PRODUCTION_ACCEPTANCE_20261104.md). |
+| Mobile source/release | **1.6.0 / versionCode 43** (`apps/mobile/app.json`). Trợ lý AI Học tài chính và OCR cloud bật cho mọi người. |
+| Google Play production | 1.6.0 (43) `completed`, rollout 100% (Publisher API readback 07/12). |
+| Google Play closed testing (`alpha`) | 1.6.0 (43) `completed`, rollout 100%. Không đóng track, không đổi tester. |
+| Google Play internal | 1.6.0 (43) `completed`, rollout 100%. Beta trống. |
+| Landing public | Cloudflare Worker `picket-landing` + R2 bucket `picket-landing` (từ 07/12/2026; VPS không còn phục vụ landing). `release.json` live: APK 1.6.0 (43) ARM64, 104.805.694 bytes, SHA-256 `7b9fb98c81906866edc827354603c6432d234a08612e9319fa36a38997186692`. Admin phát hành APK từ trang quản trị. |
+| Web/API production | VPS, release `admin-ai-keys-202612071742-7bc07459` (07/12/2026; api, web, admin-worker, ocr-provider, ocr-worker, learning-worker). Deploy tự động từ `main` qua workflow `Deploy production`; deploy tay theo [VPS_DEPLOYMENT](../deploy/VPS_DEPLOYMENT.md). |
+| Dự báo cuối tháng | Chỉ cho tài khoản Plus/Pro đã đăng nhập; kịch bản "Nếu tôi mua…?" chỉ cho Pro. Admin chỉnh trong Cấu hình. |
 | Domain landing | https://picketfinance.com |
 | Domain web | https://app.picketfinance.com |
 | Domain Dart API | https://api.picketfinance.com |
-| Supabase | Project `qyokoyopodjtvfyunyde`; 53 migration sau sửa mã lỗi revision ngày 04/11; backup có giao dịch thật và khôi phục diễn tập đã kiểm chứng |
+| Supabase | Project `qyokoyopodjtvfyunyde`; 95 migration, production đã áp đủ (mới nhất `20261207110236_telegram_revenue_alerts`, 07/12/2026). |
+| Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
+| Sao lưu DB | `admin-worker` chạy `pg_dump` hằng ngày 03:00 giờ Việt Nam, mã hoá `age`, giữ 7 bản trên VPS và 30 bản trên R2 `picket-db-backups`. Bản đầu 07/12/2026 (127 bảng) đã giải mã và khôi phục thử vào Postgres trống; số dòng khớp production. |
 
 Thiết kế duy nhất: [PICKET-DESIGN.md](../PICKET-DESIGN.md). Danh sách việc còn mở: [BACKLOG](BACKLOG.md). [Readback Google Play, landing, APKPure artifact và web](migration/STORE_RELEASE_READBACK_20261101.md). Không dùng số liệu phiên bản trong báo cáo cũ làm hiện trạng. Bản máy ảo không thay thế nghiệm thu điện thoại ARM64 hoặc Play Billing.
 

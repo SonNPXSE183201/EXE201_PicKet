@@ -8,7 +8,7 @@ const day = (offset: number) => new Date(now - offset * 86400000).toISOString().
 
 export const mockAdminPermissions = [
   ...Object.keys(adminSections).map((s) => `${s}.read`),
-  "permissions.manage", "promotions.manage", "announcements.manage", "revenue.adjust",
+  "permissions.manage", "promotions.manage", "announcements.manage", "revenue.adjust", "backup.manage",
 ];
 
 const users = [

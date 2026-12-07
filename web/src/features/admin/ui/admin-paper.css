@@ -612,3 +612,26 @@
     --ap-warning: var(--warning); --ap-warning-bg: var(--warning-surface); --ap-danger: var(--forecast-expense);
   }
 }
+
+/* Dark theme: native controls (select lists, date pickers) render dark, and text on mauve fills
+   stays readable: --ap-mauve is a light accent in dark mode, so filled areas use a deep mauve. */
+:root[data-theme="dark"] .ap-root { color-scheme: dark; --ap-mauve-fill: #8d3a7b; --ap-mauve-fill-hover: #a2478f; --ap-mauve-hover: #a2478f; --ap-danger-bg: #47222d; --ap-coral: #f0907b; }
+:root[data-theme="dark"] .ap-root :is(.ap-sidebar, .ap-skip, .ap-chip.is-mauve, .ap-btn:not(.is-secondary, .is-ghost, .is-coral, .is-danger), .ap-banner.is-incident, .ap-date-day[aria-pressed="true"], .ag-tab[aria-current="page"], .am-preview-cta, .ap-live-update) { background-color: var(--ap-mauve-fill); border-color: var(--ap-mauve-fill); }
+:root[data-theme="dark"] .ap-root :is(.ap-btn:not(.is-secondary, .is-ghost, .is-coral, .is-danger):hover) { background-color: var(--ap-mauve-fill-hover); }
+:root[data-theme="dark"] .ap-root :is(.ap-btn.is-coral, a.ap-btn.is-coral) { color: #2a1a28; }
+:root[data-theme="dark"] .ap-root .ap-notification-count { color: #2a1a28; }
+:root[data-theme="dark"] .ap-root .ap-field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f7eee7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme="dark"] .ap-root .ap-date-time select { background-color: var(--ap-card); color: var(--ap-ink); }
+:root[data-theme="dark"] .ap-root .ap-skeleton { background: linear-gradient(100deg, var(--ap-card) 30%, var(--ap-surface) 50%, var(--ap-card) 70%) 0 0 / 200% 100%; }
+:root[data-theme="dark"] .ap-root .ap-field input::placeholder, :root[data-theme="dark"] .ap-root .ap-field textarea::placeholder { color: var(--ap-muted); opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ap-root { color-scheme: dark; --ap-mauve-fill: #8d3a7b; --ap-mauve-fill-hover: #a2478f; --ap-mauve-hover: #a2478f; --ap-danger-bg: #47222d; --ap-coral: #f0907b; }
+  :root:not([data-theme="light"]) .ap-root :is(.ap-sidebar, .ap-skip, .ap-chip.is-mauve, .ap-btn:not(.is-secondary, .is-ghost, .is-coral, .is-danger), .ap-banner.is-incident, .ap-date-day[aria-pressed="true"], .ag-tab[aria-current="page"], .am-preview-cta, .ap-live-update) { background-color: var(--ap-mauve-fill); border-color: var(--ap-mauve-fill); }
+  :root:not([data-theme="light"]) .ap-root :is(.ap-btn:not(.is-secondary, .is-ghost, .is-coral, .is-danger):hover) { background-color: var(--ap-mauve-fill-hover); }
+  :root:not([data-theme="light"]) .ap-root :is(.ap-btn.is-coral, a.ap-btn.is-coral) { color: #2a1a28; }
+  :root:not([data-theme="light"]) .ap-root .ap-notification-count { color: #2a1a28; }
+  :root:not([data-theme="light"]) .ap-root .ap-field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f7eee7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+  :root:not([data-theme="light"]) .ap-root .ap-date-time select { background-color: var(--ap-card); color: var(--ap-ink); }
+  :root:not([data-theme="light"]) .ap-root .ap-skeleton { background: linear-gradient(100deg, var(--ap-card) 30%, var(--ap-surface) 50%, var(--ap-card) 70%) 0 0 / 200% 100%; }
+  :root:not([data-theme="light"]) .ap-root .ap-field input::placeholder, :root:not([data-theme="light"]) .ap-root .ap-field textarea::placeholder { color: var(--ap-muted); opacity: 1; }
+}

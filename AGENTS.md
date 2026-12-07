@@ -20,6 +20,23 @@ Follow nearby formatting: two-space indentation in TypeScript/JavaScript, `dart 
 
 Place mobile tests beside code as `*.test.ts`; web tests in `web/test/*.test.mjs`; Dart tests in `apps/api/test/*_test.dart`. Use focused tests, then run relevant lint, typecheck, and broader suites before a PR. CI checks formatting and builds. No numeric coverage threshold is configured.
 
+## Documentation Sync
+
+Docs are part of the change. When a change alters business behaviour, deployment, configuration or release state, update the matching docs in the same branch (same commit or a `docs(...)` commit next to it) before the PR, and list them in the PR description. Write project docs in Vietnamese, as the existing ones are.
+
+| Change | Update |
+| --- | --- |
+| Business rules, plans/quotas, feature gating, new screen or user flow | `docs/PROJECT_STATUS.md`, the feature's README or `docs/` page, `README.md` if the summary changes |
+| API route, RPC, schema or migration | the feature doc; migration count in `README.md` and `docs/PROJECT_STATUS.md`; `supabase/README.md` when tests or workflow change |
+| New env var, secret, volume, service or deploy step | `deploy/.env.production.example`, `deploy/VPS_DEPLOYMENT.md` |
+| Landing, APK publishing or Cloudflare | `apps/landing/README.md` |
+| Version/versionCode or a Play/landing release | `README.md` and `docs/PROJECT_STATUS.md` status tables (re-read Play and live `release.json` first) |
+| Boundaries between clients, API and Supabase | `docs/ARCHITECTURE.md`, `.agents/rules/architecture.md` |
+| A new doc | link it from `docs/README.md` |
+| A deploy or ops failure and its fix | the error table in `deploy/VPS_DEPLOYMENT.md` |
+
+Write only verified facts with a date (`dd/mm/yyyy`). Do not rewrite dated reports (`*_YYYYMMDD.md`); they are history. If nothing user- or operator-visible changed (refactor, tests only), say "Docs: không cần cập nhật" in the PR.
+
 ## Commit & Pull Request Guidelines
 
 Recent commits use scoped Conventional Commits, such as `fix(learning): ...` and `test(notifications): ...`; some test-first commits end in `(RED)` or `(GREEN)`. Keep commits focused. PRs should state the change, affected apps, test commands and results, release or migration impact, and linked issue when available; include screenshots for UI changes.

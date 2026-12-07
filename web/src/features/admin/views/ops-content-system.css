@@ -140,6 +140,55 @@
 .av-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .av-fields > .ap-field { flex: 0 1 200px; }
 .av-fields > .ap-field:last-child { flex: 1 1 240px; }
+/* Khoá & model AI: the card shows the live setting in three facts plus an edit button; the
+   form lives in a dialog (AdminDialog: hidden scrollbar, full-width sheet on phones). */
+.av-ai-actions { display: flex; align-items: center; gap: 8px; }
+.av-ai-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.av-ai-facts > div { min-width: 0; padding: 12px 14px; border: 1px solid var(--ap-line); border-radius: 16px; background: var(--ap-surface); }
+.av-ai-facts dt { font-size: 10px; line-height: 15px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: var(--ap-muted); }
+.av-ai-facts dd { display: grid; gap: 2px; margin: 4px 0 0; min-width: 0; }
+.av-ai-facts b { overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 800; color: var(--ap-ink); white-space: nowrap; text-overflow: ellipsis; }
+.av-ai-facts small { overflow: hidden; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--ap-muted); white-space: nowrap; text-overflow: ellipsis; }
+.av-ai-edit { gap: 6px; }
+.av-ai-form fieldset { display: grid; gap: 18px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.av-ai-section { display: grid; gap: 10px; }
+.av-ai-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.av-ai-section-head h3 { margin: 0; font-size: 13px; line-height: 20px; font-weight: 800; color: var(--ap-ink); }
+.av-ai-section-head h3 span { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--ap-muted); }
+.av-ai-legend { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--ap-muted); }
+.av-ai-legend a { font-weight: 700; color: var(--ap-mauve); text-decoration: underline; text-underline-offset: 2px; }
+/* Compact two-column grid: one small tile per model (name, id, input / output price). */
+/* Only the model list scrolls (thin themed scrollbar); key, reason and the footer stay fixed below it. */
+.av-ai-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; max-height: min(248px, 36dvh); margin-right: -6px; padding: 2px 6px 2px 2px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ap-mauve) 45%, transparent) transparent; }
+.av-ai-options::-webkit-scrollbar { width: 6px; }
+.av-ai-options::-webkit-scrollbar-track { background: transparent; }
+.av-ai-options::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--ap-mauve) 45%, transparent); }
+.av-ai-option { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--ap-line); border-radius: 12px; background: var(--ap-card); cursor: pointer; transition: border-color .15s, background-color .15s; }
+.av-ai-option:hover { border-color: var(--ap-mauve); }
+.av-ai-option:has(input:checked) { border-color: var(--ap-mauve); background: var(--ap-surface); box-shadow: inset 0 0 0 1px var(--ap-mauve); }
+.av-ai-option:has(input:checked)::after { content: ""; position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--ap-mauve); }
+.av-ai-option:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(121 50 104 / 20%); }
+.av-ai-option input { position: absolute; opacity: 0; pointer-events: none; }
+.av-ai-option-name { display: grid; min-width: 0; }
+.av-ai-option-name b { overflow: hidden; font-size: 12px; line-height: 17px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+.av-ai-option-name code { overflow: hidden; font-size: 10px; line-height: 15px; color: var(--ap-muted); white-space: nowrap; text-overflow: ellipsis; }
+.av-ai-option-price { display: grid; justify-items: end; padding-right: 6px; font-size: 12px; line-height: 17px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.av-ai-option-price small { font-size: 10px; line-height: 14px; font-weight: 700; color: var(--ap-warning); }
+.av-ai-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Footer stays in view while the dialog body scrolls (body padding 24 / 16 / 12 px). */
+.av-ai-foot { position: sticky; bottom: -24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 -24px -24px; padding: 14px 24px 18px; border-top: 1px dashed var(--ap-line); background: var(--ap-canvas); }
+.av-ai-foot p { margin: 0; max-width: 360px; font-size: 11px; line-height: 16px; color: var(--ap-muted); }
+.av-ai-foot-actions { display: flex; gap: 8px; }
+@media (max-width: 720px) {
+  .av-ai-facts, .av-ai-pair, .av-ai-options { grid-template-columns: minmax(0, 1fr); }
+  .av-ai-options { max-height: 30dvh; }
+  .av-ai-foot { bottom: -16px; flex-direction: column; align-items: stretch; gap: 10px; margin: 0 -16px -16px; padding: 12px 16px 16px; }
+  .av-ai-foot p { max-width: none; }
+  .av-ai-foot-actions > * { flex: 1 1 0; }
+}
+@media (max-width: 480px) {
+  .av-ai-foot { bottom: -12px; margin: 0 -12px -12px; padding: 12px; }
+}
 .av-error, .av-ok { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 12px; line-height: 18px; font-weight: 700; }
 .av-error { background: var(--ap-danger-bg); color: var(--ap-danger); }
 .av-ok { background: var(--ap-success-bg); color: var(--ap-success); }

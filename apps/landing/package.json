@@ -7,9 +7,12 @@
     "test": "node --test test/*.test.mjs",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=src/release.mjs --test test/*.test.mjs",
     "build": "node scripts/build.mjs",
-    "sync:release": "node scripts/sync-release.mjs"
+    "sync:release": "node scripts/sync-release.mjs",
+    "build:worker": "node scripts/build.mjs --worker",
+    "deploy:worker": "node scripts/build.mjs --worker && wrangler deploy"
   },
   "devDependencies": {
-    "serve": "^14.2.6"
+    "serve": "^14.2.6",
+    "wrangler": "^4.171.0"
   }
 }

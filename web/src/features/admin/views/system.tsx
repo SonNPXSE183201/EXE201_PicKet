@@ -5,6 +5,8 @@ import { mutateAdmin } from "../actions";
 import { saveVerificationSettingsAction } from "../payment-actions";
 import { VerificationSettingsForm } from "../components/verification-settings-form";
 import { ForecastSettingsCard } from "./forecast-settings-card";
+import { BackupCard } from "./backup-card";
+import { AiSettingsCard } from "./ai-settings-card";
 import { AdminIcon } from "../ui/admin-icon";
 import { AdminPager } from "../ui/admin-pager";
 import { Button, Card, Chip, Field, Kpi, Person, Progress, Table, Tile, display, formatDateTime, formatNumber, relativeTime, toneFor, type ChipTone, type Column } from "../ui/paper";
@@ -282,6 +284,8 @@ export function SettingsView(p: ViewProps) {
       </form>
       <VerificationSettingsCard {...p} />
       <ForecastSettingsCard {...p} />
+      <BackupCard {...p} />
+      <AiSettingsCard {...p} />
       <AsOf data={data} />
     </>
   );

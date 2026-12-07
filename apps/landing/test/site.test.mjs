@@ -18,14 +18,12 @@ test('release page is readable without JavaScript and points to one approved APK
   assert.ok(!html.includes('{{'));
   assert.equal((html.match(new RegExp('href="/downloads/'+release.filename+'"','g'))||[]).length,2);
 });
-test('Caddy serves only landing paths statically and preserves existing Next routes', async () => {
+test('the VPS no longer serves the landing or the old sslip.io hostnames', async () => {
   const caddy = await readFile(new URL('../../../deploy/Caddyfile',import.meta.url),'utf8');
-  assert.match(caddy, /@landing path \/ \/launch-assets\/\* \/downloads\/\* \/release\.json/);
-  assert.match(caddy, /root \* \/srv\/picket-landing/);
-  assert.match(caddy, /handle \{\s*reverse_proxy web:3000(?:\s*\{\s*header_up X-Forwarded-For \{client_ip\}\s*\})?\s*\}/);
-  assert.match(caddy, /application\/vnd\.android\.package-archive/);
-  assert.match(caddy, /@revalidated not path \/downloads\/\*\.apk/);
-  assert.match(caddy, /header @revalidated Cache-Control "no-cache"/);
+  assert.doesNotMatch(caddy, /PICKET_LANDING_DOMAIN|picket-landing|sslip\.io|LEGACY/);
+  assert.match(caddy, /\{\$PICKET_WEB_DOMAIN\} \{[\s\S]*reverse_proxy web:3000/);
+  const compose = await readFile(new URL('../../../compose.production.yml',import.meta.url),'utf8');
+  assert.doesNotMatch(compose, /apps\/landing\/dist|sslip\.io/);
 });
 
 test('landing and policy pages open the web login page in header and footer without downloading or opening another tab', async () => {

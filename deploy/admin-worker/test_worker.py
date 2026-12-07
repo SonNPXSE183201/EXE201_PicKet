@@ -15,7 +15,7 @@ class LogCursorTests(unittest.TestCase):
             path.write_text(json.dumps(row)+'\n'+json.dumps(row)[:20])
             state = {}
             captured=[]
-            with patch.object(worker.glob,'glob',side_effect=lambda pattern:[str(path)] if pattern.endswith('.json') else []), patch.object(worker,'ingest',side_effect=lambda source,rows,**kw:captured.append(copy.deepcopy(rows))):
+            with patch.object(worker,'worker_download_counts',return_value=None), patch.object(worker.glob,'glob',side_effect=lambda pattern:[str(path)] if pattern.endswith('.json') else []), patch.object(worker,'ingest',side_effect=lambda source,rows,**kw:captured.append(copy.deepcopy(rows))):
                 worker.apk_logs(state)
                 self.assertEqual(captured[-1][0]['value'],1)
                 worker.apk_logs(state)
@@ -27,27 +27,62 @@ class LogCursorTests(unittest.TestCase):
                 rotated=Path(directory)/'landing-old.log'
                 path.rename(rotated)
                 path.write_text(json.dumps({**row,'status':206})+'\n')
-            with patch.object(worker.glob,'glob',side_effect=lambda pattern:[str(path)] if pattern.endswith('.json') else [str(rotated)]),patch.object(worker,'ingest',side_effect=lambda source,rows,**kw:captured.append(copy.deepcopy(rows))):
+            with patch.object(worker,'worker_download_counts',return_value=None),patch.object(worker.glob,'glob',side_effect=lambda pattern:[str(path)] if pattern.endswith('.json') else [str(rotated)]),patch.object(worker,'ingest',side_effect=lambda source,rows,**kw:captured.append(copy.deepcopy(rows))):
                 worker.apk_logs(state)
                 self.assertEqual(captured[-1][0]['value'],3)
                 worker.apk_logs(state)
                 self.assertEqual(captured[-1][0]['value'],3)
 
     def test_missing_logs_report_unconfigured(self):
-        with patch.object(worker.glob,'glob',return_value=[]),patch.object(worker,'source_failure') as failure:
+        with patch.object(worker.glob,'glob',return_value=[]),patch.object(worker,'worker_download_counts',return_value=None),patch.object(worker,'source_failure') as failure:
             worker.apk_logs({})
             failure.assert_called_once_with('apk_access','No sanitized access logs found','not_configured')
 
-class BackupSourceTests(unittest.TestCase):
-    def test_config_and_manifest_are_not_database_backups(self):
-        from metrics import newest_database_backup
-        with tempfile.TemporaryDirectory() as directory:
-            root=Path(directory)
-            (root/'compose.production.yml').write_text('config')
-            (root/'backup-manifest.json').write_text('{}')
-            self.assertIsNone(newest_database_backup(root))
-            (root/'database.sql.gz').write_bytes(b'qa')
-            self.assertIsNotNone(newest_database_backup(root))
+class WorkerDownloadTests(unittest.TestCase):
+    def test_worker_counts_are_added_to_caddy_counts_per_day_and_file(self):
+        captured = []
+        state = {'downloadCounts': {'2026-12-07|picket-1.6.0.apk': 3}}
+        with patch.object(worker.glob, 'glob', return_value=[]), \
+                patch.object(worker, 'worker_download_counts', return_value={'2026-12-07|picket-1.6.0.apk': 2, '2026-12-08|picket-1.6.0.apk': 5}), \
+                patch.object(worker, 'ingest', side_effect=lambda source, rows, **kw: captured.append(rows)):
+            worker.apk_logs(state)
+        values = {(row['day'], row['dimension']): row['value'] for row in captured[-1]}
+        self.assertEqual(values, {('2026-12-07', 'picket-1.6.0.apk'): 5, ('2026-12-08', 'picket-1.6.0.apk'): 5})
+        self.assertEqual(state['downloadCounts'], {'2026-12-07|picket-1.6.0.apk': 3}, 'Worker counts are not cached as Caddy counts')
+
+    def test_analytics_query_needs_both_settings_and_parses_rows(self):
+        with patch.dict(worker.os.environ, {'CLOUDFLARE_ACCOUNT_ID': '', 'CLOUDFLARE_ANALYTICS_TOKEN': 't'}):
+            self.assertIsNone(worker.worker_download_counts())
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, limit): return json.dumps({'data': [{'day': '2026-12-07', 'file': 'picket-1.6.0.apk', 'n': '4'},
+                                                               {'day': '2026-12-07', 'file': '../x', 'n': 9}]}).encode()
+        with patch.dict(worker.os.environ, {'CLOUDFLARE_ACCOUNT_ID': 'a' * 32, 'CLOUDFLARE_ANALYTICS_TOKEN': 'tok'}), \
+                patch.object(worker.urllib.request, 'urlopen', return_value=Response()) as send:
+            self.assertEqual(worker.worker_download_counts(), {'2026-12-07|picket-1.6.0.apk': 4})
+        request = send.call_args.args[0]
+        self.assertIn('/accounts/' + 'a' * 32 + '/analytics_engine/sql', request.full_url)
+        self.assertEqual(request.get_header('Authorization'), 'Bearer tok')
+
+    def test_analytics_failure_reports_without_details(self):
+        with patch.object(worker, 'worker_download_counts', side_effect=OSError('https://secret')), \
+                patch.object(worker, 'source_failure') as failure:
+            worker.apk_logs({})
+        failure.assert_called_once_with('apk_access', 'Cloudflare download analytics unavailable')
+
+
+class BackupHealthTests(unittest.TestCase):
+    NOW = worker.dt.datetime(2026, 12, 7, 12, 0, tzinfo=worker.dt.timezone.utc)
+
+    def test_backup_health_comes_from_the_run_history(self):
+        sample = worker.backup_sample
+        self.assertEqual(sample({'backupEnabled': False}, self.NOW)['status'], 'unknown')
+        self.assertEqual(sample({'backupEnabled': True, 'lastBackupAt': None}, self.NOW)['status'], 'degraded')
+        fresh = sample({'backupEnabled': True, 'lastBackupAt': '2026-12-07T03:00:00+00:00'}, self.NOW)
+        self.assertEqual((fresh['status'], fresh['message']), ('ok', 'Last encrypted database backup 9 h ago'))
+        self.assertEqual(sample({'backupEnabled': True, 'lastBackupAt': '2026-12-05T23:00:00Z'}, self.NOW)['status'], 'degraded')
 
 
 class PaymentReconciliationTests(unittest.TestCase):
@@ -136,14 +171,14 @@ class ReleaseReadbackTests(unittest.TestCase):
 
 class ScheduleTests(unittest.TestCase):
     def test_landing_claims_every_10_seconds_without_more_ingestion(self):
-        schedule = worker.Schedule(300, 60, 10, now=0)
-        runs = {'cycle': 0, 'payos': 0, 'landing': 0}
+        schedule = worker.Schedule(300, 60, 10, 60, now=0)
+        runs = {'cycle': 0, 'payos': 0, 'landing': 0, 'backup': 0, 'telegram': 0}
         now = 0.0
         while now < 600:
             for task in schedule.take(now):
                 runs[task] += 1
             now += schedule.sleep_for(now)
-        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
+        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60, 'backup': 10, 'telegram': 10})
         self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)
 
 

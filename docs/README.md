@@ -1,8 +1,11 @@
 # Tài liệu Picket
 
-Cập nhật 04/11/2026. Bắt đầu bằng các nguồn hiện hành dưới đây; báo cáo theo ngày giữ bằng chứng lịch sử. Không commit credential, APK/AAB hoặc cache.
+Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới đây; báo cáo theo ngày giữ bằng chứng lịch sử. Không commit credential, APK/AAB hoặc cache.
 
 - [Trạng thái toàn dự án](PROJECT_STATUS.md)
+- [Triển khai VPS, deploy tay từ Windows, bảng lỗi thường gặp, sao lưu và khôi phục DB](../deploy/VPS_DEPLOYMENT.md)
+- [Landing trên Cloudflare Worker + R2 và phát hành APK từ trang quản trị](../apps/landing/README.md)
+- [Đo tải API và OCR trên production, đề xuất cho 10.000 người dùng — 07/12/2026](performance/LOAD_OCR_BENCHMARK_20261207.md)
 - [Việc còn mở và quyết định MVP](BACKLOG.md)
 - [Kế hoạch PayOS, SĐT + mật khẩu, Zalo OTP và phân quyền tùy chỉnh — 03/11/2026](PLAN_PAYOS_AUTH_RBAC_20261103.md)
 - [Triển khai PayOS, SĐT và phân quyền; SMS để lại — 04/11/2026](PAYOS_AUTH_RBAC_IMPLEMENTATION_20261104.md)
@@ -19,6 +22,7 @@ Cập nhật 04/11/2026. Bắt đầu bằng các nguồn hiện hành dưới �
 - [APKPure build và store listing artifact — 01/11/2026](../.artifacts/apkpure-store-20261101/BUILD-AND-LISTING.txt)
 - [Kế hoạch hậu đài admin, đo lường và xác thực tài khoản](ADMIN_PLATFORM_PLAN_20261028.md)
 - [Vận hành, triển khai và rollback admin](ADMIN_PLATFORM_RUNBOOK.md)
+- [Báo Telegram cho chủ: gói mới và doanh thu ngày](TELEGRAM_ALERTS.md)
 - [Nghiệm thu admin, Auth và APK 1.0.10](migration/ADMIN_PLATFORM_ACCEPTANCE_20261028.md)
 - [Thiết kế duy nhất — PICKET-DESIGN.md](../PICKET-DESIGN.md)
 - [Kiến trúc](ARCHITECTURE.md)

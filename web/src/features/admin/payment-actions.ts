@@ -1,4 +1,5 @@
 "use server";
+import { parseAiSettingsForm } from "./ai-settings-form";
 import { redirect } from "next/navigation";
 import { parseForecastSettingsForm } from "./forecast-settings-form";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
@@ -235,6 +236,21 @@ export async function saveVerificationSettingsAction(form: FormData) {
     });
   } catch (error) {
     outcome = (error as { status?: unknown })?.status === 409 ? "verificationError=stale" : "verificationError=1";
+  }
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/settings?${outcome}`);
+}
+
+/** Gemini key rotation and model choice ("Khoá & model AI"). The key is never echoed back. */
+export async function saveAiSettingsAction(form: FormData) {
+  const { api, accessToken } = await requireApiSession("admin");
+  let outcome = "aiSaved=1";
+  try {
+    await api.saveAiSettings(accessToken, parseAiSettingsForm(form));
+  } catch (error) {
+    const status = (error as { status?: unknown })?.status;
+    const field = error instanceof Error && ["model", "key", "revision", "reason"].includes(error.message) ? error.message : "1";
+    outcome = status === 409 ? "aiError=stale" : status === 422 ? "aiError=rejected" : status === 503 ? "aiError=unavailable" : status === 403 ? "aiError=forbidden" : `aiError=${field}`;
   }
   revalidatePath("/admin", "layout");
   redirect(`/admin/settings?${outcome}`);
