@@ -123,6 +123,27 @@ export type TransactionListOptions = {
   signal?: AbortSignal;
 };
 
+export type ReceiptAiItem = { name: string; quantity: number | null; unitPrice: number | null; lineTotal: number | null };
+export type ReceiptAiResponse = {
+  result: {
+    documentType: "receipt" | "vat_invoice" | "ecommerce_order" | "other";
+    isPurchaseDocument: boolean;
+    merchant: string | null;
+    date: string | null;
+    currency: string;
+    items: ReceiptAiItem[];
+    subtotal: number | null;
+    discount: number | null;
+    tax: number | null;
+    fee: number | null;
+    total: number | null;
+    unreadable: string | null;
+    model: string;
+  };
+  quota: { limit: number; used: number; remaining: number };
+  counted: boolean;
+};
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details?: unknown;
@@ -797,6 +818,21 @@ export class PicketApiClient {
       headers: this.jsonAuthHeaders(accessToken),
       body: JSON.stringify(request),
       signal,
+    });
+  }
+
+  /** Reads a receipt image with Gemini; counts one scan of the monthly allowance when it is a purchase document. */
+  readReceiptWithAi(
+    accessToken: string,
+    request: { idempotencyKey: string; mimeType: "image/jpeg" | "image/png" | "image/webp"; imageBase64: string },
+    signal?: AbortSignal,
+  ): Promise<ReceiptAiResponse> {
+    return this.request<ReceiptAiResponse>("/v1/ocr/receipt", {
+      method: "POST",
+      headers: this.jsonAuthHeaders(accessToken),
+      body: JSON.stringify(request),
+      signal,
+      timeoutMs: 30_000,
     });
   }
 

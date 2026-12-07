@@ -136,6 +136,9 @@ export interface RestoreFinanceResult {
 }
 
 export interface Entitlements {
+  ocrAiMonthlyLimit?: number;
+  ocrAiUsed?: number;
+  ocrAiRemaining?: number;
   tier: "free" | "plus" | "pro";
   ocrFallbackDailyLimit: number;
   ocrFallbackUsed: number;
