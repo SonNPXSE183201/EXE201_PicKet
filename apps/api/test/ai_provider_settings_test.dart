@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:picket_api/src/ai_provider_settings.dart';
+import 'package:picket_api/src/api_config.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 import 'package:test/test.dart';
 
@@ -99,5 +102,40 @@ void main() {
         ),
       );
     });
+  });
+
+  test('the admin gateway allows the AI settings RPCs', () async {
+    final called = <String>[];
+    final gateway = SupabaseGateway(
+      ApiConfig(
+        supabaseUrl: Uri.parse('https://project.supabase.co'),
+        supabasePublishableKey: 'public-key',
+      ),
+      client: MockClient((request) async {
+        if (request.url.path == '/auth/v1/user') {
+          return http.Response(
+            '{"id":"11111111-2222-4333-8444-555555555555"}',
+            200,
+          );
+        }
+        called.add(request.url.path);
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+    await gateway.paymentRpc('token', 'ai_provider_settings_get', {});
+    await gateway.paymentRpc(
+      'token',
+      'ai_provider_settings_save',
+      parseAiSettingsCommand({
+        'model': 'gemini-2.5-flash-lite',
+        'revision': 1,
+        'reason': 'Cheaper model',
+      }).rpcArguments,
+    );
+    expect(called, [
+      '/rest/v1/rpc/ai_provider_settings_get',
+      '/rest/v1/rpc/ai_provider_settings_save',
+    ]);
+    gateway.close();
   });
 }
