@@ -11,7 +11,7 @@ const vi = {
   weekdayShort: "T2,T3,T4,T5,T6,T7,CN", weekdayLong: "Chủ Nhật,Thứ Hai,Thứ Ba,Thứ Tư,Thứ Năm,Thứ Sáu,Thứ Bảy", today: "Hôm nay", uncategorized: "Chưa phân loại", account: "Tài khoản",
   // C3
   addTitle: "Thêm giao dịch", save: "Lưu giao dịch", amountOverline: "Số tiền", categoryOverline: "Danh mục", categoryTitle: "Khoản này cho việc gì?",
-  stubToday: "Hôm nay · {{date}}", rowWallet: "Ví", rowDate: "Ngày", rowNote: "Ghi chú", noWallet: "Chưa có ví", createWalletFirst: "Tạo ví trước",
+  stubToday: "Hôm nay · {{date}}", stubDate: "Ngày · {{date}}", rowWallet: "Ví", rowDate: "Ngày", rowNote: "Ghi chú", noWallet: "Chưa có ví", createWalletFirst: "Tạo ví trước",
   dupTitle: "Có thể bạn đã ghi khoản này", dupView: "Xem", more: "Tất cả", notePlaceholder: "Thêm ghi chú",
   // C4
   detailTitle: "Chi tiết giao dịch", matchedReceipt: "Đã khớp hoá đơn", rowCategory: "Danh mục", rowPocket: "Túi", pocketLeft: "{{name}} · còn {{amount}}", seeMore: "Xem",
@@ -45,7 +45,7 @@ const en: Record<Key, string> = {
   legendExpense: "Spending", legendIncome: "Income", legendReceipt: "Has receipt photo", viewing: "Viewing",
   weekdayShort: "Mo,Tu,We,Th,Fr,Sa,Su", weekdayLong: "Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday", today: "Today", uncategorized: "Uncategorized", account: "Account",
   addTitle: "Add transaction", save: "Save transaction", amountOverline: "Amount", categoryOverline: "Category", categoryTitle: "What is this for?",
-  stubToday: "Today · {{date}}", rowWallet: "Wallet", rowDate: "Date", rowNote: "Note", noWallet: "No wallet yet", createWalletFirst: "Create a wallet first",
+  stubToday: "Today · {{date}}", stubDate: "Date · {{date}}", rowWallet: "Wallet", rowDate: "Date", rowNote: "Note", noWallet: "No wallet yet", createWalletFirst: "Create a wallet first",
   dupTitle: "You may have logged this already", dupView: "View", more: "All", notePlaceholder: "Add a note",
   detailTitle: "Transaction details", matchedReceipt: "Matched to receipt", rowCategory: "Category", rowPocket: "Pocket", pocketLeft: "{{name}} · {{amount}} left", seeMore: "View",
   edit: "Edit", archiveTx: "Archive transaction", archiveTitle: "Archive this entry?", archiveBody: "The {{amount}} entry will no longer count toward spending{{pocket}}. You can restore it within 30 days.",

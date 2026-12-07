@@ -8,6 +8,7 @@ class EntitlementsResource {
     required this.ocrFallbackDailyLimit,
     required this.ocrFallbackUsed,
     required this.ocrFallbackRemaining,
+    this.monthly = false,
   });
 
   factory EntitlementsResource.fromDatabase(Object? value) {
@@ -40,16 +41,26 @@ class EntitlementsResource {
       ocrFallbackDailyLimit: limit,
       ocrFallbackUsed: used,
       ocrFallbackRemaining: remaining,
+      monthly:
+          json['ocr_ai_monthly_limit'] == limit &&
+          json['ocr_ai_used'] == used &&
+          json['ocr_ai_remaining'] == remaining,
     );
   }
 
   final String tier;
+  final bool monthly;
   final int ocrFallbackDailyLimit;
   final int ocrFallbackUsed;
   final int ocrFallbackRemaining;
 
   Map<String, dynamic> toJson() => {
     'tier': tier,
+    if (monthly) ...{
+      'ocrAiMonthlyLimit': ocrFallbackDailyLimit,
+      'ocrAiUsed': ocrFallbackUsed,
+      'ocrAiRemaining': ocrFallbackRemaining,
+    },
     'ocrFallbackDailyLimit': ocrFallbackDailyLimit,
     'ocrFallbackUsed': ocrFallbackUsed,
     'ocrFallbackRemaining': ocrFallbackRemaining,

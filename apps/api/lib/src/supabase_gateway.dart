@@ -23,8 +23,8 @@ import 'package:picket_api/src/learning_activity.dart';
 import 'package:picket_api/src/learning_ai_consent.dart';
 import 'package:picket_api/src/learning_ai_jobs.dart';
 import 'package:picket_api/src/learning_contract.dart';
-import 'package:picket_api/src/ocr_job_contract.dart';
 import 'package:picket_api/src/profile_contract.dart';
+import 'package:picket_api/src/receipt_ai_ocr.dart';
 import 'package:picket_api/src/receipt_contract.dart';
 import 'package:picket_api/src/subscription_contract.dart';
 import 'package:picket_api/src/transaction_contract.dart';
@@ -119,10 +119,17 @@ int? contentRangeTotal(String? header) {
 }
 
 class SupabaseGateway {
-  SupabaseGateway(ApiConfig config, {http.Client? client})
-    : this._(config, client ?? _defaultClient());
+  SupabaseGateway(
+    ApiConfig config, {
+    http.Client? client,
+    Map<String, String>? environment,
+  }) : this._(
+         config,
+         client ?? _defaultClient(),
+         environment ?? Platform.environment,
+       );
 
-  SupabaseGateway._(this.config, this._client)
+  SupabaseGateway._(this.config, this._client, this._environment)
     : _ownsClient = !identical(_client, _sharedSupabaseClient);
 
   /// The shared client, unless `http.runWithClient` supplies another one
@@ -136,6 +143,9 @@ class SupabaseGateway {
 
   final ApiConfig config;
   final http.Client _client;
+
+  /// Read only for SUPABASE_SECRET_KEY by the receipt-reading service calls.
+  final Map<String, String> _environment;
 
   /// Other clients keep the previous ownership (closed with the gateway);
   /// the shared client lives as long as the isolate.
@@ -2146,90 +2156,145 @@ class SupabaseGateway {
     _ensureSuccess(response);
   }
 
-  static const _ocrFallbackJobColumns =
-      'id,storage_path,local_confidence,status,result,error_code,'
-      'created_at,updated_at,started_at,completed_at,expires_at';
-
-  Future<List<OcrFallbackJobResource>> listOcrFallbackJobs(
-    String accessToken, {
-    int limit = 20,
-  }) async {
-    await authenticate(accessToken);
-    final response = await _client
-        .get(
-          _uri('/rest/v1/ocr_fallback_jobs', {
-            'select': _ocrFallbackJobColumns,
-            'order': 'created_at.desc,id.desc',
-            'limit': '$limit',
-          }),
-          headers: _headers(accessToken),
-        )
-        .timeout(const Duration(seconds: 20));
-    _ensureSuccess(response);
-    return _ocrFallbackJobList(response.body);
-  }
-
-  Future<OcrFallbackJobResource> getOcrFallbackJob(
+  /// Reserves one automatic receipt reading with the user's token. Plan and
+  /// allowance refusals keep their code as the error: `OCR_PLAN_REQUIRED`
+  /// (403), `OCR_QUOTA_EXCEEDED` (429), `OCR_SCAN_FINISHED` (409).
+  Future<ReceiptAiReservation> reserveReceiptAiScan(
     String accessToken,
-    String id,
-  ) async {
-    await authenticate(accessToken);
-    final response = await _client
-        .get(
-          _uri('/rest/v1/ocr_fallback_jobs', {
-            'select': _ocrFallbackJobColumns,
-            'id': 'eq.$id',
-            'limit': '1',
-          }),
-          headers: _headers(accessToken),
-        )
-        .timeout(const Duration(seconds: 20));
-    _ensureSuccess(response);
-    final jobs = _ocrFallbackJobList(response.body);
-    if (jobs.length == 1) return jobs.single;
-    throw const GatewayException(HttpStatus.notFound, 'OCR job not found.');
-  }
-
-  Future<OcrFallbackJobResource> createOcrFallbackJob(
-    String accessToken,
-    CreateOcrFallbackJobRequest request,
+    String idempotencyKey,
   ) async {
     await authenticate(accessToken);
     final response = await _client
         .post(
-          _uri('/rest/v1/rpc/create_ocr_fallback_job'),
+          _uri('/rest/v1/rpc/reserve_receipt_ai_scan'),
           headers: _headers(accessToken),
-          body: jsonEncode(request.toRpcJson()),
+          body: jsonEncode({'p_idempotency_key': idempotencyKey}),
         )
-        .timeout(const Duration(seconds: 20));
-    _ensureSuccess(response);
-    final body = jsonDecode(response.body);
-    if (body is Map) {
-      return OcrFallbackJobResource.fromDatabase(
-        Map<String, dynamic>.from(body),
-      );
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 300) {
+      Object? body;
+      try {
+        body = jsonDecode(response.body);
+      } on FormatException {
+        body = null;
+      }
+      final message = body is Map ? body['message'] : null;
+      final status = switch (message) {
+        'OCR_PLAN_REQUIRED' => HttpStatus.forbidden,
+        'OCR_QUOTA_EXCEEDED' => HttpStatus.tooManyRequests,
+        'OCR_SCAN_FINISHED' => HttpStatus.conflict,
+        _ => null,
+      };
+      if (status != null) throw GatewayException(status, message as String);
+      _ensureSuccess(response);
     }
-    throw const GatewayException(
-      HttpStatus.badGateway,
-      'Supabase returned invalid OCR job data.',
-    );
-  }
-
-  List<OcrFallbackJobResource> _ocrFallbackJobList(String responseBody) {
-    final body = jsonDecode(responseBody);
-    if (body is! List) {
+    try {
+      return ReceiptAiReservation.fromJson(jsonDecode(response.body));
+    } on FormatException {
       throw const GatewayException(
         HttpStatus.badGateway,
-        'Supabase returned invalid OCR job data.',
+        'Invalid scan reservation.',
       );
     }
-    return body
-        .map(
-          (row) => OcrFallbackJobResource.fromDatabase(
-            Map<String, dynamic>.from(row as Map),
-          ),
+  }
+
+  /// Records the outcome of a reserved reading (server credentials).
+  Future<ReceiptAiFinish> finishReceiptAiScan(
+    String id, {
+    required bool succeeded,
+    required bool counts,
+    String? model,
+    int? inputTokens,
+    int? outputTokens,
+    String? errorCode,
+  }) async {
+    final value = await _serviceRpc('finish_receipt_ai_scan', {
+      'p_id': id,
+      'p_succeeded': succeeded,
+      'p_counts': counts,
+      'p_model': model,
+      'p_input_tokens': inputTokens,
+      'p_output_tokens': outputTokens,
+      'p_error_code': errorCode,
+    });
+    try {
+      return ReceiptAiFinish.fromJson(value);
+    } on FormatException {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'Invalid scan result.',
+      );
+    }
+  }
+
+  /// Gemini key and model saved from the admin web. The key is used only to
+  /// call Google and is never returned to a client or logged.
+  Future<({String? key, String model})> receiptAiProviderRuntime() async {
+    final value = await _serviceRpc('ai_provider_runtime', {
+      'p_provider': 'gemini',
+    });
+    final model = value is Map ? value['model'] : null;
+    final key = value is Map ? value['key'] : null;
+    if (model is! String || (key != null && key is! String)) {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'AI settings unavailable.',
+      );
+    }
+    return (key: key as String?, model: model);
+  }
+
+  Future<Object?> _serviceRpc(String name, Map<String, Object?> body) async {
+    final response = await _client
+        .post(
+          _uri('/rest/v1/rpc/$name'),
+          headers: _serviceHeaders(),
+          body: jsonEncode(body),
         )
-        .toList();
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 300 || response.bodyBytes.length > 8192) {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'Supabase request failed.',
+      );
+    }
+    try {
+      return response.body.isEmpty ? null : jsonDecode(response.body);
+    } on FormatException {
+      throw const GatewayException(
+        HttpStatus.badGateway,
+        'Supabase request failed.',
+      );
+    }
+  }
+
+  /// Server credentials from SUPABASE_SECRET_KEY; the key never leaves the
+  /// process except towards Supabase.
+  Map<String, String> _serviceHeaders() {
+    final key = _environment['SUPABASE_SECRET_KEY']?.trim() ?? '';
+    var privileged = key.startsWith('sb_secret_') && key.length > 20;
+    if (!privileged) {
+      try {
+        final parts = key.split('.');
+        final payload = parts.length == 3
+            ? jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+              )
+            : null;
+        privileged = payload is Map && payload['role'] == 'service_role';
+      } on Object {
+        privileged = false;
+      }
+    }
+    if (!privileged) {
+      throw const ApiConfigException('Receipt reading is not configured.');
+    }
+    return {
+      'apikey': key,
+      if (!key.startsWith('sb_secret_'))
+        HttpHeaders.authorizationHeader: 'Bearer $key',
+      HttpHeaders.contentTypeHeader: ContentType.json.mimeType,
+    };
   }
 
   static const _receiptColumns =

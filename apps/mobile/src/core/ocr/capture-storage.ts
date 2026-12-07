@@ -48,7 +48,7 @@ export const captureJournal = createCaptureJournal({
       const payload = await encryptLocalPayload(value, `capture-draft:${owner}`);
       await db.runAsync("INSERT INTO capture_drafts(owner_id,payload) VALUES(?,?) ON CONFLICT(owner_id) DO UPDATE SET payload=excluded.payload", owner, payload);
     } else await db.runAsync("DELETE FROM capture_drafts WHERE owner_id=?", owner);
-    // A submitted OCR journal may still need the superseded image. Leave
+    // A legacy OCR intent may still reference the superseded image. Leave
     // deletion to the age-bounded, reference-aware sweep after in-flight work.
   })),
 });
@@ -94,7 +94,7 @@ export function cleanupCaptureImages(owner: string) {
     now: Date.now(), prefixes: dirs.map(dir => dir.uri.replace(/\/$/, "") + "/"),
     references: async () => {
       const current = await read(owner);
-      const refs = [...(current ? [current.imageRef] : []), ...await fallbackImageReferences(owner)];
+      const refs = [...(current ? [current.imageRef] : []), ...await fallbackImageReferences(owner, database)];
       // The decrypted preview is derived from the encrypted filename. Keep
       // all supported extensions while its encrypted source is referenced.
       return refs.flatMap(uri => {

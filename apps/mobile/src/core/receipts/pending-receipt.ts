@@ -15,7 +15,7 @@ export type PendingReceiptDraft = {
   amount: number;
   purchasedAt: string | null;
   confidence: number | null;
-  provider: "ml-kit" | "pp-ocr" | "manual";
+  provider: "ml-kit" | "pp-ocr" | "gemini" | "manual";
   reviewRequired: boolean;
   rawText: string | null;
   lineItems: ReceiptLineItemInput[];
@@ -98,7 +98,8 @@ async function persistPendingReceiptDraft(input: PendingReceiptInput & { id: str
   if (existing?.storagePath || existing?.transactionId || existing?.transactionRequest) return existing;
   const folder = new Directory(Paths.document, "receipt-drafts", input.userId);
   folder.create({ idempotent: true, intermediates: true });
-  const destination = existing ? new File(existing.imageUri) : new File(folder, `${id}.${extensionOf(input.imageUri)}`);
+  const fallbackExtension = extensionOf(input.imageUri);
+  let destination = existing ? new File(existing.imageUri) : new File(folder, `${id}.jpg`);
   if(!receiptImageIsOwned(Paths.document.uri,input.userId,id,destination.uri))throw Error("Invalid pending receipt image");
   // A process interrupted before submission may have left metadata without
   // its copy. The intact capture can repair it, but never replace an image
@@ -108,7 +109,11 @@ async function persistPendingReceiptDraft(input: PendingReceiptInput & { id: str
     const temp = new File(folder, `${id}-${Crypto.randomUUID()}.tmp`);
     const tempUri = temp.uri;
     try {
-      await copyOptimizedReceiptImage(input.imageUri, temp);
+      const optimized = await copyOptimizedReceiptImage(input.imageUri, temp);
+      if (!existing && !optimized && fallbackExtension !== "jpg") {
+        destination = new File(folder, `${id}.${fallbackExtension}`);
+        if(!receiptImageIsOwned(Paths.document.uri,input.userId,id,destination.uri))throw Error("Invalid pending receipt image");
+      }
       // A prior process may have died before committing this unreferenced ID.
       if (destination.exists) destination.delete();
       await temp.move(destination);
@@ -330,4 +335,7 @@ export async function purgeRetiredReceiptOwner(owner:string){
     removeDirectory:async uri=>{const dir=new Directory(uri);if(dir.exists){try{dir.delete();}catch(error){if(dir.exists)throw error;}}},
     database,
   });
+  // purgeReceiptOwner verifies the owner and its durable retirement marker.
+  const photoCache = new Directory(Paths.cache, "receipt-photos", owner);
+  if (photoCache.exists) photoCache.delete();
 }

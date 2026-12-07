@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { figmaType } from "@picket/design-tokens";
 import { picketApi } from "@/core/api/client";
@@ -10,12 +10,18 @@ import type { MobileThemeColors } from "@/core/theme/mobile-theme-adapter";
 import { Chip, FigmaButton, Skeleton, figmaShadow } from "@/core/ui/figma-ui";
 import { ActionSheet } from "@/core/ui/picket-ui";
 import { PicketText as Text } from "@/core/ui/picket-text";
+import { ReceiptImage } from "@/core/ui/receipt-image";
 import { useAppTheme } from "@/features/settings/appearance-provider";
+import { duplicateChoices, type DuplicateChoice } from "./duplicate-receipt-sheet-choices";
 
 export type ReceiptSummary = { merchant: string | null; total: number | null; purchasedAt: string | null; imageUri: string | null };
-
-import { duplicateChoices, type DuplicateChoice } from "./duplicate-receipt-sheet-choices";
 export type { DuplicateChoice } from "./duplicate-receipt-sheet-choices";
+
+type LoadedDuplicate = {
+  id: string;
+  summary: ReceiptSummary | null;
+  storagePath: string | null;
+};
 
 /** C3-style duplicate check for a scanned receipt: compare the saved receipt with the new scan. */
 export function DuplicateReceiptSheet({ visible, exact, savedId, owner, token, fresh, onChoose }: {
@@ -29,24 +35,55 @@ export function DuplicateReceiptSheet({ visible, exact, savedId, owner, token, f
 }) {
   const { t } = useTranslation("common");
   const { colors, styles } = useMobileStyles(createStyles);
-  const [saved, setSaved] = useState<ReceiptSummary | null>(null);
-  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<LoadedDuplicate | null>(null);
+  const [imageState, setImageState] = useState<{ key: string; uri: string | null } | null>(null);
+  const [retryState, setRetryState] = useState<{ id: string | null; count: number }>({ id: null, count: 0 });
 
   useEffect(() => {
     if (!visible || !savedId || !owner || !token || !picketApi) return;
     let active = true;
     const controller = new AbortController();
-    void picketApi.getReceipt(token, savedId, controller.signal).then(async ({ receipt }) => {
-      const imageUri = receipt.storagePath ? await loadCloudReceiptImage(owner, receipt.storagePath, controller.signal) : null;
+    void picketApi.getReceipt(token, savedId, controller.signal).then(({ receipt }) => {
       if (!active) return;
-      setSaved({ merchant: receipt.merchant, total: receipt.detectedTotal, purchasedAt: receipt.purchasedAt, imageUri });
-      setLoadedId(savedId);
-    }).catch(() => { if (active) setLoadedId(savedId); });
+      setLoaded({
+        id: savedId,
+        summary: { merchant: receipt.merchant, total: receipt.detectedTotal, purchasedAt: receipt.purchasedAt, imageUri: null },
+        storagePath: receipt.storagePath ?? null,
+      });
+    }).catch(() => {
+      if (active) setLoaded({ id: savedId, summary: null, storagePath: null });
+    });
     return () => { active = false; controller.abort(); };
   }, [visible, savedId, owner, token]);
 
+  const savedReady = Boolean(savedId && loaded?.id === savedId);
+  const savedStoragePath = savedReady ? loaded?.storagePath ?? null : null;
+  const imageRetry = retryState.id === savedId ? retryState.count : 0;
+  const imageKey = visible && owner && savedStoragePath ? `${owner}:${savedStoragePath}:${imageRetry}` : null;
+  const imageLoading = Boolean(imageKey && imageState?.key !== imageKey);
+  const imageUri = imageKey && imageState?.key === imageKey ? imageState.uri : null;
+  const imageFailed = Boolean(imageKey && imageState?.key === imageKey && !imageState.uri);
+
+  useEffect(() => {
+    if (!visible || !owner || !savedStoragePath || !imageKey) return;
+    let active = true;
+    const controller = new AbortController();
+    void loadCloudReceiptImage(owner, savedStoragePath, controller.signal, { forceRefresh: imageRetry > 0 })
+      .then((uri) => {
+        if (active) setImageState({ key: imageKey, uri });
+      })
+      .catch(() => {
+        if (active) setImageState({ key: imageKey, uri: null });
+      });
+    return () => { active = false; controller.abort(); };
+  }, [imageKey, imageRetry, owner, savedStoragePath, visible]);
+
   const choices = duplicateChoices(exact);
-  const savedReady = loadedId === savedId;
+  const savedSummary = savedReady && loaded?.summary ? { ...loaded.summary, imageUri } : null;
+  const retrySavedImage = savedStoragePath ? () => {
+    setRetryState((current) => ({ id: savedId, count: current.id === savedId ? current.count + 1 : 1 }));
+  } : undefined;
+
   return (
     <ActionSheet title={exact ? t("Hoá đơn này đã được lưu") : t("Có thể bạn đã lưu hoá đơn này")} visible={visible} onClose={() => onChoose("cancel")}>
       <View style={styles.notice}>
@@ -58,7 +95,15 @@ export function DuplicateReceiptSheet({ visible, exact, savedId, owner, token, f
         </Text>
       </View>
       <View style={styles.compare}>
-        <ReceiptCard label={t("Đã lưu")} summary={savedReady ? saved : null} loading={!savedReady} />
+        <ReceiptCard
+          label={t("Đã lưu")}
+          summary={savedSummary}
+          loading={!savedReady}
+          imageLoading={imageLoading}
+          imageFailed={imageFailed}
+          imageAttempt={imageRetry}
+          onRetryImage={retrySavedImage}
+        />
         <ReceiptCard label={t("Mới quét")} summary={fresh} highlight />
       </View>
       <View style={styles.actions}>
@@ -70,16 +115,52 @@ export function DuplicateReceiptSheet({ visible, exact, savedId, owner, token, f
   );
 }
 
-function ReceiptCard({ label, summary, loading = false, highlight = false }: { label: string; summary: ReceiptSummary | null; loading?: boolean; highlight?: boolean }) {
+function ReceiptCard({
+  label,
+  summary,
+  loading = false,
+  imageLoading = false,
+  imageFailed = false,
+  imageAttempt = 0,
+  onRetryImage,
+  highlight = false,
+}: {
+  label: string;
+  summary: ReceiptSummary | null;
+  loading?: boolean;
+  imageLoading?: boolean;
+  imageFailed?: boolean;
+  imageAttempt?: number;
+  onRetryImage?: () => void;
+  highlight?: boolean;
+}) {
   const { t } = useTranslation("common");
   const { language } = useAppTheme();
   const { colors, styles } = useMobileStyles(createStyles);
+  const [localRetry, setLocalRetry] = useState(0);
   const date = summary?.purchasedAt ? new Date(summary.purchasedAt).toLocaleDateString(language === "en" ? "en-US" : "vi-VN") : "—";
+  const hasPhotoSlot = Boolean(summary?.imageUri || imageLoading || imageFailed);
   return (
     <View style={[styles.card, highlight && { borderColor: colors.primary }, figmaShadow("paper")]}>
       <Text style={[figmaType.overline, { color: highlight ? colors.primary : colors.muted }]}>{label.toUpperCase()}</Text>
-      {loading ? <Skeleton height={120} radius={8} /> : summary?.imageUri
-        ? <Image accessible={false} source={{ uri: summary.imageUri }} resizeMode="cover" style={styles.photo} />
+      {loading ? <Skeleton height={120} radius={8} /> : hasPhotoSlot
+        ? (
+          <ReceiptImage
+            uri={summary?.imageUri}
+            loading={imageLoading}
+            failed={imageFailed}
+            attempt={onRetryImage ? imageAttempt : localRetry}
+            accessible={false}
+            resizeMode="cover"
+            resizeMethod="resize"
+            compact
+            style={styles.photo}
+            loadingLabel={t("Đang tải ảnh hoá đơn")}
+            errorLabel={t("Không tải được ảnh xem trước.")}
+            retryLabel={t("Thử lại")}
+            onRetry={onRetryImage ?? (() => setLocalRetry((value) => value + 1))}
+          />
+        )
         : <View style={[styles.photo, styles.empty]}><Text style={[figmaType.captionStrong, { color: colors.muted }]}>{t("Không có ảnh")}</Text></View>}
       <Text numberOfLines={2} style={[figmaType.bodyStrong, { color: colors.text }]}>{loading ? "…" : summary?.merchant || t("Không rõ cửa hàng")}</Text>
       <Text style={[figmaType.captionStrong, { color: colors.muted }]}>{loading ? " " : date}</Text>

@@ -39,5 +39,4 @@ Dùng App Router kết hợp Feature-based. Cấu trúc trong `web/src/`:
   nghiệp vụ phải đi qua REST/OpenAPI của Dart API.
 - Edge Function TypeScript hiện có là legacy và phải được chuyển sang Dart API
   trước khi xóa.
-- `services/ocr-provider` là dịch vụ PaddleOCR nội bộ (CPU) chỉ nhận request từ
-  `ocr-worker` trong mạng Docker backend; không publish trực tiếp ra Internet.
+- OCR (07/12/2026): Expo đọc hóa đơn trên máy bằng ML Kit. Khi cần Gemini, Expo gửi ảnh tới Dart API sau khi có sự đồng ý. API quản lý hạn mức qua RPC Supabase và giữ khóa nhà cung cấp ở server.

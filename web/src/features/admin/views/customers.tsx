@@ -240,18 +240,18 @@ export function BillingView(p: ViewProps) {
       )}
 
       {p.planLimits && (
-        <Card receipt eyebrow="Cấu hình" title="Hạn mức lượt quét OCR cloud theo gói" actions={<Chip tone="outline">24 giờ gần nhất</Chip>}>
-          <p className="ap-card-note">Số lượt OCR cloud mỗi tài khoản được dùng trong 24 giờ. Thay đổi có hiệu lực ngay cho cả kiểm tra hạn mức lẫn số lượt hiển thị trên app. Cần quyền <b>Quản lý hạn mức theo gói</b> và xác thực MFA.</p>
+        <Card receipt eyebrow="Cấu hình" title="Hạn mức lượt quét OCR cloud theo gói" actions={<Chip tone="outline">Tháng theo giờ Việt Nam</Chip>}>
+          <p className="ap-card-note">Số lượt Gemini cho mỗi tài khoản Plus hoặc Pro trong tháng. Tất cả các gói đều được quét trên máy không giới hạn. Thay đổi có hiệu lực ngay cho cả kiểm tra hạn mức lẫn số lượt hiển thị trên app. Cần quyền <b>Quản lý hạn mức theo gói</b> và xác thực MFA.</p>
           {p.query.limitSaved && <p className="am-message" role="status">Đã lưu hạn mức.</p>}
           {p.query.limitError && <p className="am-error" role="alert">Chưa lưu được. Kiểm tra quyền, MFA, số lượt (0–10000) và lý do (ít nhất 5 ký tự).</p>}
           <div className="plan-limit-grid">
             {p.planLimits.limits.map((row) => (
               <form key={row.plan} action={savePlanLimitAction} className="plan-limit-form">
-                <fieldset disabled={!mfaVerified || !p.planLimits!.canManage}>
+                <fieldset disabled={row.plan === "free" || !mfaVerified || !p.planLimits!.canManage}>
                   <input type="hidden" name="plan" value={row.plan} />
                   <input type="hidden" name="revision" value={row.revision} />
                   <b>{label(row.plan)}</b>
-                  <Field label="Lượt / 24 giờ"><input name="limit" type="number" min={0} max={10000} step={1} required defaultValue={row.ocrFallbackDailyLimit} /></Field>
+                  <Field label="Lượt / tháng"><input name="limit" type="number" min={0} max={10000} step={1} required defaultValue={row.ocrFallbackDailyLimit} /></Field>
                   <Field label="Lý do thay đổi"><input name="reason" minLength={5} maxLength={500} required placeholder="Ví dụ: tăng hạn mức khuyến mãi" /></Field>
                   <SubmitButton className="ap-btn">Lưu</SubmitButton>
                 </fieldset>

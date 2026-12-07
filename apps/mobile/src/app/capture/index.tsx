@@ -15,7 +15,7 @@ import { recognizeReceipt } from "@/core/ocr/mlkit-receipt-ocr";
 import { canAttachReceipt } from "@/core/ocr/receipt-eligibility";
 import { receiptCurrencyWarning } from "@/core/ocr/receipt-currency";
 import { receiptImagePickerOptions } from "@/core/ocr/image-picker-policy";
-import { captureJournal, cleanupCaptureImages, persistCaptureImage, restoreCaptureImage, pickerRecovery } from "@/core/ocr/capture-storage";
+import { captureJournal, cleanupCaptureImages, persistCaptureImage, pickerRecovery } from "@/core/ocr/capture-storage";
 import type { CaptureSnapshot } from "@/core/ocr/capture-journal";
 import { AccessiblePressable as Pressable } from "@/core/ui/accessible-pressable";
 import { AppIcon } from "@/core/ui/app-icon";
@@ -23,23 +23,31 @@ import { ReceiptCamera } from "@/features/capture/capture-camera";
 import { CaptureReading } from "@/features/capture/capture-reading";
 import { receiptArt } from "@/features/capture/capture-art";
 import { figmaType } from "@picket/design-tokens";
-import { Chip, Overline, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
+import { Chip, Notice, Overline, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
 import { TopAppBar } from "@/core/ui/picket-ui";
 import type { ReceiptDraftLine } from "@/core/ocr/receipt-parser";
-import { parseServerOcrResult } from "@/core/ocr/server-result";
-import {
-  pollServerOcrFallback,
-  queueServerOcrFallback,
-} from "@/core/ocr/server-fallback";
+import { aiErrorMessage, aiResultToDraft, itemsMismatchReason, needsAiReading } from "@/core/ocr/receipt-ai";
+import { readAiConsent, readReceiptWithAi, receiptAiAllowance, receiptAiEnabled, saveAiConsent } from "@/core/ocr/receipt-ai-client";
+import { ReceiptLineEditor } from "@/features/capture/receipt-line-editor";
+import { lineMismatch } from "@/features/capture/receipt-line-math";
 import { savePendingReceiptDraft } from "@/core/receipts/pending-receipt";
 import { guestOwnerId } from "@/core/local/guest-finance";
 import { useAuth } from "@/features/auth/auth-context";
 import { receiptCalendarDate, receiptCaptureDate } from "@/core/ui/receipt-flow-policy";
-import { formatMoney } from "@/core/i18n/formatters";
 import { calendarReceiptDay } from "@/core/ui/receipt-calendar";
 
-const serverFallbackEnabled =
-  process.env.EXPO_PUBLIC_OCR_FALLBACK_ENABLED === "true";
+/** Asks once per account before a receipt photo is sent to Gemini; the answer is remembered. */
+function askAiConsent() {
+  return new Promise<boolean>((resolve) => Alert.alert(
+    "Đọc kỹ hơn bằng AI?",
+    "Khi máy đọc chưa đủ thông tin, PicKet gửi ảnh hóa đơn lên máy chủ để AI đọc lại tên cửa hàng, ngày, từng món và tổng tiền. Ảnh không được lưu lại ở bước này. Mỗi lần đọc trừ 1 lượt của gói (Plus 30, Pro 100 lượt/tháng).",
+    [
+      { text: "Không, chỉ đọc trên máy", style: "cancel", onPress: () => resolve(false) },
+      { text: "Đồng ý", onPress: () => resolve(true) },
+    ],
+    { cancelable: false },
+  ));
+}
 
 export default function CaptureReceiptScreen() {
   const { colors, styles } = useMobileStyles(createStyles);
@@ -47,7 +55,6 @@ export default function CaptureReceiptScreen() {
   const ownerId = session?.user.id ?? (localMode ? guestOwnerId : null);
   const params = useLocalSearchParams<{ date?: string }>();
   const explicitDate = useRef(receiptCalendarDate(params.date));
-  const pollingController = useRef<AbortController | null>(null);
   const localOcrController = useRef<AbortController | null>(null);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -59,15 +66,16 @@ export default function CaptureReceiptScreen() {
   const [ocrDurationMs, setOcrDurationMs] = useState<number | null>(null);
   const [needsFallback, setNeedsFallback] = useState(false);
   const [localConfidence, setLocalConfidence] = useState(0);
-  const [isQueueingFallback, setIsQueueingFallback] = useState(false);
-  const [fallbackStatus, setFallbackStatus] = useState<string | null>(null);
+  const [readingLabel, setReadingLabel] = useState("Đang đọc hóa đơn…");
+  const [aiQuota, setAiQuota] = useState<{ limit: number; remaining: number } | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
   const [currencyEvidence, setCurrencyEvidence] = useState<string | null>(null);
   const [lineItems, setLineItems] = useState<ReceiptDraftLine[]>([]);
   const [purchasedAt, setPurchasedAt] = useState(() => receiptCaptureDate(params.date, null));
   const [hasObservedDate, setHasObservedDate] = useState(() => Boolean(params.date));
-  const [provider, setProvider] = useState<"ml-kit" | "pp-ocr" | "manual">("manual");
-  const [fallbackStoragePath, setFallbackStoragePath] = useState<string | null>(null);
+  const [provider, setProvider] = useState<"ml-kit" | "pp-ocr" | "gemini" | "manual">("manual");
+  // Snapshots keep this field for drafts written by older builds; Gemini stores no image.
+  const fallbackStoragePath = null;
   const [attachReceipt, setAttachReceipt] = useState(true);
   const [isContinuing, setIsContinuing] = useState(false);
   const [hydratedOwner, setHydratedOwner] = useState<string | null>(null);
@@ -79,22 +87,20 @@ export default function CaptureReceiptScreen() {
   const pickerBusy = useRef(false);
   const mounted = useRef(true);
   const activeOwner = useRef(ownerId);
-  const receiptEligible = useMemo(() => hasDraft && !isRecognizing && canAttachReceipt({ rawText }), [hasDraft, isRecognizing, rawText]);
+  const receiptEligible = useMemo(() => hasDraft && !isRecognizing && (provider === "gemini" || canAttachReceipt({ rawText })), [hasDraft, isRecognizing, provider, rawText]);
   const currencyWarning = useMemo(() => receiptCurrencyWarning(rawText) ?? currencyEvidence, [rawText, currencyEvidence]);
 
   useFocusEffect(useCallback(() => {
-    setCameraOpen(true); setIsRecognizing(false); setIsQueueingFallback(false);
+    setCameraOpen(true); setIsRecognizing(false);
     return () => {
       imageGeneration.current++;
       localOcrController.current?.abort();
-      pollingController.current?.abort();
     };
   }, []));
 
   useEffect(() => {
     activeOwner.current = ownerId;
     imageGeneration.current++;
-    pollingController.current?.abort();
     localOcrController.current?.abort();
     captureRef.current = null;
     const generation = imageGeneration.current;
@@ -104,17 +110,16 @@ export default function CaptureReceiptScreen() {
       setCameraOpen(true); setHasDraft(false); setImageUri(null);
       setTitle(""); setAmount(""); setRawText(null); setLineItems([]);
       setCurrencyEvidence(null);
-      setIsRecognizing(false); setIsQueueingFallback(false); setIsContinuing(false);
+      setIsRecognizing(false); setIsContinuing(false);
       setNeedsFallback(false); setLocalConfidence(0); setProvider("manual");
-      setFallbackStatus(null); setFallbackStoragePath(null); setMessage(null);
+      setAiQuota(null); setMessage(null);
       setHydratedOwner(ownerId);
     });
     return () => { active = false; };
   }, [ownerId]);
 
   useEffect(() => {
-    // Fallback requests have their own journal. Keep manual edits durable even
-    // while a remote job is pending or polling; process death must not lose them.
+    // Keep manual edits durable; process death must not lose them.
     if (!hydrated || !ownerId || !captureRef.current || isRecognizing) return;
     const snapshot: CaptureSnapshot = {
       version: 1, ...captureRef.current, title, amount, purchasedAt,
@@ -124,12 +129,11 @@ export default function CaptureReceiptScreen() {
     void captureJournal.save(ownerId, snapshot).catch(() => {
       if (mounted.current && activeOwner.current === ownerId) setMessage("Chưa lưu được thay đổi bản nháp. Giữ màn hình này và thử lại trước khi thoát.");
     });
-  }, [hydrated, ownerId, imageUri, title, amount, purchasedAt, attachReceipt, provider, localConfidence, needsFallback, rawText, lineItems, fallbackStoragePath, isRecognizing, isQueueingFallback]);
+  }, [hydrated, ownerId, imageUri, title, amount, purchasedAt, attachReceipt, provider, localConfidence, needsFallback, rawText, lineItems, fallbackStoragePath, isRecognizing]);
 
   useEffect(
     () => { mounted.current = true; return () => {
       mounted.current = false;
-      pollingController.current?.abort();
       localOcrController.current?.abort();
     }; },
     [],
@@ -138,11 +142,9 @@ export default function CaptureReceiptScreen() {
   async function acceptImage(uri: string) {
     if (!ownerId || activeOwner.current !== ownerId) return;
     const generation = ++imageGeneration.current;
-    pollingController.current?.abort();
-    setIsQueueingFallback(false);
     setIsRecognizing(true); setCameraOpen(false); setImageUri(uri);
     setHasDraft(false); captureRef.current = null;
-    setAttachReceipt(true); setFallbackStatus(null); setFallbackStoragePath(null);
+    setAttachReceipt(true); setAiQuota(null);
     try {
       const managed = await prepareCapture(
         () => runOcr(uri, generation),
@@ -178,6 +180,7 @@ export default function CaptureReceiptScreen() {
     const controller = new AbortController();
     localOcrController.current = controller;
     setIsRecognizing(true);
+    setReadingLabel("Đang đọc hóa đơn…");
     setMessage(null);
     setOcrDurationMs(null);
     setTitle("");
@@ -192,14 +195,22 @@ export default function CaptureReceiptScreen() {
     setProvider("manual");
 
     try {
-      const result = await recognizeReceipt(uri, controller.signal);
+      const result = await recognizeReceipt(uri, controller.signal).catch(async error => {
+        if (controller.signal.aborted || /OCR_BUSY|OCR_CANCELLED/.test(String(error)) ||
+            !mounted.current || activeOwner.current !== ownerId || generation !== imageGeneration.current) throw error;
+        if (!session || !receiptAiEnabled) throw error;
+        setMessage("Máy chưa đọc được ảnh. Hãy kiểm tra hóa đơn hoặc chụp lại.");
+        await readWithAi(uri, generation, controller.signal, { merchant: null, amount: null, date: null, lineItems: [] });
+        return null;
+      });
+      if (!result) return;
       if (!mounted.current || activeOwner.current !== ownerId || generation !== imageGeneration.current) return;
       const { draft } = result;
       setCurrencyEvidence(receiptCurrencyWarning(draft.rawText));
       if (!canAttachReceipt(draft)) {
         setRawText(draft.rawText || null);
-        setAttachReceipt(false);
         setMessage("Không đọc được hóa đơn. Chụp lại hoặc chọn ảnh khác.");
+        if (session && receiptAiEnabled) await readWithAi(uri, generation, controller.signal, { merchant: null, amount: null, date: null, lineItems: [] });
         return;
       }
       setOcrDurationMs(result.durationMs);
@@ -215,8 +226,14 @@ export default function CaptureReceiptScreen() {
       setMessage(result.budgetExceeded ? "Chưa đọc hết ảnh. Hãy kiểm tra hoặc chụp lại."
         : draft.amount === null ? "Chưa đọc được tổng tiền."
         : draft.needsReview ? draft.reviewReason ?? "Có thông tin cần kiểm tra."
-        : !draft.date ? "Chưa đọc được ngày hóa đơn." : null);
+        : !draft.date ? "Chưa đọc được ngày hóa đơn."
+        : draft.lineItems.length === 0 ? "Chưa đọc được chi tiết sản phẩm." : null);
+      // Tier 2: Gemini reads the receipt again only when the device reading is incomplete.
+      if (session && receiptAiEnabled && needsAiReading(draft, result.budgetExceeded)) {
+        await readWithAi(uri, generation, controller.signal, draft);
+      }
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
       if (!mounted.current || activeOwner.current !== ownerId || generation !== imageGeneration.current) return;
       setMessage(
         String(error).includes("OCR_BUSY")
@@ -228,8 +245,60 @@ export default function CaptureReceiptScreen() {
     }
   }
 
+  async function readWithAi(uri: string, generation: number, signal: AbortSignal, local: { merchant: string | null; amount: number | null; date: string | null; lineItems: ReceiptDraftLine[] }) {
+    if (!session) return;
+    const current = () => mounted.current && activeOwner.current === ownerId && generation === imageGeneration.current && !signal.aborted;
+    const userId = session.user.id;
+    const allowance = await receiptAiAllowance(session.access_token, signal);
+    if (!current() || !allowance || allowance.limit === 0) return;
+    if (allowance.remaining === 0) {
+      setMessage(aiErrorMessage("OCR_QUOTA_EXCEEDED"));
+      return;
+    }
+    let consent = await readAiConsent(userId);
+    if (!current()) return;
+    if (consent === null) {
+      consent = await askAiConsent();
+      await saveAiConsent(userId, consent).catch(() => undefined);
+    }
+    if (!consent || !current()) return;
+    setReadingLabel("Đang đọc kỹ hơn bằng AI…");
+    const outcome = await readReceiptWithAi({ accessToken: session.access_token, imageUri: uri, allowance, signal });
+    if (!current()) return;
+    if (outcome.kind === "skipped") {
+      if (outcome.quota) setAiQuota(outcome.quota);
+      if (outcome.reason === "quota") setMessage(aiErrorMessage("OCR_QUOTA_EXCEEDED"));
+      return;
+    }
+    if (outcome.kind === "error") {
+      setMessage(aiErrorMessage(outcome.code));
+      return;
+    }
+    setAiQuota(outcome.quota);
+    if (!outcome.result.isPurchaseDocument) {
+      setMessage("AI không nhận ra đây là hóa đơn mua hàng (không trừ lượt). Hãy kiểm tra thông tin bên dưới.");
+      return;
+    }
+    const ai = aiResultToDraft(outcome.result);
+    // Gemini replaces the device reading field by field; a field it could not read keeps the
+    // device value. The payable total is never derived from the items.
+    const merchant = ai.merchant ?? local.merchant;
+    const total = ai.amount ?? local.amount;
+    const date = ai.date ?? local.date;
+    setTitle(merchant ?? "");
+    setAmount(total ? String(total) : "");
+    setPurchasedAt(receiptCaptureDate(explicitDate.current, date));
+    setHasObservedDate(Boolean(explicitDate.current || date));
+    setLineItems(ai.lineItems.length ? ai.lineItems : local.lineItems);
+    setCurrencyEvidence((evidence) => ai.currencyWarning ?? evidence);
+    setProvider("gemini");
+    setLocalConfidence(ai.needsReview ? 0.6 : 0.9);
+    setNeedsFallback(ai.needsReview || total === null || !date);
+    setMessage(ai.reviewReason ?? (total === null ? "Chưa đọc được tổng tiền." : null));
+  }
+
   async function choose(source: "camera" | "library") {
-    if (pickerBusy.current || isContinuing || isRecognizing || isQueueingFallback) return;
+    if (pickerBusy.current || isContinuing || isRecognizing) return;
     // A ref closes the gap before React renders or the native picker returns.
     // Rapid taps must not launch competing native activities or recovery rows.
     pickerBusy.current = true;
@@ -280,112 +349,8 @@ export default function CaptureReceiptScreen() {
     }
   }
 
-  function confirmServerFallback() {
-    if (isContinuing || isRecognizing || isQueueingFallback) return;
-    if (!receiptEligible) return;
-    const capture = captureRef.current;
-    if (!imageUri || !session || !capture) {
-      setMessage("Bạn cần đăng nhập và chọn ảnh trước khi dùng OCR nâng cao.");
-      return;
-    }
-    const generation = imageGeneration.current;
-    const current = () => mounted.current && activeOwner.current === ownerId && generation === imageGeneration.current;
-    Alert.alert(
-      "Gửi ảnh để nhận diện nâng cao?",
-      "Ảnh sẽ được tải vào vùng riêng tư của tài khoản và đưa vào hàng đợi OCR máy chủ.",
-      [
-        { text: "Hủy", style: "cancel" },
-        {
-          text: "Đồng ý tải ảnh",
-          onPress: () => {
-            if (!current()) return;
-            setIsQueueingFallback(true);
-            setMessage("Đang tải ảnh hóa đơn lên vùng riêng tư…");
-            const controller = new AbortController();
-            pollingController.current = controller;
-            void restoreCaptureImage(session.user.id, capture.imageRef).then(restoredImage => queueServerOcrFallback({
-              accessToken: session.access_token,
-              userId: session.user.id,
-              imageUri: restoredImage,
-              localConfidence,
-              captureId: capture.id,
-              imageRef: capture.imageRef,
-              baseline: { title, amount, purchasedAt },
-              signal: controller.signal,
-            }))
-              .then(async ({ job, baseline }) => {
-                if (!current()) return;
-                setFallbackStoragePath(job.storagePath);
-                setFallbackStatus(job.status);
-                setMessage(
-                  "Ảnh đã vào hàng đợi OCR nâng cao. Đang chờ kết quả…",
-                );
-                const completed = await pollServerOcrFallback({
-                  accessToken: session.access_token,
-                  jobId: job.id,
-                  signal: controller.signal,
-                  onStatus: (jobStatus) => { if (current()) setFallbackStatus(jobStatus.status); },
-                });
-                if (!current()) return;
-                if (completed.status === "completed" && completed.result) {
-                  const parsed = parseServerOcrResult(completed.result);
-                  // Missing currency in a second reading cannot clear evidence
-                  // already observed on this image while local amounts survive.
-                  setCurrencyEvidence(current => current ?? receiptCurrencyWarning(parsed.rawText));
-                  // A late server result is a suggestion, not permission to
-                  // overwrite edits made during polling or after restart.
-                  if (parsed.merchant) setTitle(current => current === baseline.title ? parsed.merchant! : current);
-                  if (parsed.amount) setAmount(current => current === baseline.amount ? String(parsed.amount) : current);
-                  setRawText(parsed.rawText || null);
-                  setLineItems(parsed.lineItems);
-                  // Fill only an unobserved default. A missing/late server date
-                  // must not replace local OCR evidence or a user's edit.
-                  if (parsed.date && !hasObservedDate && !explicitDate.current) {
-                    setPurchasedAt(current => current === baseline.purchasedAt
-                      ? receiptCaptureDate(null, parsed.date) : current);
-                    setHasObservedDate(true);
-                  }
-                  setProvider("pp-ocr");
-                  setLocalConfidence(parsed.confidence ?? 0);
-                  setNeedsFallback(parsed.needsReview);
-                  // OCR consent is separate from attaching an image to a
-                  // transaction. Keep the user's current attachment choice.
-                  setMessage(
-                    "OCR nâng cao đã hoàn tất. Hãy kiểm tra kết quả trước khi lưu.",
-                  );
-                } else if (
-                  completed.status === "failed" ||
-                  completed.status === "expired"
-                ) {
-                  setMessage(
-                    "OCR nâng cao không hoàn tất. Bạn vẫn có thể nhập thông tin thủ công.",
-                  );
-                } else {
-                  setMessage(
-                    "OCR nâng cao vẫn đang xử lý. Bạn có thể tiếp tục nhập tay.",
-                  );
-                }
-              })
-              .catch((error: unknown) => {
-                if (!current()) return;
-                if (error instanceof Error && error.name === "AbortError") {
-                  return;
-                }
-                setMessage("Chưa nhận diện được. Hãy thử lại khi có kết nối hoặc nhập thông tin bên dưới.");
-              })
-              .finally(() => {
-                if (!current()) return;
-                pollingController.current = null;
-                setIsQueueingFallback(false);
-              });
-          },
-        },
-      ],
-    );
-  }
-
   async function continueToTransaction() {
-    if (isContinuing || isRecognizing || isQueueingFallback) return;
+    if (isContinuing || isRecognizing) return;
     if (currencyWarning) { setMessage(currencyWarning); return; }
     if (!receiptEligible) { setMessage("Ảnh chưa được nhận diện là hóa đơn. Hãy chụp lại hoặc chọn ảnh khác."); return; }
     const generation = imageGeneration.current;
@@ -400,6 +365,10 @@ export default function CaptureReceiptScreen() {
     }
     if (!/^\d+$/.test(amount) || parsedAmount <= 0) {
       setMessage("Nhập tổng tiền hợp lệ trước khi tiếp tục.");
+      return;
+    }
+    if (lineItems.some(item => !item.name.trim() || item.total <= 0 || lineMismatch(item))) {
+      setMessage("Hãy kiểm tra tên, số lượng, đơn giá và thành tiền của từng món hoặc xoá dòng thừa.");
       return;
     }
     setIsContinuing(true);
@@ -423,9 +392,8 @@ export default function CaptureReceiptScreen() {
         provider,
         reviewRequired: needsFallback,
         rawText,
-        lineItems,
-        // Server OCR objects expire after processing. The transaction flow
-        // uploads its own durable receipt image from this local original.
+        lineItems: lineItems.filter((item) => item.name.trim() && item.total > 0),
+        // The transaction flow uploads its own durable receipt image from this local original.
         storagePath: null,
         transactionId: null,
       });
@@ -457,10 +425,13 @@ export default function CaptureReceiptScreen() {
   if (!hydrated) return <SafeAreaView style={styles.safe}><ActivityIndicator accessibilityLabel="Đang mở camera" color={colors.link} /></SafeAreaView>;
   if (!imageUri && !hasDraft && !isRecognizing) return cameraScreen;
 
-  if (isRecognizing) return <CaptureReading statusLabel="Đang đọc hóa đơn…" onCancel={() => { pollingController.current?.abort(); localOcrController.current?.abort(); router.replace("/transactions/new"); }} />;
+  if (isRecognizing) return <CaptureReading statusLabel={readingLabel} onCancel={() => { localOcrController.current?.abort(); router.replace("/transactions/new"); }} />;
 
+  const receiptTotal = Number(amount.replace(/\D/g, "")) || null;
+  // The item editor shows a live sum check, so the scan-time mismatch reason would go stale after edits.
+  const reviewMessage = message === itemsMismatchReason ? null : message;
   const reviewCount = (currencyWarning ? 1 : 0) + (hasObservedDate ? 0 : 1) + (needsFallback ? 1 : 0);
-  const busyAny = isRecognizing || isContinuing || isQueueingFallback;
+  const busyAny = isRecognizing || isContinuing;
   const pinnedPhoto = imageUri ? (
     <Image
       key={imageUri}
@@ -486,7 +457,7 @@ export default function CaptureReceiptScreen() {
           </View>
         )}
 
-        {message && <Text accessibilityLiveRegion="polite" role="alert" style={[figmaType.bodySmall, styles.message, !receiptEligible && styles.centerText]}>{message}</Text>}
+        {message && !receiptEligible && <Text accessibilityLiveRegion="polite" role="alert" style={[figmaType.bodySmall, styles.message, styles.centerText]}>{message}</Text>}
 
         {!receiptEligible && (
           <>
@@ -504,7 +475,7 @@ export default function CaptureReceiptScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ disabled: busyAny }}
                 disabled={busyAny}
-                onPress={() => { pollingController.current?.abort(); setCameraOpen(true); }}
+                onPress={() => { setCameraOpen(true); }}
                 style={[styles.primary, busyAny && styles.disabled]}
               >
                 <AppIcon name="camera-outline" size={20} color={colors.onPrimary} /><Text style={styles.primaryText}>Chụp lại</Text>
@@ -529,7 +500,11 @@ export default function CaptureReceiptScreen() {
         {receiptEligible && <>
         <View style={styles.intro}>
           {reviewCount > 0 && <Chip tone="warning" label={`${reviewCount} thông tin cần kiểm tra`} />}
-          <Text style={[figmaType.bodySmall, { color: colors.muted }]}>PicKet đã đọc xong. Xem lại một lượt trước khi lưu nhé.</Text>
+          {reviewMessage
+            ? <Notice tone="warning" liveRegion="polite" title="Cần xem lại" body={reviewMessage} />
+            : provider === "gemini"
+              ? <Notice tone="info" title="Đã đọc kỹ bằng AI" body={`${aiQuota ? `Còn ${aiQuota.remaining}/${aiQuota.limit} lượt tháng này. ` : ""}Xem lại một lượt trước khi lưu nhé.`} />
+              : <Text style={[figmaType.bodySmall, { color: colors.muted }]}>PicKet đã đọc xong. Xem lại một lượt trước khi lưu nhé.</Text>}
         </View>
 
         <View style={styles.sheetWrap}>
@@ -546,6 +521,7 @@ export default function CaptureReceiptScreen() {
           selection={titleFocused ? undefined : { start: 0, end: 0 }}
           placeholder="Ví dụ: Cà phê sáng"
           placeholderTextColor={colors.muted}
+          borderless
           style={styles.storeInput}
         />
         <Text style={[figmaType.bodySmall, styles.fieldLabel, currencyWarning && { color: colors.warning }]}>{currencyWarning ? "Số tiền đọc được (chưa xác nhận tiền tệ)" : "Tổng tiền (VND)"}</Text>
@@ -568,47 +544,19 @@ export default function CaptureReceiptScreen() {
         {__DEV__ && ocrDurationMs !== null && (
           <Text style={figmaType.bodySmall}>Thời gian OCR: {ocrDurationMs} ms</Text>
         )}
-        <Overline>Món trong hoá đơn</Overline>
-        {lineItems.length > 0 && (
-          <Text style={[figmaType.bodySmall, { color: colors.muted }]}>
-            {lineItems.length} sản phẩm
-          </Text>
-        )}
-
-        {lineItems.map((item, index) => (
-          <View key={`${index}-${item.name}`} style={styles.item}>
-            <View style={styles.itemRow}>
-              <Text style={[figmaType.bodyStrong, { color: colors.text, flex: 1 }]}>{item.name}</Text>
-              <Text style={[figmaType.amountRow, { color: colors.text }]}>{currencyWarning ? String(item.total) : formatMoney(item.total, "vi", "VND")}</Text>
-            </View>
-            <Text style={[figmaType.bodySmall, { color: colors.muted }]}>Số lượng: {item.quantity} · Đơn giá: {currencyWarning ? String(item.unitPrice) : formatMoney(item.unitPrice, "vi", "VND")}</Text>
-            {item.confidence < 0.7 && <Text style={[figmaType.bodySmall, { color: colors.warning }]}>Số lượng hoặc đơn giá chưa chắc chắn. Hãy đối chiếu ảnh.</Text>}
-          </View>
-        ))}
-        {lineItems.length === 0 && <Text style={[figmaType.bodySmall, { color: colors.muted }]}>Chưa đọc được chi tiết sản phẩm.</Text>}
+        <ReceiptLineEditor items={lineItems} onChange={setLineItems} currencyCode={currencyWarning ? "ngoại tệ" : null} receiptTotal={receiptTotal} />
         </ReceiptSheet>
         <View style={styles.pinned}>{pinnedPhoto}</View>
         <View style={styles.tapeSmall} />
         </View>
 
-        {serverFallbackEnabled && receiptEligible && !localMode && needsFallback && !["completed", "failed", "cancelled", "expired"].includes(fallbackStatus ?? "") && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ busy: isQueueingFallback, disabled: isRecognizing || isQueueingFallback }}
-            disabled={isRecognizing || isQueueingFallback}
-            onPress={confirmServerFallback}
-            style={[styles.advanced, (isRecognizing || isQueueingFallback) && styles.disabled]}
-          >
+        {provider === "gemini" && reviewMessage && (
+          <View style={styles.aiNote}>
             <AppIcon name="shimmer" size={16} color={colors.primary} />
-            <Text style={[figmaType.captionStrong, { color: colors.primary }]}>
-              {isQueueingFallback
-                ? "Đang tạo yêu cầu…"
-                : "Đọc chưa đúng? Nhận diện nâng cao (cần mạng)"}
+            <Text style={[figmaType.bodySmall, { color: colors.muted, flex: 1 }]}>
+              Đã đọc kỹ bằng AI{aiQuota ? ` · còn ${aiQuota.remaining}/${aiQuota.limit} lượt tháng này` : ""}.
             </Text>
-          </Pressable>
-        )}
-        {fallbackStatus && (
-          <Text style={[figmaType.bodySmall, { color: colors.muted }]}>{fallbackStatus === "completed" ? "Đã nhận diện xong" : fallbackStatus === "failed" || fallbackStatus === "expired" ? "Chưa nhận diện được, bạn có thể nhập tay" : "Đang nhận diện nâng cao…"}</Text>
+          </View>
         )}
 
         <View style={styles.actions}>
@@ -616,7 +564,7 @@ export default function CaptureReceiptScreen() {
             accessibilityRole="button"
             accessibilityState={{ disabled: busyAny }}
             disabled={busyAny}
-            onPress={() => { pollingController.current?.abort(); setCameraOpen(true); }}
+            onPress={() => { setCameraOpen(true); }}
             style={[styles.secondary, busyAny && styles.disabled]}
           >
             <AppIcon name="camera-outline" size={20} color={colors.primary} /><Text style={styles.secondaryText}>Chụp lại</Text>
@@ -656,10 +604,10 @@ export default function CaptureReceiptScreen() {
         <View style={styles.sticky}>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ busy: isContinuing, disabled: !receiptEligible || !!currencyWarning || isContinuing || isQueueingFallback }}
-            disabled={!receiptEligible || !!currencyWarning || isContinuing || isQueueingFallback}
+            accessibilityState={{ busy: isContinuing, disabled: !receiptEligible || !!currencyWarning || isContinuing }}
+            disabled={!receiptEligible || !!currencyWarning || isContinuing}
             onPress={() => void continueToTransaction()}
-            style={[styles.primary, (isRecognizing || !!currencyWarning || isContinuing || isQueueingFallback) && styles.disabled]}
+            style={[styles.primary, (isRecognizing || !!currencyWarning || isContinuing) && styles.disabled]}
           >
             {isContinuing ? (
               <ActivityIndicator accessibilityLabel="Đang chuẩn bị giao dịch từ hóa đơn" color={colors.onPrimary} />
@@ -690,7 +638,7 @@ const createStyles = (colors: MobileThemeColors) => StyleSheet.create({
   sheet: { gap: 8, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 14 },
   storeBlock: { gap: 2, paddingRight: 80 },
   fieldLabel: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  storeInput: { ...figmaType.titleSection, color: colors.text, paddingVertical: 0, minHeight: 28 },
+  storeInput: { ...figmaType.titleSection, color: colors.text, paddingVertical: 0, paddingHorizontal: 0, minHeight: 32 },
   amountInput: { ...figmaType.amountHero, color: colors.text, paddingVertical: 0, minHeight: 42 },
   pinned: { position: "absolute", top: -7, right: 8, width: 91, height: 114, padding: 5, paddingBottom: 14, borderRadius: 6, backgroundColor: colors.paper, transform: [{ rotate: "-5deg" }], ...figmaShadow("paper") },
   pinnedImage: { width: 72, height: 88, borderRadius: 3, backgroundColor: colors.elevated },
@@ -736,7 +684,7 @@ const createStyles = (colors: MobileThemeColors) => StyleSheet.create({
   },
   inputWarning: { backgroundColor: colors.warningSurface, borderColor: colors.warningSurface },
   message: { color: colors.text },
-  advanced: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+  aiNote: { flexDirection: "row", alignItems: "center", gap: 6 },
   consent: {
     alignItems: "flex-start",
     backgroundColor: colors.paper,

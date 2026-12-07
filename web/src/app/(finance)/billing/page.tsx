@@ -8,8 +8,8 @@ export default async function BillingPage() {
   const { api, accessToken } = await requireApiSession();
   const [entitlements, payments] = await Promise.all([api.currentEntitlements(accessToken), api.paymentCustomer(accessToken)]);
   const tier = tierOf(entitlements.tier);
-  const limit = Math.max(1, entitlements.ocrFallbackDailyLimit);
-  const used = Math.max(0, limit - entitlements.ocrFallbackRemaining);
+  const limit = entitlements.ocrAiMonthlyLimit;
+  const used = entitlements.ocrAiUsed;
 
   return (
     <div className="bill-page">
@@ -18,8 +18,8 @@ export default async function BillingPage() {
         <span className="billing-current-icon" aria-hidden="true"><span>✦</span></span>
         <div className="bill-current-copy">
           <div className="bill-current-title"><SectionHeading title={`Gói hiện tại: ${TIER_NAMES[tier]}`} /><Badge status={tier === "free" ? "neutral" : "success"}>{tier === "free" ? "Miễn phí" : "Đang hoạt động"}</Badge></div>
-          <p>Còn <strong>{entitlements.ocrFallbackRemaining}/{entitlements.ocrFallbackDailyLimit}</strong> lượt quét cloud trong 24 giờ · đã dùng {entitlements.ocrFallbackUsed} lượt.</p>
-          <ProgressBar value={used} max={limit} label="Lượt quét cloud đã sử dụng" tone="lilac" />
+          {tier === "free" ? <p>Quét hóa đơn trên điện thoại không giới hạn.</p> : limit !== undefined && entitlements.ocrAiRemaining !== undefined && <p>Còn <strong>{entitlements.ocrAiRemaining}/{limit}</strong> lượt Gemini trong tháng này.</p>}
+          {tier !== "free" && used !== undefined && limit !== undefined && limit > 0 && <ProgressBar value={used} max={limit} label="Lượt Gemini đã dùng trong tháng" tone="lilac" />}
         </div>
         <a className="payment-chip-link" href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Quản lý thanh toán</a>
       </PaperCard>

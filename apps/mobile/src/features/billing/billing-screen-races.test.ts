@@ -85,6 +85,6 @@ test("billing compares Plus and Pro in the selected billing period with one upgr
 });
 
 test("exhausted cloud quota keeps on-device scan guidance visible",async()=>{
- const app=harness();app.setEntitlementRead(async()=>({tier:"pro",ocrFallbackRemaining:0,ocrFallbackDailyLimit:100}));app.render();await settle();
+ const app=harness();app.setEntitlementRead(async()=>({tier:"pro",ocrAiRemaining:0,ocrAiMonthlyLimit:100}));app.render();await settle();
  assert.ok(app.viewText().includes("exhausted"));assert.ok(app.viewText().includes("localIncluded"));app.stop();
 });

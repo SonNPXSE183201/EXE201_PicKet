@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-test("receipt/OCR/restore cloud writes and thumbnail temporary files share the owner retirement fence",()=>{
+test("receipt/restore cloud writes and thumbnail temporary files share the owner retirement fence",()=>{
   const receipt=readFileSync(new URL("../receipts/receipt-upload.ts",import.meta.url),"utf8");
-  const ocr=readFileSync(new URL("../ocr/server-fallback.ts",import.meta.url),"utf8");
   const restore=readFileSync(new URL("../export/flutter-compatible-backup.ts",import.meta.url),"utf8");
   const gallery=readFileSync(new URL("../receipts/cloud-receipt-gallery.ts",import.meta.url),"utf8");
   assert.match(receipt,/withLocalOwnerAccess\(input.userId/);
-  assert.match(ocr,/withLocalOwnerAccess\(input.userId/);
   assert.match(restore,/withLocalOwnerAccess\(userId/);
   assert.match(gallery,/withLocalOwnerAccess\(owner,.*createReceiptThumbnail/);
 });

@@ -303,7 +303,7 @@ paths:
         - bearerAuth: []
       responses:
         '200':
-          description: Current plan and rolling 24-hour OCR quota
+          description: Current plan and Gemini scan allowance for the calendar month in Vietnam
           content:
             application/json:
               schema:
@@ -312,6 +312,9 @@ paths:
                 required: [tier, ocrFallbackDailyLimit, ocrFallbackUsed, ocrFallbackRemaining]
                 properties:
                   tier: {type: string, enum: [free, plus, pro]}
+                  ocrAiMonthlyLimit: {type: integer, minimum: 0}
+                  ocrAiUsed: {type: integer, minimum: 0}
+                  ocrAiRemaining: {type: integer, minimum: 0}
                   ocrFallbackDailyLimit: {type: integer, minimum: 0}
                   ocrFallbackUsed: {type: integer, minimum: 0}
                   ocrFallbackRemaining: {type: integer, minimum: 0}
@@ -1114,39 +1117,55 @@ paths:
         '400': {description: Split total or category is invalid}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '409': {description: Transaction version or business rule conflict}
-  /v1/ocr/jobs:
-    get:
-      summary: List recent OCR fallback jobs
-      operationId: listOcrFallbackJobs
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Recent server OCR fallback jobs owned by the current user
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/OcrFallbackJobsResponse'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/ocr/receipt:
     post:
-      summary: Queue a private receipt image for server OCR
-      operationId: createOcrFallbackJob
+      summary: Read a receipt image with Gemini and return editable fields and the remaining monthly allowance
+      operationId: readReceiptWithAi
       security:
         - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/CreateOcrFallbackJobRequest'}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotencyKey, mimeType, imageBase64]
+              properties:
+                idempotencyKey: {type: string, format: uuid}
+                mimeType: {type: string, enum: [image/jpeg, image/png, image/webp]}
+                imageBase64: {type: string, contentEncoding: base64, maxLength: 3333336, description: '1,000 to 2,500,000 decoded bytes'}
       responses:
-        '202':
-          description: OCR fallback job queued or idempotently returned
+        '200':
+          description: OCR reading with the quota after processing
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/OcrFallbackJobResponse'}
-        '400': {description: Invalid OCR job data}
+              schema: {$ref: '#/components/schemas/ReceiptAiResponse'}
+        '400': {description: Invalid request or image}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '404': {description: Private source image not found}
-        '429': {description: Rolling 24-hour plan quota exceeded}
+        '403': {description: Plan does not include Gemini receipt scanning}
+        '409': {description: Scan already finished}
+        '413': {description: Request body exceeds size limit}
+        '429': {description: Monthly allowance exhausted}
+        '502': {description: Provider failed to return a usable response}
+        '503': {description: Provider not configured}
+  /v1/ocr/jobs:
+    get:
+      operationId: listOcrFallbackJobs
+      deprecated: true
+      security:
+        - bearerAuth: []
+      responses:
+        '410': {description: OCR_FALLBACK_RETIRED}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      operationId: createOcrFallbackJob
+      deprecated: true
+      security:
+        - bearerAuth: []
+      responses:
+        '410': {description: OCR_FALLBACK_RETIRED}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/receipts:
     get:
       summary: List recent receipt records
@@ -1244,19 +1263,13 @@ paths:
         required: true
         schema: {type: string, format: uuid}
     get:
-      summary: Get an OCR fallback job
       operationId: getOcrFallbackJob
+      deprecated: true
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: Current state and result of an OCR fallback job
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/OcrFallbackJobResponse'}
-        '400': {description: Invalid OCR job identifier}
+        '410': {description: OCR_FALLBACK_RETIRED}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '404': {description: OCR job not found}
   /v1/finance/snapshot:
     get:
       operationId: getFinanceSnapshot
@@ -1893,63 +1906,45 @@ components:
           type: array
           maxItems: 20
           items: {$ref: '#/components/schemas/TransactionSplit'}
-    OcrFallbackJob:
+    ReceiptAiResponse:
       type: object
-      additionalProperties: false
-      required: [id, storagePath, localConfidence, status, result, errorCode, createdAt, updatedAt, expiresAt, startedAt, completedAt]
+      required: [result, quota, counted]
       properties:
-        id: {type: string, format: uuid}
-        storagePath: {type: string, maxLength: 1024}
-        localConfidence: {type: number, minimum: 0, maximum: 1}
-        status: {type: string, enum: [queued, processing, completed, failed, cancelled, expired]}
+        counted: {type: boolean}
+        quota:
+          type: object
+          required: [limit, used, remaining]
+          properties:
+            limit: {type: integer, minimum: 0}
+            used: {type: integer, minimum: 0}
+            remaining: {type: integer, minimum: 0}
         result:
-          oneOf:
-            - type: object
-              additionalProperties: true
-            - type: 'null'
-        errorCode:
-          oneOf:
-            - type: string
-            - type: 'null'
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-        expiresAt: {type: string, format: date-time}
-        startedAt:
-          oneOf:
-            - type: string
-              format: date-time
-            - type: 'null'
-        completedAt:
-          oneOf:
-            - type: string
-              format: date-time
-            - type: 'null'
-    OcrFallbackJobsResponse:
-      type: object
-      additionalProperties: false
-      required: [jobs]
-      properties:
-        jobs:
-          type: array
-          maxItems: 20
-          items: {$ref: '#/components/schemas/OcrFallbackJob'}
-    OcrFallbackJobResponse:
-      type: object
-      additionalProperties: false
-      required: [job]
-      properties:
-        job: {$ref: '#/components/schemas/OcrFallbackJob'}
-    CreateOcrFallbackJobRequest:
-      type: object
-      additionalProperties: false
-      required: [storagePath, localConfidence, idempotencyKey]
-      properties:
-        storagePath:
-          type: string
-          maxLength: 1024
-          pattern: '^[^/]+/ocr/.+\.(jpg|jpeg|png|webp)$'
-        localConfidence: {type: number, minimum: 0, maximum: 1}
-        idempotencyKey: {type: string, format: uuid}
+          type: object
+          required: [documentType, isPurchaseDocument, merchant, date, currency, items, subtotal, discount, tax, fee, total, unreadable, model]
+          properties:
+            documentType: {type: string, enum: [receipt, vat_invoice, ecommerce_order, other]}
+            isPurchaseDocument: {type: boolean}
+            merchant: {type: [string, 'null']}
+            date: {type: [string, 'null'], format: date}
+            currency: {type: string}
+            items:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                required: [name, quantity, unitPrice, lineTotal]
+                properties:
+                  name: {type: string}
+                  quantity: {type: [number, 'null']}
+                  unitPrice: {type: [number, 'null']}
+                  lineTotal: {type: [number, 'null']}
+            subtotal: {type: [number, 'null']}
+            discount: {type: [number, 'null']}
+            tax: {type: [number, 'null']}
+            fee: {type: [number, 'null']}
+            total: {type: [number, 'null']}
+            unreadable: {type: [string, 'null']}
+            model: {type: string}
     ReceiptLineItem:
       type: object
       additionalProperties: false
@@ -1986,7 +1981,7 @@ components:
         currencyCode: {type: string, pattern: '^[A-Z]{3}$'}
         confidence:
           oneOf: [{type: number, minimum: 0, maximum: 1}, {type: 'null'}]
-        ocrProvider: {type: string, enum: [ml-kit, pp-ocr, manual]}
+        ocrProvider: {type: string, enum: [ml-kit, pp-ocr, gemini, manual]}
         reviewRequired: {type: boolean}
         rawText:
           oneOf: [{type: string, maxLength: 32000}, {type: 'null'}]
@@ -2031,7 +2026,7 @@ components:
         currencyCode: {type: string, pattern: '^[A-Z]{3}$'}
         confidence:
           oneOf: [{type: number, minimum: 0, maximum: 1}, {type: 'null'}]
-        ocrProvider: {type: string, enum: [ml-kit, pp-ocr, manual]}
+        ocrProvider: {type: string, enum: [ml-kit, pp-ocr, gemini, manual]}
         reviewRequired: {type: boolean}
         rawText:
           oneOf: [{type: string, maxLength: 32000}, {type: 'null'}]

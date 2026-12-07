@@ -175,7 +175,7 @@ function createMockApiClient(): PicketApiClient {
       return { receipts: [] };
     },
     async currentEntitlements() {
-      return { tier: "free", ocrFallbackRemaining: 5, ocrFallbackDailyLimit: 5, ocrFallbackUsed:0 };
+      return { tier: "free", ocrAiMonthlyLimit: 0, ocrAiUsed: 0, ocrAiRemaining: 0, ocrFallbackRemaining: 0, ocrFallbackDailyLimit: 0, ocrFallbackUsed:0 };
     },
     async paymentCustomer() {return {catalog:[
       {sku:'picket_plus_monthly',tier:'plus',months:1,amount:19000},
@@ -201,7 +201,7 @@ function createMockApiClient(): PicketApiClient {
     async adminRevenueAdjust() {return {};},
     async adminPlanLimits() {
       return { limits: [
-        { plan: "free", ocrFallbackDailyLimit: 3, revision: 1, updatedAt: mockAgo(72) },
+        { plan: "free", ocrFallbackDailyLimit: 0, revision: 1, updatedAt: mockAgo(72) },
         { plan: "plus", ocrFallbackDailyLimit: 30, revision: 1, updatedAt: mockAgo(72) },
         { plan: "pro", ocrFallbackDailyLimit: 100, revision: 1, updatedAt: mockAgo(72) },
       ], history: [] };

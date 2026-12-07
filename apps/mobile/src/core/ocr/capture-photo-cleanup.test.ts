@@ -44,13 +44,15 @@ test("capture cleanup never enters while same-owner image persistence is active"
   assert.equal(inspected, false);
 });
 
-test("native capture cleanup integrates both journals and leases without eagerly deleting superseded input", () => {
+test("native capture cleanup checks legacy OCR references and uses leases without eagerly deleting superseded input", () => {
   const storage = readFileSync(new URL("./capture-storage.ts", import.meta.url), "utf8");
   const fallback = readFileSync(new URL("./fallback-storage.ts", import.meta.url), "utf8");
-  assert.match(storage, /fallbackImageReferences\(owner\)/);
+  assert.match(storage, /fallbackImageReferences\(owner, database\)/);
   assert.match(storage, /capturePhotoLeases\.use\(owner/);
   assert.doesNotMatch(storage, /old\.delete\(/);
   assert.match(fallback, /WHERE owner_id=\?/);
   assert.match(fallback, /intent\.owner !== owner/);
-  assert.match(fallback, /capturePhotoLeases\.use\(intent\.owner/);
+  assert.match(fallback, /decryptLocalPayload<LegacyImageIntent>/);
+  assert.match(fallback, /intent\.captureId !== row\.capture_id/);
+  assert.doesNotMatch(fallback, /\b(?:INSERT|UPDATE|DELETE|CREATE)\b/);
 });

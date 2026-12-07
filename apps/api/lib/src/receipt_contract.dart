@@ -1,6 +1,7 @@
 import 'package:picket_api/src/resource_validation.dart';
 
-const receiptProviders = {'ml-kit', 'pp-ocr', 'manual'};
+/// 'pp-ocr' stays accepted for app builds from before Gemini reading.
+const receiptProviders = {'ml-kit', 'gemini', 'pp-ocr', 'manual'};
 
 class ReceiptLineItemResource {
   const ReceiptLineItemResource({

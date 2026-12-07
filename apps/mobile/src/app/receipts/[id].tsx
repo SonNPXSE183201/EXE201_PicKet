@@ -2,6 +2,7 @@ import { paperControl, paperShape } from "@/core/theme/paper-foundations";
 import { figmaType } from "@picket/design-tokens";
 import { Chip, FigmaButton, Overline, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
 import { ReceiptImageViewer, shareableReceiptUri } from "@/core/ui/receipt-image-viewer";
+import { ReceiptImage } from "@/core/ui/receipt-image";
 import * as Sharing from "expo-sharing";
 import { receiptArt } from "@/features/capture/capture-art";
 import { ActionSheet, IconButton, MenuRow, Surface, TopAppBar } from "@/core/ui/picket-ui";
@@ -61,7 +62,9 @@ export default function ReceiptDetailScreen() {
   const { session } = useAuth();
   // A receipt already read on the transaction screen renders immediately.
   const [receipt, setReceipt] = useState<ReceiptRecord | null>(() => (session && id ? recallReceipt(session.user.id, id) : null));
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageResult, setImageResult] = useState<{ key: string; uri: string | null } | null>(null);
+  const [renderFailedKey, setRenderFailedKey] = useState<string | null>(null);
+  const [imageRetry, setImageRetry] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const editStarted = useRef(false);
   const [menu, setMenu] = useState(false);
@@ -76,25 +79,27 @@ export default function ReceiptDetailScreen() {
   const [purchasedAt, setPurchasedAt] = useState("");
   const [lines, setLines] = useState<EditableLine[]>([]);
 
+  const owner = session?.user.id ?? null;
+  const token = session?.access_token ?? null;
+  const redirectingToTransaction = Boolean(receipt?.transactionId && edit !== "1");
+
   useEffect(() => {
-    if (!session || !id || !picketApi) return;
+    if (!token || !owner || !id || !picketApi || redirectingToTransaction) return;
     let active = true;
     const controller = new AbortController();
-    const owner = session.user.id;
-    const showImage = (path: string) => {
-      void loadCloudReceiptImage(owner, path, controller.signal).then((uri) => { if (active && uri) setImageUrl(uri); });
-    };
     const known = recallReceipt(owner, id);
-    if (known?.storagePath) showImage(known.storagePath);
+    if (known?.transactionId && edit !== "1") return;
     void picketApi
-      .getReceipt(session.access_token, id, controller.signal)
+      .getReceipt(token, id, controller.signal)
       .then(({ receipt: result }) => {
         if (!active) return;
         rememberReceipt(owner, result);
         setReceipt(result);
         setLoading(false);
-        if (edit === "1" && !editStarted.current) { editStarted.current = true; beginEditing(result); }
-        if (result.storagePath && result.storagePath !== known?.storagePath) showImage(result.storagePath);
+        if (edit === "1" && !editStarted.current) {
+          editStarted.current = true;
+          beginEditing(result);
+        }
       })
       .catch((error: unknown) => {
         if (active && !known && !(error instanceof Error && error.name === "AbortError")) {
@@ -108,10 +113,40 @@ export default function ReceiptDetailScreen() {
       active = false;
       controller.abort();
     };
-  }, [id, session, t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load receipt metadata only when identity or edit mode changes
+  }, [edit, id, owner, redirectingToTransaction, t, token]);
+
+  const storagePath = receipt?.storagePath ?? null;
+  const imageKey = owner && storagePath && !redirectingToTransaction ? `${owner}:${storagePath}:${imageRetry}` : null;
+  const imageFetching = Boolean(imageKey && imageResult?.key !== imageKey);
+  const imageUrl = imageKey && imageResult?.key === imageKey ? imageResult.uri : null;
+  const imageFailed = Boolean(imageKey && imageResult?.key === imageKey && !imageResult.uri);
+  const imageRenderFailed = Boolean(imageKey && renderFailedKey === imageKey);
+
+  useEffect(() => {
+    if (!owner || !storagePath || !imageKey || redirectingToTransaction) return;
+    let active = true;
+    const controller = new AbortController();
+    void loadCloudReceiptImage(owner, storagePath, controller.signal, { forceRefresh: imageRetry > 0 })
+      .then((uri) => {
+        if (active) setImageResult({ key: imageKey, uri });
+      })
+      .catch(() => {
+        if (active) setImageResult({ key: imageKey, uri: null });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [imageKey, imageRetry, owner, redirectingToTransaction, storagePath]);
 
   if (!session) return <Redirect href={routes.login} />;
-  if (receipt?.transactionId && edit !== "1") return <Redirect href={routes.transaction(receipt.transactionId)} />;
+  if (redirectingToTransaction && receipt?.transactionId) return <Redirect href={routes.transaction(receipt.transactionId)} />;
+
+  function retryImage() {
+    setRenderFailedKey(null);
+    setImageRetry((value) => value + 1);
+  }
 
   function beginEditing(source: ReceiptRecord | null = receipt) {
     const receipt = source;
@@ -279,10 +314,33 @@ export default function ReceiptDetailScreen() {
             {!editing && (
               <View style={styles.pinWrap}>
                 <View style={styles.frame}>
-                  {imageUrl ? (
-                    <Pressable accessibilityRole="imagebutton" accessibilityLabel={t("Xem ảnh hoá đơn")} onPress={() => setViewerOpen(true)} style={{ flex: 1 }}>
-                      <Image accessible={false} source={{ uri: imageUrl }} resizeMode="cover" style={styles.photo} />
-                    </Pressable>
+                  {receipt.storagePath ? (
+                    <View style={{ flex: 1 }}>
+                      <ReceiptImage
+                        uri={imageUrl}
+                        loading={imageFetching}
+                        failed={imageFailed}
+                        attempt={imageRetry}
+                        accessible={false}
+                        resizeMode="cover"
+                        resizeMethod="resize"
+                        style={styles.photo}
+                        loadingLabel={t("Đang tải ảnh hoá đơn")}
+                        errorLabel={t("Không tải được ảnh xem trước.")}
+                        retryLabel={t("Thử lại")}
+                        onImageLoad={() => setRenderFailedKey((current) => (current === imageKey ? null : current))}
+                        onImageError={() => setRenderFailedKey(imageKey)}
+                        onRetry={retryImage}
+                      />
+                      {imageUrl && !imageFetching && !imageFailed && !imageRenderFailed ? (
+                        <Pressable
+                          accessibilityRole="imagebutton"
+                          accessibilityLabel={t("Xem ảnh hoá đơn")}
+                          onPress={() => setViewerOpen(true)}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      ) : null}
+                    </View>
                   ) : (
                     <View style={[styles.photo, styles.imagePlaceholder]}>
                       <Image accessible={false} source={receiptArt} resizeMode="contain" style={styles.placeholderArt} />
@@ -291,7 +349,7 @@ export default function ReceiptDetailScreen() {
                   )}
                 </View>
                 <View style={styles.tape} />
-                {imageUrl && (
+                {imageUrl && !imageFetching && !imageFailed && !imageRenderFailed && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t("Phóng to ảnh hoá đơn")} onPress={() => setViewerOpen(true)} style={styles.zoom}>
                     <AppIcon name="magnify" size={22} color={colors.text} />
                   </Pressable>
@@ -377,7 +435,15 @@ export default function ReceiptDetailScreen() {
           </>
         )}
       </ScrollView>
-      <ReceiptImageViewer visible={viewerOpen} uri={imageUrl} title={receipt?.merchant || t("Hóa đơn")} onClose={() => setViewerOpen(false)} />
+      <ReceiptImageViewer
+        visible={viewerOpen}
+        uri={imageUrl}
+        loading={imageFetching}
+        failed={imageFailed}
+        onRetry={retryImage}
+        title={receipt?.merchant || t("Hóa đơn")}
+        onClose={() => setViewerOpen(false)}
+      />
       <ActionSheet title={t("Văn bản OCR đã đọc")} visible={ocrOpen} onClose={() => setOcrOpen(false)}>
         <Text style={[figmaType.captionStrong, { color: colors.muted }]}>
           {t("OCR: {{provider}} · Độ tin cậy: {{confidence}}", { provider: receipt?.ocrProvider ?? "—", confidence: receipt?.confidence == null ? "—" : `${Math.round(receipt.confidence * 100)}%` })}

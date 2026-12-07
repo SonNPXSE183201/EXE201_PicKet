@@ -1,11 +1,11 @@
 # Picket API
 
 <!-- current-project-status -->
-Trạng thái triển khai và nghiệm thu cập nhật 27/10/2026: [PROJECT_STATUS](../../docs/PROJECT_STATUS.md). Dùng trạng thái này để đối chiếu các ví dụ và checkpoint bên dưới.
+Trạng thái triển khai và nghiệm thu cập nhật 07/12/2026: [PROJECT_STATUS](../../docs/PROJECT_STATUS.md). Dùng trạng thái này để đối chiếu các ví dụ và checkpoint bên dưới.
 
 Dart Frog REST façade for the Next.js and Expo clients. It keeps Supabase Auth,
 RLS and Storage while the finance compatibility contract is persisted in the
-normalized domain tables. Supabase production migration history was synchronized on 27 October 2026 (49 migrations).
+normalized domain tables. Source và production hiện có 96 migration (đã áp tới `20261207125644_receipt_ai_scans` qua Supabase MCP ngày 07/12/2026).
 
 ## Local development
 
@@ -57,6 +57,7 @@ Endpoints:
 - `GET/POST /v1/categories`
 - `GET/POST /v1/budgets`
 - `GET/POST /v1/transactions`
+- `POST /v1/ocr/receipt` (đọc hóa đơn bằng Gemini; `/v1/ocr/jobs` trả HTTP `410 OCR_FALLBACK_RETIRED` cho bản app cũ)
 
 Finance endpoints require the user's Supabase access token. The API verifies the
 token with Supabase Auth and forwards the same token to PostgREST, preserving the
@@ -117,27 +118,9 @@ access token và giữ RLS. Sau khi deploy, đặt URL HTTPS nhận được và
 `NEXT_PUBLIC_API_URL` và `EXPO_PUBLIC_API_URL`, chạy mobile
 `npm run release:preflight`, rồi mới build APK phát hành.
 
-## OCR fallback worker
+## Đọc hóa đơn bằng Gemini (07/12/2026)
 
-The OCR worker is a separate Dart process. It must not share its environment
-with the public API because it uses a Supabase server secret. Copy the variable
-names from `.env.worker.example`, deploy a private PP-OCR endpoint, then run one
-iteration for a smoke test:
-
-```powershell
-dart run bin/ocr_worker.dart --once
-```
-
-Run without `--once` for continuous polling. The worker claims jobs with a
-five-minute lease, retries transient failures at most three times, posts receipt
-images to `OCR_PROVIDER_URL` as multipart field `file`, and expects JSON fields
-`rawText`, `merchant`, `amount`, `date`, `confidence`, and optional `lines`.
-Expired job results are cleared and their private Storage objects are deleted
-with an acknowledgement so a failed cleanup can safely retry.
-
-For current `sb_secret_...` keys the worker sends the credential only in the
-`apikey` header. Legacy service-role JWTs additionally use `Authorization`.
-Never pass an `sb_secret_...` key as a bearer token.
+Đã triển khai lên production ngày 07/12/2026 (release `ocr-gemini-202612071957-34ba744b`, migration `20261207125644_receipt_ai_scans`; smoke test: `POST /v1/ocr/receipt` và `GET /v1/ocr/jobs` trả `401` khi không có auth, `/health` trả `200`). `POST /v1/ocr/receipt` nhận token người dùng và JSON gồm `idempotencyKey` (UUID), `mimeType`, `imageBase64`. Ảnh JPEG, PNG hoặc WebP có dung lượng từ 1.000 đến 2.500.000 byte (không lưu ảnh ở bước OCR). Dart giữ lượt theo tháng lịch Việt Nam qua RPC (`reserve_receipt_ai_scan` / `finish_receipt_ai_scan`: Free 0, Plus 30, Pro 100 lượt/tháng), gọi Gemini và trả lại trường nhận diện cùng hạn mức còn lại; lỗi nhà cung cấp hoặc ảnh không phải chứng từ mua hàng được hoàn lượt. Khóa và model lấy từ cấu hình AI của admin (cache 60 giây), dự phòng bằng `GEMINI_API_KEY` và `GEMINI_MODEL` phía server. Các đường dẫn cũ `/v1/ocr/jobs` và `/v1/ocr/jobs/{id}` trả HTTP `410` (`OCR_FALLBACK_RETIRED`) cho client đã đăng nhập. Chi tiết hợp đồng và mã lỗi: [OCR_AI.md](../../docs/OCR_AI.md).
 
 ## Synthetic educational AI worker
 
