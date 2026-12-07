@@ -308,9 +308,26 @@ Khôi phục (làm thủ công, trên máy có khoá bí mật; thử trước v
 
 ```bash
 age --decrypt -i picket-db-backup-x25519.key -o picket.dump picket-db-<UTC>.dump.age
+sha256sum picket-db-<UTC>.dump.age               # so với cột sha256 trong backup_runs
 pg_restore --list picket.dump | head            # xem nội dung
 pg_restore --no-owner --no-privileges --dbname "<chuỗi kết nối DB đích>" picket.dump
 ```
+
+Diễn tập khôi phục vào Postgres trống (đã làm ngày 07/12/2026 với bản
+`picket-db-20261207T013304Z`; kết quả: 127 bảng, số dòng `auth.users`, `profiles`,
+`transactions`, `wallets` và `schema_migrations` khớp production):
+
+```bash
+docker run -d --name picket-restore-test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+docker cp picket.dump picket-restore-test:/tmp/picket.dump
+# Postgres thường không có sẵn role của Supabase; policy RLS cần chúng
+docker exec picket-restore-test psql -U postgres -c "do \$\$ declare r text; begin foreach r in array array['anon','authenticated','service_role','supabase_auth_admin','supabase_storage_admin','authenticator','supabase_admin','dashboard_user','pgbouncer'] loop execute format('create role %I nologin', r); end loop; end \$\$;"
+docker exec picket-restore-test pg_restore --no-owner --no-privileges -U postgres -d postgres /tmp/picket.dump
+docker rm -f picket-restore-test && rm picket.dump   # bản giải mã chứa dữ liệu người dùng
+```
+
+Lỗi duy nhất được phép là `schema "public" already exists`. Khôi phục vào một project
+Supabase mới thì không cần tạo role.
 
 ### Triển khai bằng image từ GHCR
 
