@@ -1,11 +1,11 @@
 {
-  "version": "1.6.0",
-  "versionCode": 43,
-  "publishedAt": "2026-12-02",
-  "filename": "picket-1.6.0-43-20261202-7b9fb98c.apk",
+  "version": "1.7.0",
+  "versionCode": 44,
+  "publishedAt": "2026-12-07",
+  "filename": "picket-1.7.0-44-20261207-80f35453.apk",
   "abi": "arm64-v8a",
   "minSdk": 24,
   "packageName": "com.picket.mobile",
-  "bytes": 104805694,
-  "sha256": "7b9fb98c81906866edc827354603c6432d234a08612e9319fa36a38997186692"
+  "bytes": 63574047,
+  "sha256": "80f35453084abeb22b4ab99069ca261e9ec30f06d4f81a5c491d32103e675f4e"
 }
