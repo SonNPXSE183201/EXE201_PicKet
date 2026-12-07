@@ -9,7 +9,7 @@ Tin **không** chứa id hay email người dùng, chỉ mã đơn PayOS để t
 
 ## Cách hoạt động
 
-- Luồng thanh toán không đổi. Worker đọc sổ doanh thu qua hai RPC chỉ service role gọi được (migration `20261207110000_telegram_revenue_alerts`): `telegram_revenue_feed(p_after, p_limit)` trả các dòng sau con trỏ id, `telegram_daily_revenue(p_day)` trả tổng một ngày theo `Asia/Ho_Chi_Minh`.
+- Luồng thanh toán không đổi. Worker đọc sổ doanh thu qua hai RPC chỉ service role gọi được (migration `20261207110236_telegram_revenue_alerts`): `telegram_revenue_feed(p_after, p_limit)` trả các dòng sau con trỏ id, `telegram_daily_revenue(p_day)` trả tổng một ngày theo `Asia/Ho_Chi_Minh`.
 - Worker kiểm tra mỗi 60 giây (`TELEGRAM_POLL_INTERVAL`). Con trỏ và ngày đã báo cáo lưu trong `/state/telegram.json` (volume `admin_worker_state`). Lần chạy đầu chỉ đặt con trỏ ở dòng mới nhất, không gửi lại giao dịch cũ. Gửi lỗi thì con trỏ dừng ở tin cuối đã gửi được và lần sau gửi tiếp, không bỏ sót, không lặp.
 - Log worker không in token: lỗi gọi Telegram chỉ ghi "Telegram alerts unavailable".
 - Thiếu `TELEGRAM_BOT_TOKEN` hoặc `TELEGRAM_OWNER_CHAT_ID` thì tính năng tắt.
