@@ -1,8 +1,10 @@
 # Tài liệu Picket
 
-Cập nhật 04/11/2026. Bắt đầu bằng các nguồn hiện hành dưới đây; báo cáo theo ngày giữ bằng chứng lịch sử. Không commit credential, APK/AAB hoặc cache.
+Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới đây; báo cáo theo ngày giữ bằng chứng lịch sử. Không commit credential, APK/AAB hoặc cache.
 
 - [Trạng thái toàn dự án](PROJECT_STATUS.md)
+- [Triển khai VPS, deploy tay từ Windows, bảng lỗi thường gặp, sao lưu và khôi phục DB](../deploy/VPS_DEPLOYMENT.md)
+- [Landing trên Cloudflare Worker + R2 và phát hành APK từ trang quản trị](../apps/landing/README.md)
 - [Việc còn mở và quyết định MVP](BACKLOG.md)
 - [Kế hoạch PayOS, SĐT + mật khẩu, Zalo OTP và phân quyền tùy chỉnh — 03/11/2026](PLAN_PAYOS_AUTH_RBAC_20261103.md)
 - [Triển khai PayOS, SĐT và phân quyền; SMS để lại — 04/11/2026](PAYOS_AUTH_RBAC_IMPLEMENTATION_20261104.md)

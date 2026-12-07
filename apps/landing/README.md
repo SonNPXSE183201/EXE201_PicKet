@@ -2,7 +2,7 @@
 
 Landing tại **https://picketfinance.com** (Cloudflare Worker `picket-landing`), độc lập với Next.js ở `web/` và `app.picketfinance.com`. Source công khai ở `site/`; `dist/` là output build và không commit. Không có analytics hoặc font từ bên thứ ba. Animation/tương tác dùng module JavaScript local theo progressive enhancement; nội dung và link tải vẫn đọc được khi tắt JavaScript.
 
-Readback ngày 01/11/2026: landing public đang phục vụ APK **1.0.14/code 28 ARM64**, 161.644.903 bytes; manifest HTTPS và URL APK trả 200, hash manifest khớp artifact đã ký. Artifact: `.artifacts/releases/picket-1.0.14-28-20261101-1713c3df.apk`. Trạng thái Google Play/APKPure xem [readback cửa hàng](../../docs/migration/STORE_RELEASE_READBACK_20261101.md); các mục phát hành cũ dưới đây là checkpoint lịch sử.
+Readback ngày 07/12/2026: `https://picketfinance.com/release.json` (đọc từ R2) phục vụ APK **1.6.0 / versionCode 43 ARM64**, 104.805.694 bytes, file `picket-1.6.0-43-20261202-7b9fb98c.apk`. File `release.json` trong repo được đồng bộ với bản live (`npm run sync:release` lấy từ registry); bản live do trang quản trị ghi vào R2. Trạng thái Google Play xem [trạng thái dự án](../../docs/PROJECT_STATUS.md); các mục phát hành cũ dưới đây là checkpoint lịch sử.
 
 ## Sửa giao diện và xem thử
 
