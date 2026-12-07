@@ -1,6 +1,6 @@
-"""Minimal Cloudflare R2 client (S3 API, AWS Signature V4) for the landing bucket.
+"""Minimal Cloudflare R2 client (S3 API, AWS Signature V4) for the landing and backup buckets.
 
-Only what landing publishing needs: HEAD, GET (whole small objects or a byte stream) and PUT.
+Only what the worker needs: HEAD, GET (whole small objects or a byte stream), PUT and DELETE.
 Payloads are sent as UNSIGNED-PAYLOAD (supported by R2 over HTTPS), so a 100 MB APK streams
 from disk without being read twice. Credentials come from an R2 API token scoped to one bucket.
 """
@@ -14,6 +14,8 @@ import urllib.parse
 import requests
 
 KEY = re.compile(r'^(release\.json|downloads/[a-z0-9][a-z0-9.-]*\.apk(\.sha256)?)$')
+# Encrypted database backups in their own private bucket.
+BACKUP_KEY = re.compile(r'^db/picket-db-[0-9]{8}T[0-9]{6}Z\.dump\.age$')
 
 
 class R2Error(Exception):
@@ -40,7 +42,7 @@ def sigv4_authorization(method, path, headers, payload_hash, access_key_id, secr
 
 
 class R2Store:
-    def __init__(self, account_id, access_key_id, secret_access_key, bucket, session=None, clock=None):
+    def __init__(self, account_id, access_key_id, secret_access_key, bucket, session=None, clock=None, keys=KEY):
         if not re.fullmatch(r'[0-9a-f]{32}', account_id or '') or not access_key_id or not secret_access_key:
             raise ValueError('R2 credentials are incomplete')
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', bucket or ''):
@@ -51,6 +53,7 @@ class R2Store:
         self._secret = secret_access_key
         self._session = session or requests.Session()
         self._clock = clock or (lambda: dt.datetime.now(dt.timezone.utc))
+        self._keys = keys
 
     @classmethod
     def from_environment(cls):
@@ -58,7 +61,7 @@ class R2Store:
                    os.getenv('LANDING_R2_SECRET_ACCESS_KEY', '').strip(), os.getenv('LANDING_R2_BUCKET', 'picket-landing').strip())
 
     def _headers(self, method, key, extra):
-        if not KEY.match(key):
+        if not self._keys.match(key):
             raise ValueError('Unexpected R2 key')
         now = self._clock()
         path = '/' + self.bucket + '/' + urllib.parse.quote(key, safe='/')
@@ -104,3 +107,9 @@ class R2Store:
         response = self._send('PUT', key, extra, data=body, timeout=600)
         if response.status_code != 200:
             raise R2Error(f'PUT {response.status_code}')
+
+    def delete(self, key):
+        """Deleting a missing object is not an error (S3 answers 204 either way)."""
+        response = self._send('DELETE', key)
+        if response.status_code not in (200, 204, 404):
+            raise R2Error(f'DELETE {response.status_code}')

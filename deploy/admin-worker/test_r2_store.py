@@ -2,7 +2,7 @@ import datetime as dt
 import io
 import unittest
 
-from r2_store import R2Error, R2Store, sigv4_authorization
+from r2_store import BACKUP_KEY, R2Error, R2Store, sigv4_authorization
 
 
 class FakeResponse:
@@ -81,6 +81,19 @@ class StoreTests(unittest.TestCase):
             r2.head('../secrets.txt')
         with self.assertRaises(ValueError):
             R2Store('nope', 'a', 'b', 'picket-landing')
+
+    def test_backup_bucket_only_accepts_backup_keys_and_deletes(self):
+        session = FakeSession(FakeResponse(204), FakeResponse(404), FakeResponse(403))
+        r2 = R2Store('0' * 32, 'AKID', 'secret', 'picket-db-backups', session=session, clock=lambda: NOW, keys=BACKUP_KEY)
+        r2.delete('db/picket-db-20261207T200005Z.dump.age')
+        r2.delete('db/picket-db-20261207T200005Z.dump.age')
+        self.assertEqual(session.calls[0]['method'], 'DELETE')
+        self.assertTrue(session.calls[0]['url'].endswith('/picket-db-backups/db/picket-db-20261207T200005Z.dump.age'))
+        with self.assertRaises(R2Error):
+            r2.delete('db/picket-db-20261207T200005Z.dump.age')
+        for key in ['release.json', 'downloads/a.apk', 'db/../release.json']:
+            with self.assertRaises(ValueError):
+                r2.head(key)
 
 
 if __name__ == '__main__':

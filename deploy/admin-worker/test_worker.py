@@ -73,16 +73,16 @@ class WorkerDownloadTests(unittest.TestCase):
         failure.assert_called_once_with('apk_access', 'Cloudflare download analytics unavailable')
 
 
-class BackupSourceTests(unittest.TestCase):
-    def test_config_and_manifest_are_not_database_backups(self):
-        from metrics import newest_database_backup
-        with tempfile.TemporaryDirectory() as directory:
-            root=Path(directory)
-            (root/'compose.production.yml').write_text('config')
-            (root/'backup-manifest.json').write_text('{}')
-            self.assertIsNone(newest_database_backup(root))
-            (root/'database.sql.gz').write_bytes(b'qa')
-            self.assertIsNotNone(newest_database_backup(root))
+class BackupHealthTests(unittest.TestCase):
+    NOW = worker.dt.datetime(2026, 12, 7, 12, 0, tzinfo=worker.dt.timezone.utc)
+
+    def test_backup_health_comes_from_the_run_history(self):
+        sample = worker.backup_sample
+        self.assertEqual(sample({'backupEnabled': False}, self.NOW)['status'], 'unknown')
+        self.assertEqual(sample({'backupEnabled': True, 'lastBackupAt': None}, self.NOW)['status'], 'degraded')
+        fresh = sample({'backupEnabled': True, 'lastBackupAt': '2026-12-07T03:00:00+00:00'}, self.NOW)
+        self.assertEqual((fresh['status'], fresh['message']), ('ok', 'Last encrypted database backup 9 h ago'))
+        self.assertEqual(sample({'backupEnabled': True, 'lastBackupAt': '2026-12-05T23:00:00Z'}, self.NOW)['status'], 'degraded')
 
 
 class PaymentReconciliationTests(unittest.TestCase):
@@ -171,14 +171,14 @@ class ReleaseReadbackTests(unittest.TestCase):
 
 class ScheduleTests(unittest.TestCase):
     def test_landing_claims_every_10_seconds_without_more_ingestion(self):
-        schedule = worker.Schedule(300, 60, 10, now=0)
-        runs = {'cycle': 0, 'payos': 0, 'landing': 0}
+        schedule = worker.Schedule(300, 60, 10, 60, now=0)
+        runs = {'cycle': 0, 'payos': 0, 'landing': 0, 'backup': 0}
         now = 0.0
         while now < 600:
             for task in schedule.take(now):
                 runs[task] += 1
             now += schedule.sleep_for(now)
-        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60})
+        self.assertEqual(runs, {'cycle': 2, 'payos': 10, 'landing': 60, 'backup': 10})
         self.assertEqual(worker.Schedule(300, 60, 10).sleep_for(0), 1.0)
 
 

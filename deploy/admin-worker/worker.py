@@ -13,8 +13,9 @@ import urllib.parse
 import urllib.request
 import socket
 import ssl
+import db_backup
 import landing_publish
-from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip, newest_database_backup
+from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip
 
 STATE = Path(os.getenv('ADMIN_WORKER_STATE', '/state/state.json'))
 
@@ -70,12 +71,7 @@ def health():
         samples.append({'component': 'worker_memory', 'status': 'degraded' if used/limit > .9 else 'ok', 'message': f'Worker container memory used {round(100*used/limit)}%'})
     except (OSError, ValueError):
         samples.append({'component': 'worker_memory', 'status': 'unknown', 'message': 'Cgroup memory source unavailable'})
-    backup_dir = Path('/backups')
-    newest = newest_database_backup(backup_dir)
-    if newest is not None:
-        samples.append({'component': 'backup', 'status': 'ok' if time.time()-newest < 172800 else 'degraded', 'message': 'File freshness only; restore acceptance is separate'})
-    else:
-        samples.append({'component': 'backup', 'status': 'unknown', 'message': 'Backup metadata source not configured'})
+    samples.append(backup_sample(config))
     try:
         base = os.environ['SUPABASE_URL'].rstrip('/')
         secret = os.environ['SUPABASE_SECRET_KEY']
@@ -99,6 +95,19 @@ def health():
     else:
         samples.append({'component': 'smtp_transport', 'status': 'unknown', 'message': 'SMTP transport probe not enabled'})
     ingest('health', samples)
+
+
+def backup_sample(config, now=None):
+    """Backup health from the run history: ok within 36 hours of the last successful run."""
+    if not config.get('backupEnabled'):
+        return {'component': 'backup', 'status': 'unknown', 'message': 'Scheduled database backup is off'}
+    last = config.get('lastBackupAt')
+    if not last:
+        return {'component': 'backup', 'status': 'degraded', 'message': 'No successful database backup yet'}
+    age = (now or dt.datetime.now(dt.timezone.utc)) - dt.datetime.fromisoformat(str(last).replace('Z', '+00:00'))
+    hours = max(0, round(age.total_seconds() / 3600))
+    return {'component': 'backup', 'status': 'ok' if age < dt.timedelta(hours=36) else 'degraded',
+            'message': f'Last encrypted database backup {hours} h ago'}
 
 
 REPORTS_BUCKET = re.compile(r'pubsite_prod_(rev_)?[a-z0-9_]{6,80}')
@@ -409,18 +418,26 @@ def landing_tick():
         print('Landing APK job unavailable; it will be retried', flush=True)
 
 
-class Schedule:
-    """Due times for the three loops sharing one process: the ingestion cycle (default 300 s),
-    PayOS reconciliation (60 s) and the cheap landing-job claim (10 s, so an admin upload or
-    Phát hành starts within seconds). Only the landing claim runs more often than before."""
+def backup_tick():
+    """Scheduled or admin-requested database backups; a failed run is reported, never raised."""
+    try:
+        db_backup.run_jobs(call_rpc)
+    except Exception:
+        print('Database backup claim unavailable; it will be retried', flush=True)
 
-    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, now=0.0):
-        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds}
+
+class Schedule:
+    """Due times for the loops sharing one process: the ingestion cycle (default 300 s),
+    PayOS reconciliation (60 s), the cheap landing-job claim (10 s, so an admin upload or
+    Phát hành starts within seconds) and the database-backup claim (60 s)."""
+
+    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, now=0.0):
+        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds, 'backup': backup_seconds}
         self.due = {name: now for name in self.periods}
 
     def take(self, now):
         """Names due at `now` (in a stable order); their next due time is scheduled."""
-        ready = [name for name in ('payos', 'landing', 'cycle') if now >= self.due[name]]
+        ready = [name for name in ('payos', 'landing', 'backup', 'cycle') if now >= self.due[name]]
         for name in ready:
             self.due[name] = now + self.periods[name]
         return ready
@@ -432,7 +449,8 @@ class Schedule:
 if __name__ == '__main__':
     schedule = Schedule(max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300'))),
                         max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60'))),
-                        max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))), time.monotonic())
+                        max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))),
+                        max(30, int(os.getenv('DB_BACKUP_POLL_INTERVAL', '60'))), time.monotonic())
     landing_publish.clean_scratch()
     while True:
         for task in schedule.take(time.monotonic()):
@@ -440,6 +458,8 @@ if __name__ == '__main__':
                 payos_tick()
             elif task == 'landing':
                 landing_tick()
+            elif task == 'backup':
+                backup_tick()
             else:
                 try:
                     cycle()

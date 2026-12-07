@@ -212,6 +212,46 @@ luật WAF "managed challenge for page visits" để Google Play (user agent
 `GooglePlayConsole`) đọc được URL chính sách và URL xoá tài khoản; không bật lại
 bước xác minh cho ba trang này.
 
+### Sao lưu cơ sở dữ liệu
+
+Từ 07/12/2026 `admin-worker` sao lưu DB Supabase (migration
+`20261207004605_database_backups`). Chủ sở hữu (hoặc người có quyền `backup.manage`, kèm
+MFA) cấu hình ở **Cấu hình › Sao lưu cơ sở dữ liệu**: bật/tắt lịch hằng ngày, giờ chạy
+(giờ Việt Nam), số bản giữ trên VPS (1–30), bật bản sao R2 và số bản giữ trên R2
+(1–365), nút **Sao lưu ngay** (tối đa 6 lần/24 giờ). Mỗi phút worker kiểm tra lịch:
+
+1. `pg_dump --format=custom` các schema `public, picket_private, auth, storage,
+   supabase_migrations, cron` qua **Session pooler** của Supabase (IPv4, cổng 5432).
+   Không gồm `realtime`, `vault` và tệp trong Storage (ảnh hoá đơn…).
+2. `pg_restore --list` kiểm tra bản dump; không có dữ liệu bảng nào là lỗi.
+3. Mã hoá bằng `age` tới khoá công khai của chủ sở hữu, lưu
+   `deploy/backups/database/picket-db-<UTC>.dump.age` (thư mục của uid 10001). Bản dump
+   chưa mã hoá chỉ nằm trong volume scratch trong lúc chạy rồi bị xoá.
+4. Nếu bật R2: tải lên bucket riêng tư `picket-db-backups` (khoá `db/<tên file>`, metadata
+   `sha256`); chỉ khi tải lên thành công mới xoá bản R2 cũ vượt số bản giữ.
+5. Báo kết quả về `backup_runs`; mục sức khoẻ **backup** là "ok" khi bản thành công gần
+   nhất chưa quá 36 giờ.
+
+Biến trong `deploy/.env.production` (do chủ sở hữu tự nhập, không dán vào chat):
+
+```bash
+DB_BACKUP_DATABASE_URL=postgresql://postgres.<ref>:<mật khẩu DB>@aws-...pooler.supabase.com:5432/postgres
+DB_BACKUP_AGE_RECIPIENT=age1...         # khoá CÔNG KHAI; khoá bí mật giữ ngoài VPS
+DB_BACKUP_R2_ACCESS_KEY_ID=...          # R2 token: Object Read & Write, chỉ bucket picket-db-backups
+DB_BACKUP_R2_SECRET_ACCESS_KEY=...
+```
+
+Khoá bí mật age **không bao giờ** đặt trên VPS. Mất khoá bí mật thì mọi bản sao lưu
+đều vô dụng; hãy cất nó ở trình quản lý mật khẩu và một nơi offline.
+
+Khôi phục (làm thủ công, trên máy có khoá bí mật; thử trước vào DB trống):
+
+```bash
+age --decrypt -i picket-db-backup.key -o picket.dump picket-db-<UTC>.dump.age
+pg_restore --list picket.dump | head            # xem nội dung
+pg_restore --no-owner --no-privileges --dbname "<chuỗi kết nối DB đích>" picket.dump
+```
+
 ### Triển khai bằng image từ GHCR
 
 Workflow `Publish production images` chạy thủ công hoặc khi push tag `v*` và

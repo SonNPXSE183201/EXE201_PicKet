@@ -212,13 +212,22 @@ services:
       # APK download counts from the landing Worker (Analytics Engine, Account Analytics: Read).
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
       CLOUDFLARE_ANALYTICS_TOKEN: ${CLOUDFLARE_ANALYTICS_TOKEN:-}
+      # Database backups, scheduled from the admin portal: pg_dump over the Supabase session
+      # pooler (IPv4), encrypted with age to the owner's public key, kept in deploy/backups and
+      # optionally copied to the private R2 bucket below (token limited to that bucket).
+      DB_BACKUP_DATABASE_URL: ${DB_BACKUP_DATABASE_URL:-}
+      DB_BACKUP_AGE_RECIPIENT: ${DB_BACKUP_AGE_RECIPIENT:-}
+      DB_BACKUP_R2_ACCESS_KEY_ID: ${DB_BACKUP_R2_ACCESS_KEY_ID:-}
+      DB_BACKUP_R2_SECRET_ACCESS_KEY: ${DB_BACKUP_R2_SECRET_ACCESS_KEY:-}
+      DB_BACKUP_R2_BUCKET: ${DB_BACKUP_R2_BUCKET:-picket-db-backups}
     volumes:
       - caddy_logs:/logs:ro
       - admin_worker_state:/state
       # APK scratch space for verification; never the 16 MB /tmp tmpfs.
       - admin_worker_scratch:/scratch
       - ./deploy/secrets:/run/secrets:ro
-      - ./deploy/backups:/backups:ro
+      # Encrypted database backups only (owned by uid 10001); deploy-time copies stay out of reach.
+      - ./deploy/backups/database:/backups
     networks: [edge, backend]
     read_only: true
     tmpfs:

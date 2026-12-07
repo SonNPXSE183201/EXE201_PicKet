@@ -7,11 +7,6 @@ from decimal import Decimal, InvalidOperation
 import zipfile
 
 
-def newest_database_backup(directory):
-    """Only database dump formats count; config files must not imply backup health."""
-    files = [p for p in directory.rglob('*') if p.is_file() and p.name.lower().endswith(('.dump', '.backup', '.sql', '.sql.gz'))] if directory.exists() else []
-    return max((p.stat().st_mtime for p in files), default=None)
-
 PLAY_METRICS = ('Daily Device Installs', 'Daily Device Uninstalls', 'Daily Device Upgrades', 'Daily User Installs', 'Daily User Uninstalls', 'Current User Installs', 'Total User Installs', 'Installs on Active Devices',
                 'Active Device Installs', 'Install events', 'Update events', 'Uninstall events')
 PLAY_KEYS = ('Date', 'Package Name', 'Country') + PLAY_METRICS
