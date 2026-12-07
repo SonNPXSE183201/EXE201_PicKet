@@ -154,6 +154,88 @@ void main() {
     });
   });
 
+  group('parseGeminiPricing', () {
+    const page = r'''
+*[`gemini-3.5-flash-lite`](/docs/models/gemini-3.5-flash-lite)*
+{% tabs %} {% tab title="Standard" %} {% table %}
+* Feature
+* Free Tier
+* Paid Tier, per 1M tokens in USD
+---
+* Input price
+* Free of charge
+* $0.30 (text / image / video / audio)
+---
+* Output price (including thinking tokens)
+* Free of charge
+* $2.50
+---
+{% /table %} {% /tab %} {% tab title="Batch" %}
+* Input price
+* Free of charge
+* $0.15
+{% /tab %}
+*[`gemini-3.8-flash`](/docs/models/gemini-3.8-flash)*
+{% tab title="Standard" %}
+* Input price
+* Not available
+* $0.75 through December 31, 2026.
+  $1.50 starting January 1, 2027.
+---
+* Output price
+* Not available
+* $3.75 through December 31, 2026.
+---
+*[`gemini-embedding-001`](/docs/models/gemini-embedding-001)*
+* Input price
+* Free of charge
+* $0.15
+''';
+
+    test('reads the paid Standard input and output price per 1M tokens', () {
+      final prices = parseGeminiPricing(page);
+      expect(prices['gemini-3.5-flash-lite']!.input, 0.30);
+      expect(prices['gemini-3.5-flash-lite']!.output, 2.50);
+      expect(prices['gemini-3.5-flash-lite']!.note, isNull);
+      expect(prices['gemini-3.8-flash']!.input, 0.75);
+      expect(prices['gemini-3.8-flash']!.note, contains('January 1, 2027'));
+      expect(prices.containsKey('gemini-embedding-001'), isFalse);
+    });
+
+    test('a versioned model id uses the longest matching priced id', () {
+      final prices = parseGeminiPricing(page);
+      expect(
+        priceForModel(prices, 'gemini-3.5-flash-lite-preview-09-2026')!.input,
+        0.30,
+      );
+      expect(priceForModel(prices, 'gemini-9-ultra'), isNull);
+    });
+  });
+
+  test('only usable models are offered, cheapest first, with prices', () {
+    final rows = availableModelsWithPrices(
+      [
+        {'id': 'gemini-3.5-flash-lite', 'displayName': 'Gemini 3.5 Flash-Lite'},
+        {'id': 'gemini-2.5-flash-lite', 'displayName': 'Gemini 2.5 Flash-Lite'},
+        {'id': 'gemini-3.1-flash-lite', 'displayName': 'Gemini 3.1 Flash-Lite'},
+        {'id': 'gemini-4-new', 'displayName': 'Gemini 4 New'},
+      ],
+      {'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-new'},
+      {
+        'gemini-3.5-flash-lite': const GeminiPrice(0.3, 2.5, null),
+        'gemini-3.1-flash-lite': const GeminiPrice(0.25, 1.5, null),
+        'gemini-2.5-flash-lite': const GeminiPrice(0.1, 0.4, null),
+      },
+    );
+    expect(rows.map((r) => r['id']), [
+      'gemini-3.1-flash-lite',
+      'gemini-3.5-flash-lite',
+      'gemini-4-new',
+    ]);
+    expect(rows.first['outputPerMillion'], 1.5);
+    expect(rows.last.containsKey('inputPerMillion'), isFalse);
+  });
+
   test('history page arguments are clamped like the verification card', () {
     expect(aiSettingsHistoryArguments({}), {
       'p_history_page': 0,

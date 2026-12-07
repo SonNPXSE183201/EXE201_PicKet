@@ -8,8 +8,8 @@ import 'package:picket_api/src/authenticated_route.dart';
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// Gemini key and model for the AI workers. GET returns metadata only (last
-/// four characters, model, paged history) plus the Gemini models Google lists
-/// for the stored key right now. POST rotates the key and/or changes the
+/// four characters, model, paged history) plus the Gemini models the stored
+/// key can call right now, with Google's current paid prices. POST rotates the key and/or changes the
 /// model; every save first generates a few tokens with the key (new or stored)
 /// and the model, so retired models and bad keys are refused before saving.
 /// Permission (ai.keys.manage), MFA, revision check and audit are enforced by
@@ -34,7 +34,18 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
         String? modelsError;
         try {
           final key = await admin.storedGeminiKey();
-          if (key != null) models = await listGeminiModels(client, key);
+          if (key != null) {
+            final listed = await listGeminiModels(client, key);
+            final results = await Future.wait([
+              usableGeminiModels(client, key, listed.map((m) => m['id']!)),
+              fetchGeminiPricing(client),
+            ]);
+            models = availableModelsWithPrices(
+              listed,
+              results[0] as Set<String>,
+              results[1] as Map<String, GeminiPrice>,
+            );
+          }
         } on GatewayException {
           modelsError = 'unavailable';
         } on ApiConfigException {

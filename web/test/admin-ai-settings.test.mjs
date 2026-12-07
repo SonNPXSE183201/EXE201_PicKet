@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {aiModelOptions, aiSettingsSummary, canManageAiKeys, parseAiSettingsForm} from '../src/features/admin/ai-settings-form.ts';
+import {aiModelOptions, aiModelPrice, aiSettingsSummary, canManageAiKeys, parseAiSettingsForm} from '../src/features/admin/ai-settings-form.ts';
 
 const form = (fields) => {
   const data = new FormData();
@@ -45,4 +45,9 @@ test('model options come from Google and always include the saved model', () => 
 test('history summary shows the model and last four characters only', () => {
   assert.equal(aiSettingsSummary({model: 'gemini-3.1-flash-lite', keyHint: 'WXYZ', keyRotated: true}), 'gemini-3.1-flash-lite · khoá …WXYZ (đã xoay)');
   assert.equal(aiSettingsSummary({model: 'gemini-3.5-flash-lite', keyHint: null}), 'gemini-3.5-flash-lite · chưa có khoá');
+});
+
+test('model prices read as USD per 1M tokens, or say Google has none', () => {
+  assert.equal(aiModelPrice({id: 'gemini-3.5-flash-lite', displayName: 'x', inputPerMillion: 0.3, outputPerMillion: 2.5}), '$0,30 vào · $2,50 ra / 1M token');
+  assert.equal(aiModelPrice({id: 'gemini-4-new', displayName: 'x'}), 'Chưa có giá trên trang Google');
 });

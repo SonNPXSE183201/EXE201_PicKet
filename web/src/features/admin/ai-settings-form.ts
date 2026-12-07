@@ -10,7 +10,15 @@ export function canManageAiKeys(role: string | null, permissions?: readonly stri
 export const AI_MODEL_PATTERN = /^gemini-[a-z0-9][a-z0-9.-]{2,60}$/;
 export const AI_PRICING_URL = "https://ai.google.dev/gemini-api/docs/pricing";
 
-export type AiModelOption = { id: string; displayName: string };
+/** A model the stored key can call now, with Google's paid price per 1M tokens when published. */
+export type AiModelOption = { id: string; displayName: string; inputPerMillion?: number; outputPerMillion?: number; priceNote?: string };
+
+const usd = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+export function aiModelPrice(model: AiModelOption) {
+  if (typeof model.inputPerMillion !== "number" || typeof model.outputPerMillion !== "number") return "Chưa có giá trên trang Google";
+  return `$${usd.format(model.inputPerMillion)} vào · $${usd.format(model.outputPerMillion)} ra / 1M token`;
+}
 
 /** Google's current list; the saved model stays selectable even if Google stopped listing it. */
 export function aiModelOptions(live: readonly AiModelOption[] | undefined, current: string): AiModelOption[] {

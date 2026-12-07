@@ -187,3 +187,178 @@ Future<void> verifyGeminiKey(
     'Gemini check unavailable',
   );
 }
+
+/// Paid Standard-tier price per 1M tokens in USD, read from Google's pricing
+/// page. [note] keeps the wording when the price is tiered or dated.
+class GeminiPrice {
+  const GeminiPrice(this.input, this.output, this.note);
+  final double input;
+  final double output;
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'inputPerMillion': input,
+    'outputPerMillion': output,
+    if (note != null) 'priceNote': note,
+  };
+}
+
+const geminiPricingUrl = 'https://ai.google.dev/gemini-api/docs/pricing';
+final _pricedModel = RegExp(r'\*\[`(gemini-[a-z0-9.-]+)`\]\(/docs/models/');
+final _usd = RegExp(r'\$([0-9]+(?:\.[0-9]+)?)');
+final _conditional = RegExp('(through|starting|prompts|until|after)');
+
+String _unescape(String html) => html
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+
+String _clean(String cell) => cell
+    .replaceAll(RegExp('{%[^%]*%}'), '')
+    .replaceAll(r'\', '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// The paid-tier cell of a price row (`* label * free * paid ---`).
+({double amount, String text})? _paidCell(String section, String label) {
+  final start = section.indexOf(label);
+  if (start < 0) return null;
+  final row = section
+      .substring(start, (start + 500).clamp(0, section.length))
+      .split('---')
+      .first;
+  final cells = row.split('* ');
+  final paid = _clean(cells.last);
+  final amount = _usd.firstMatch(paid);
+  if (amount == null) return null;
+  return (amount: double.parse(amount.group(1)!), text: paid);
+}
+
+/// Reads Google's pricing page source (markdoc in the HTML). Models without
+/// both an input and an output price (embeddings) are left out.
+Map<String, GeminiPrice> parseGeminiPricing(String page) {
+  final text = _unescape(page);
+  final heads = _pricedModel.allMatches(text).toList();
+  final prices = <String, GeminiPrice>{};
+  for (var i = 0; i < heads.length; i++) {
+    final end = i + 1 < heads.length ? heads[i + 1].start : text.length;
+    final standard = text
+        .substring(heads[i].end, end)
+        .split('{% tab title="Batch"')
+        .first;
+    final input = _paidCell(standard, 'Input price');
+    final output = _paidCell(standard, 'Output price');
+    if (input == null || output == null) continue;
+    final notes = [
+      if (_conditional.hasMatch(input.text)) 'Vào: ${input.text}',
+      if (_conditional.hasMatch(output.text)) 'Ra: ${output.text}',
+    ];
+    prices.putIfAbsent(
+      heads[i].group(1)!,
+      () => GeminiPrice(
+        input.amount,
+        output.amount,
+        notes.isEmpty ? null : notes.join(' · '),
+      ),
+    );
+  }
+  return prices;
+}
+
+/// Exact id, else the longest priced id the model id extends
+/// (`gemini-3.5-flash-lite-preview-09-2026` → `gemini-3.5-flash-lite`).
+GeminiPrice? priceForModel(Map<String, GeminiPrice> prices, String id) {
+  final exact = prices[id];
+  if (exact != null) return exact;
+  String? best;
+  for (final key in prices.keys) {
+    if (id.startsWith('$key-') && (best == null || key.length > best.length)) {
+      best = key;
+    }
+  }
+  return best == null ? null : prices[best];
+}
+
+const _cacheFor = Duration(hours: 6);
+Map<String, GeminiPrice> _pricing = const {};
+DateTime? _pricingAt;
+
+/// Google's current prices, cached for six hours; stale or empty on failure.
+Future<Map<String, GeminiPrice>> fetchGeminiPricing(http.Client client) async {
+  final at = _pricingAt;
+  if (at != null && DateTime.now().difference(at) < _cacheFor) return _pricing;
+  try {
+    final response = await client
+        .get(
+          Uri.parse('$geminiPricingUrl?hl=en'),
+          headers: {'user-agent': 'Mozilla/5.0 (PicKet admin)'},
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == HttpStatus.ok) {
+      final parsed = parseGeminiPricing(response.body);
+      if (parsed.isNotEmpty) {
+        _pricing = parsed;
+        _pricingAt = DateTime.now();
+      }
+    }
+  } on Object {
+    // Keep the last prices; the card links to Google's page either way.
+  }
+  return _pricing;
+}
+
+final _usable = <String, ({bool ok, DateTime at})>{};
+
+/// Which of [ids] the key can really generate with (Google lists some retired
+/// models). Each model costs a ~6 token call, cached for six hours per key.
+Future<Set<String>> usableGeminiModels(
+  http.Client client,
+  String key,
+  Iterable<String> ids,
+) async {
+  final now = DateTime.now();
+  final results = await Future.wait(
+    ids.map((id) async {
+      final cacheKey = '${key.hashCode}:$id';
+      final cached = _usable[cacheKey];
+      if (cached != null && now.difference(cached.at) < _cacheFor) {
+        return cached.ok ? id : null;
+      }
+      try {
+        await verifyGeminiKey(client, key, id);
+        _usable[cacheKey] = (ok: true, at: now);
+        return id;
+      } on GatewayException catch (error) {
+        // 503 (outage, rate limit) is not cached: try again next time.
+        if (error.statusCode == 422) _usable[cacheKey] = (ok: false, at: now);
+        return null;
+      }
+    }),
+  );
+  return results.whereType<String>().toSet();
+}
+
+/// Models the key can call, each with its price when Google publishes one,
+/// cheapest input price first (unpriced last).
+List<Map<String, Object?>> availableModelsWithPrices(
+  List<Map<String, String>> listed,
+  Set<String> usable,
+  Map<String, GeminiPrice> prices,
+) {
+  final rows = [
+    for (final model in listed)
+      if (usable.contains(model['id']))
+        {...model, ...?priceForModel(prices, model['id']!)?.toJson()},
+  ];
+  double rank(Map<String, Object?> row) =>
+      (row['inputPerMillion'] as double?) ?? double.infinity;
+  rows.sort((a, b) {
+    final byPrice = rank(a).compareTo(rank(b));
+    return byPrice != 0
+        ? byPrice
+        : (a['id']! as String).compareTo(b['id']! as String);
+  });
+  return rows;
+}
