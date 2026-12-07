@@ -217,7 +217,7 @@ function createMockApiClient(): PicketApiClient {
     async adminAiSettings() {
       return {
         settings: { provider: "gemini", model: "gemini-3.5-flash-lite", hasKey: true, keyHint: "x7Qa", rotatedAt: mockAgo(24), revision: 2, updatedAt: mockAgo(24) },
-        models: ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],
+        models: ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],
         history: [{ before: { model: "gemini-3.5-flash-lite", keyHint: null }, after: { model: "gemini-3.5-flash-lite", keyHint: "x7Qa", keyRotated: true }, reason: "Chuyển sang khoá trả phí", createdAt: mockAgo(24) }],
       };
     },

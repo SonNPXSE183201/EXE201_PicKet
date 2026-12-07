@@ -5,9 +5,8 @@ export function canManageAiKeys(role: string | null, permissions?: readonly stri
   return permissions ? permissions.includes(AI_KEYS_PERMISSION) : role === "owner";
 }
 
-/** Same list as ai_provider_settings_save. Prices change, so the card links to Google's page instead of copying them. */
+/** Same list as ai_provider_settings_save (2.5 Flash-Lite left: Google returns 404 to new users). Prices change, so the card links to Google's page instead of copying them. */
 export const AI_MODELS = [
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
   { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
   { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
 ] as const;

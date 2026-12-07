@@ -13,12 +13,12 @@ void main() {
   group('parseAiSettingsCommand', () {
     test('model-only change has no key', () {
       final command = parseAiSettingsCommand({
-        'model': 'gemini-2.5-flash-lite',
+        'model': 'gemini-3.1-flash-lite',
         'revision': 3,
         'reason': '  Cheaper model  ',
       });
       expect(command.rpcArguments, {
-        'p_model': 'gemini-2.5-flash-lite',
+        'p_model': 'gemini-3.1-flash-lite',
         'p_key': null,
         'p_revision': 3,
         'p_reason': 'Cheaper model',
@@ -37,7 +37,7 @@ void main() {
 
     test('newer Google keys with dots are accepted', () {
       final command = parseAiSettingsCommand({
-        'model': 'gemini-2.5-flash-lite',
+        'model': 'gemini-3.1-flash-lite',
         'key': 'AQ.TestDottedKey0123456789abcdef_x-Y.Z9',
         'revision': 1,
         'reason': 'Dotted key format',
@@ -56,6 +56,7 @@ void main() {
         for (final bad in <Map<String, Object?>>[
           {...base, 'provider': 'openai'},
           {...base, 'model': 'gemini-3.8-flash'},
+          {...base, 'model': 'gemini-2.5-flash-lite'},
           {...base, 'key': 'short'},
           {...base, 'key': 'AIza key with spaces 0123456789abcdef'},
           {...base, 'key': 42},
@@ -76,19 +77,23 @@ void main() {
             return http.Response('{}', status);
           }),
           _key,
-          'gemini-2.5-flash-lite',
+          'gemini-3.1-flash-lite',
         );
 
-    test('sends the key as a header to the model endpoint', () async {
+    test('generates a tiny reply with the key in a header', () async {
       await run(
         200,
         inspect: (request) {
+          expect(request.method, 'POST');
           expect(
             request.url.toString(),
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite',
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
           );
           expect(request.headers['x-goog-api-key'], _key);
           expect(request.url.query, isEmpty);
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final config = body['generationConfig'] as Map<String, dynamic>;
+          expect(config['maxOutputTokens'], lessThanOrEqualTo(16));
         },
       );
     });
@@ -137,7 +142,7 @@ void main() {
       'token',
       'ai_provider_settings_save',
       parseAiSettingsCommand({
-        'model': 'gemini-2.5-flash-lite',
+        'model': 'gemini-3.1-flash-lite',
         'revision': 1,
         'reason': 'Cheaper model',
       }).rpcArguments,

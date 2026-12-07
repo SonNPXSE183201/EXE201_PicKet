@@ -29,7 +29,7 @@ select set_config('request.jwt.claims','{"aal":"aal2"}',true);
 set local role authenticated;
 do $$begin
  begin perform public.ai_provider_settings_get(); raise exception 'member read'; exception when insufficient_privilege then null; end;
- begin perform public.ai_provider_settings_save('gemini-2.5-flash-lite',null,1,'Cheaper model'); raise exception 'member write'; exception when insufficient_privilege then null; end;
+ begin perform public.ai_provider_settings_save('gemini-3.1-flash-lite',null,1,'Cheaper model'); raise exception 'member write'; exception when insufficient_privilege then null; end;
  begin perform public.ai_provider_runtime('gemini'); raise exception 'member runtime'; exception when insufficient_privilege then null; end;
 end$$;
 reset role;
@@ -48,7 +48,7 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 set local role authenticated;
 do $$declare v jsonb;begin
  v:=public.ai_provider_settings_get();
- if (v->'settings'->>'hasKey')::boolean or jsonb_array_length(v->'models')<>3 then raise exception 'get %',v;end if;
+ if (v->'settings'->>'hasKey')::boolean or jsonb_array_length(v->'models')<>2 or v->'models' ? 'gemini-2.5-flash-lite' then raise exception 'get %',v;end if;
  begin perform public.ai_provider_settings_save('gemini-3.5-flash-lite','AIzaTestKeyValue0123456789abcdefWXYZ',1,'First key'); raise exception 'saved without MFA'; exception when insufficient_privilege then null; end;
 end$$;
 reset role;
@@ -56,16 +56,17 @@ select set_config('request.jwt.claims','{"aal":"aal2"}',true);
 set local role authenticated;
 do $$declare v jsonb;begin
  begin perform public.ai_provider_settings_save('gemini-3.8-flash',null,1,'Expensive model'); raise exception 'unsupported model'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_provider_settings_save('gemini-2.5-flash-lite',null,1,'Retired model'); raise exception 'retired model'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_provider_settings_save('gemini-3.5-flash-lite','short',1,'Bad key value'); raise exception 'short key'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_provider_settings_save('gemini-3.5-flash-lite','AIza key with spaces 0123456789abcdef',1,'Bad key value'); raise exception 'spaces key'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_provider_settings_save('gemini-3.5-flash-lite',null,1,'No change at all'); raise exception 'no-op save'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_provider_settings_save('gemini-3.5-flash-lite','AIzaTestKeyValue0123456789abcdefWXYZ',1,'no'); raise exception 'short reason'; exception when invalid_parameter_value then null; end;
  v:=public.ai_provider_settings_save('gemini-3.5-flash-lite','AIzaTestKeyValue0123456789abcdefWXYZ',1,'First key');
  if v->>'keyHint'<>'WXYZ' or (v->>'revision')::int<>2 or v ? 'key' then raise exception 'first save %',v;end if;
- begin perform public.ai_provider_settings_save('gemini-2.5-flash-lite',null,1,'Stale revision'); raise exception 'stale'; exception when sqlstate 'PT409' then null; end;
- v:=public.ai_provider_settings_save('gemini-2.5-flash-lite',null,2,'Cheaper model for OCR');
- if v->>'model'<>'gemini-2.5-flash-lite' or v->>'keyHint'<>'WXYZ' then raise exception 'model-only save %',v;end if;
- v:=public.ai_provider_settings_save('gemini-2.5-flash-lite','AIzaRotatedKey9876543210zyxwvutsABCD',3,'Rotate leaked key');
+ begin perform public.ai_provider_settings_save('gemini-3.1-flash-lite',null,1,'Stale revision'); raise exception 'stale'; exception when sqlstate 'PT409' then null; end;
+ v:=public.ai_provider_settings_save('gemini-3.1-flash-lite',null,2,'Cheaper model for OCR');
+ if v->>'model'<>'gemini-3.1-flash-lite' or v->>'keyHint'<>'WXYZ' then raise exception 'model-only save %',v;end if;
+ v:=public.ai_provider_settings_save('gemini-3.1-flash-lite','AIzaRotatedKey9876543210zyxwvutsABCD',3,'Rotate leaked key');
  if v->>'keyHint'<>'ABCD' then raise exception 'rotate %',v;end if;
  v:=public.ai_provider_settings_get();
  if jsonb_array_length(v->'history')<>3 or v::text like '%AIza%' then raise exception 'history leaks or missing %',v;end if;
@@ -80,7 +81,7 @@ end$$;
 set local role service_role;
 do $$declare r jsonb;begin
  r:=public.ai_provider_runtime('gemini');
- if r->>'key'<>'AIzaRotatedKey9876543210zyxwvutsABCD' or r->>'model'<>'gemini-2.5-flash-lite' or (r->>'revision')::int<>4 then raise exception 'runtime %',r;end if;
+ if r->>'key'<>'AIzaRotatedKey9876543210zyxwvutsABCD' or r->>'model'<>'gemini-3.1-flash-lite' or (r->>'revision')::int<>4 then raise exception 'runtime %',r;end if;
 end$$;
 reset role;
 
@@ -88,7 +89,7 @@ reset role;
 select set_config('request.jwt.claims','{"aal":"aal2"}',true);
 set local role authenticated;
 do $$declare v jsonb;begin
- v:=public.ai_provider_settings_save('gemini-2.5-flash-lite','AQ.TestDottedKey0123456789abcdef_x-Y.Z9',4,'Dotted key format');
+ v:=public.ai_provider_settings_save('gemini-3.1-flash-lite','AQ.TestDottedKey0123456789abcdef_x-Y.Z9',4,'Dotted key format');
  if v->>'keyHint'<>'Y.Z9' then raise exception 'dotted key %',v;end if;
 end$$;
 reset role;

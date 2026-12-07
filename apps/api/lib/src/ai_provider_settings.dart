@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:picket_api/src/supabase_gateway.dart';
 
 /// Models admins may pick; mirrors the check in ai_provider_settings_save.
+/// 2.5 Flash-Lite is left out: Google lists it but refuses generation (404)
+/// for new users.
 const aiProviderModels = {
-  'gemini-2.5-flash-lite',
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
 };
@@ -56,8 +58,10 @@ AiSettingsCommand parseAiSettingsCommand(Object? input) {
   );
 }
 
-/// Asks Google whether [key] may use [model] (a metadata read, not billed).
-/// Throws [GatewayException] 422 when Google refuses the key or the model.
+/// Asks Google to generate a few tokens with [key] and [model]. A metadata
+/// read is not enough: Google lists retired models but refuses to run them.
+/// Costs a fraction of a cent. Throws [GatewayException] 422 when Google
+/// refuses the key or the model.
 Future<void> verifyGeminiKey(
   http.Client client,
   String key,
@@ -66,14 +70,27 @@ Future<void> verifyGeminiKey(
   final http.Response response;
   try {
     response = await client
-        .get(
+        .post(
           Uri.https(
             'generativelanguage.googleapis.com',
-            '/v1beta/models/$model',
+            '/v1beta/models/$model:generateContent',
           ),
-          headers: {'x-goog-api-key': key},
+          headers: {'x-goog-api-key': key, 'content-type': 'application/json'},
+          body: jsonEncode({
+            'contents': [
+              {
+                'parts': [
+                  {'text': 'Reply with OK.'},
+                ],
+              },
+            ],
+            'generationConfig': {
+              'maxOutputTokens': 16,
+              'thinkingConfig': {'thinkingLevel': 'minimal'},
+            },
+          }),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 20));
   } on TimeoutException {
     throw const GatewayException(
       HttpStatus.serviceUnavailable,
