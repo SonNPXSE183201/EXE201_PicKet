@@ -47,6 +47,25 @@ class AdminService {
     };
   }
 
+  /// The Gemini key stored in Vault, or null when none is saved yet. Call only
+  /// after the caller passed ai_provider_settings_get (ai.keys.manage); the
+  /// key is used server-side to talk to Google and is never returned.
+  Future<String?> storedGeminiKey() async {
+    final response = await _client
+        .post(
+          config.supabaseUrl.resolve('/rest/v1/rpc/ai_provider_runtime'),
+          headers: _headers,
+          body: jsonEncode({'p_provider': 'gemini'}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 300) {
+      throw const GatewayException(502, 'AI settings unavailable.');
+    }
+    final value = jsonDecode(response.body);
+    final key = value is Map ? value['key'] : null;
+    return key is String && key.isNotEmpty ? key : null;
+  }
+
   /// Service-role auth helpers (phone lookup, rate limits, OTP challenges).
   Future<Object?> authRpc(String name, Map<String, dynamic> body) async {
     if (!{

@@ -55,8 +55,9 @@ void main() {
         };
         for (final bad in <Map<String, Object?>>[
           {...base, 'provider': 'openai'},
-          {...base, 'model': 'gemini-3.8-flash'},
-          {...base, 'model': 'gemini-2.5-flash-lite'},
+          {...base, 'model': 'gpt-4o'},
+          {...base, 'model': 'gemini-3.5 flash'},
+          {...base, 'model': 'models/gemini-3.5-flash-lite'},
           {...base, 'key': 'short'},
           {...base, 'key': 'AIza key with spaces 0123456789abcdef'},
           {...base, 'key': 42},
@@ -66,6 +67,105 @@ void main() {
           expect(() => parseAiSettingsCommand(bad), throwsFormatException);
         }
       },
+    );
+  });
+
+  test('any Gemini model id is accepted; Google decides on save', () {
+    final command = parseAiSettingsCommand({
+      'model': 'gemini-4.0-flash-lite-preview-01-2027',
+      'revision': 1,
+      'reason': 'Newer model',
+    });
+    expect(command.model, 'gemini-4.0-flash-lite-preview-01-2027');
+  });
+
+  group('listGeminiModels', () {
+    test('keeps text generation Gemini models, follows pages, sorts', () async {
+      final seen = <String>[];
+      final models = await listGeminiModels(
+        MockClient((request) async {
+          seen.add(request.url.toString());
+          expect(request.headers['x-goog-api-key'], _key);
+          if (request.url.queryParameters['pageToken'] == null) {
+            return http.Response(
+              jsonEncode({
+                'models': [
+                  {
+                    'name': 'models/gemini-3.5-flash-lite',
+                    'displayName': 'Gemini 3.5 Flash-Lite',
+                    'supportedGenerationMethods': ['generateContent'],
+                  },
+                  {
+                    'name': 'models/text-embedding-004',
+                    'supportedGenerationMethods': ['embedContent'],
+                  },
+                  {
+                    'name': 'models/gemini-3.5-flash-tts',
+                    'displayName': 'TTS',
+                    'supportedGenerationMethods': ['generateContent'],
+                  },
+                ],
+                'nextPageToken': 'p2',
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'models': [
+                {
+                  'name': 'models/gemini-3.1-flash-lite',
+                  'displayName': 'Gemini 3.1 Flash-Lite',
+                  'supportedGenerationMethods': [
+                    'generateContent',
+                    'countTokens',
+                  ],
+                },
+                {
+                  'name': 'models/gemini-embedding-001',
+                  'supportedGenerationMethods': ['embedContent'],
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+        _key,
+      );
+      expect(seen, hasLength(2));
+      expect(seen.first, contains('/v1beta/models?pageSize=1000'));
+      expect(models.map((m) => m['id']), [
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+      ]);
+      expect(models.first['displayName'], 'Gemini 3.5 Flash-Lite');
+    });
+
+    test('Google refusing the stored key is 503 for the list', () async {
+      await expectLater(
+        listGeminiModels(
+          MockClient((_) async => http.Response('{}', 403)),
+          _key,
+        ),
+        throwsA(
+          isA<GatewayException>().having((e) => e.statusCode, 'status', 503),
+        ),
+      );
+    });
+  });
+
+  test('history page arguments are clamped like the verification card', () {
+    expect(aiSettingsHistoryArguments({}), {
+      'p_history_page': 0,
+      'p_page_size': 5,
+    });
+    expect(
+      aiSettingsHistoryArguments({'historyPage': '2', 'pageSize': '500'}),
+      {'p_history_page': 2, 'p_page_size': 50},
+    );
+    expect(
+      aiSettingsHistoryArguments({'historyPage': '-3', 'pageSize': 'x'}),
+      {'p_history_page': 0, 'p_page_size': 5},
     );
   });
 

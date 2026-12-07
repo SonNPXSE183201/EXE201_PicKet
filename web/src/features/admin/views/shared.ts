@@ -8,6 +8,8 @@ export type Document = Record<string, unknown>;
 
 /** Settings-history rows per page on the verification card (`?vlog=` page). */
 export const VERIFICATION_LOG_PAGE_SIZE = 5;
+/** Change-history rows per page on the AI key card (`?ailog=` page). */
+export const AI_LOG_PAGE_SIZE = 5;
 
 export type VerificationSettingsView = {
   settings: { emailEnabled: boolean; smsEnabled: boolean; smsProvider: string; smsDailyLimit: number; revision: number; updatedAt: string };
