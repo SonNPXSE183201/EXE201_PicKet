@@ -2,6 +2,7 @@ import { ApiError } from "@picket/api-client";
 import { canManageForecast } from "../forecast-settings-form";
 import { canManageBackups } from "../backup-settings-form";
 import { requireApiSession } from "@/core/auth/require-api-session";
+import { canManageAiKeys } from "../ai-settings-form";
 import { adminSections, canManageSignupVerification, canViewAdminSection, type AdminSection } from "../admin-permissions";
 import { MfaPanel } from "./mfa-panel";
 import { PaymentAdmin } from "./payment-admin";
@@ -11,7 +12,7 @@ import { PromotionAdmin } from "./promotion-admin";
 import { AnnouncementAdmin } from "./announcement-admin";
 import { ReleaseAdmin } from "./release-admin";
 import { Banner, Button, EmptyState } from "../ui/paper";
-import { billingWindow, firstName, VERIFICATION_LOG_PAGE_SIZE, type Document, type Query, type VerificationSettingsView, type ViewProps } from "../views/shared";
+import { AI_LOG_PAGE_SIZE, billingWindow, firstName, VERIFICATION_LOG_PAGE_SIZE, type Document, type Query, type VerificationSettingsView, type ViewProps } from "../views/shared";
 import { renderSection } from "../views";
 
 /* Loads one admin section and renders it in the Paper design (Figma › Admin Web).
@@ -108,7 +109,17 @@ export async function AdminModule({ section, searchParams }: { section: AdminSec
       backups = undefined; // Older API/database: the card is simply not shown.
     }
   }
-  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, forecastSettings, backups, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
+  let aiSettings: ViewProps["aiSettings"];
+  if (section === "settings" && canManageAiKeys(role, permissions)) {
+    try {
+      const historyPage = Math.max(0, Math.floor(Number(query.ailog) || 0));
+      const loaded = await api.adminAiSettings<NonNullable<ViewProps["aiSettings"]>>(accessToken, { historyPage, pageSize: AI_LOG_PAGE_SIZE });
+      if (typeof loaded?.settings?.hasKey === "boolean") aiSettings = { ...loaded, models: Array.isArray(loaded.models) ? loaded.models : [], history: loaded.history ?? [] };
+    } catch {
+      aiSettings = undefined; // Older API/database: the card is simply not shown.
+    }
+  }
+  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, forecastSettings, backups, aiSettings, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
   return <>{notices}{renderSection(props)}</>;
 }
 

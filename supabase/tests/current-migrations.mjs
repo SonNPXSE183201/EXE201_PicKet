@@ -38,6 +38,7 @@ const suites = [
   "restore-round-trip",
   "pending-signup-cleanup",
   "database-backups",
+  "ai-provider-settings",
 ];
 
 // Keep the legacy contract checks on their original schema, then validate every

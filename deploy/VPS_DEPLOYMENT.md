@@ -1,6 +1,8 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
+**Deploy 07/12/2026 (`admin-ai-keys-202612071624-4ffa372d`):** thẻ **Khoá & model AI** (migration `20261207091246_ai_provider_settings`). `release.sh` build api/web/admin-worker; `ocr-provider`, `ocr-worker` và `learning-worker` được build lại từ cùng source, gắn tag `admin-ai-keys-202612071624-4ffa372d` (env thêm `PICKET_OCR_WORKER_IMAGE`; trước đó `ocr-worker` chạy image không tag từ 8 tuần trước). Env cũ ở `deploy/.env.production.bak-admin-ai-keys-202612071613-3e93dccf-rest`. Lần deploy đầu `admin-ai-keys-202612071613-3e93dccf` làm thẻ không hiện vì API trả 400 (`Invalid payment operation.`), đã sửa bằng release `admin-ai-keys-202612071624-4ffa372d`. Release `admin-ai-keys-202612071634-0d1c1dce` (migration `20261207093325_ai_provider_key_dots`) nhận khoá Google dạng mới `AQ.…` có dấu chấm và style lại thẻ.
+
 **Deploy 07/12/2026 (`perf-tuning-202612070756-6e220da5`):** Caddyfile thêm pool kết nối tới api/web (`caddy reload`); giới hạn caddy nâng lên 1 CPU / 256 MB bằng `docker update` (không khởi động lại; compose đã ghi cùng giá trị). `ocr-provider` build tay thành `picket-ocr-provider:perf-tuning-202612070756-6e220da5`, env thêm `PICKET_OCR_PROVIDER_IMAGE`; image cũ gắn tag `picket-ocr-provider:pre-perf-20261207`, env cũ ở `deploy/.env.production.bak-20261207-pre-ocr-perf`. Đo lại cùng ngày: 500 kết nối từ 310 lên 3924 req/s (p99 6,3 s → 291 ms), không còn 502; 10 ảnh OCR cùng lúc RAM đỉnh 1,91 GB (trước 3,36 GB), yêu cầu vượt hàng chờ nhận 429.
 
 **Deploy 07/12/2026 (`landing-worker-202612061902-28d65d10`):** api/web/admin-worker chuyển từ `main-202612041331-03afa638` (giữ để rollback) sang `landing-worker-202612061902-28d65d10`; Caddyfile mới bỏ khối landing và hai tên miền `sslip.io`, caddy đã được tạo lại theo compose mới. Landing chạy trên Cloudflare Worker + R2; 20 APK cũ (1.0.0 → 1.6.0) đã chép lên R2 để khôi phục. Sao lưu env trước deploy: `deploy/.env.production.bak-20261207-pre-landing-deploy`.
@@ -229,6 +231,8 @@ bằng trình duyệt đã đăng nhập.
 | 10 | Khoá R2 bị lộ | Dán Access Key/Secret vào chat | Nhập thẳng bằng `set_var`; đã lộ thì Roll token rồi nhập lại |
 | 11 | Lệnh kiểm tra `\r` in số lớn (ví dụ 406) dù file đúng LF | `$'\r'` bị hiểu sai trong một số phiên Git Bash nên `grep` khớp mọi dòng | Đếm bằng Python: `tar --force-local -xzOf src.tar.gz deploy/release.sh \| python -c "import sys;print(sys.stdin.buffer.read().count(b'\r'))"` (phải in 0) |
 | 12 | `git archive -o` không tạo file ở thư mục hiện tại | `git -C <repo>` đổi thư mục làm việc nên `-o` tương đối ghi vào repo | Dùng đường dẫn tuyệt đối cho `-o`, hoặc `cd` vào repo |
+| 13 | `source archive not found: src.tar.gz` ngay khi chạy `release.sh` | Tham số archive là đường dẫn tương đối, script không chạy trong `/tmp` | Truyền đường dẫn tuyệt đối `/tmp/src-…tar.gz` |
+| 14 | Thẻ admin mới không hiện, API log `400` với `durationMs: 0` | `SupabaseGateway.paymentRpc` chỉ chuyển các hàm trong allowlist; route mới quên thêm tên hàm | Thêm tên RPC vào allowlist trong `apps/api/lib/src/supabase_gateway.dart` và test gateway thật, không chỉ gateway giả |
 
 Hàm `set_var` (chạy trong phiên `sudo -s` trên VPS; ký tự nhập không hiện, giá trị
 không vào lịch sử shell):

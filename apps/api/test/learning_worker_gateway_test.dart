@@ -128,4 +128,41 @@ void main() {
       expect(error.toString(), isNot(contains('private-upstream-body')));
     }
   });
+
+  test(
+    'provider runtime returns the stored key or null for env fallback',
+    () async {
+      Future<({String key, String model})?> read(Object? body) =>
+          SupabaseLearningJobGateway(
+            LearningWorkerConfig.fromEnvironment(environment()),
+            MockClient((request) async {
+              expect(request.url.path, '/rest/v1/rpc/ai_provider_runtime');
+              expect(jsonDecode(request.body), {'p_provider': 'gemini'});
+              return http.Response(jsonEncode(body), 200);
+            }),
+          ).providerRuntime();
+      expect(
+        await read({
+          'model': 'gemini-2.5-flash-lite',
+          'key': 'rotated-key',
+          'revision': 2,
+        }),
+        (key: 'rotated-key', model: 'gemini-2.5-flash-lite'),
+      );
+      expect(
+        await read({'model': 'gemini-3.5-flash-lite', 'key': null}),
+        isNull,
+      );
+      for (final bad in [
+        {'model': 'gpt-4', 'key': 'k'},
+        {'model': 'gemini-2.5-flash-lite', 'key': ''},
+        {'model': 'gemini-2.5-flash-lite', 'key': 7},
+      ]) {
+        await expectLater(
+          read(bad),
+          throwsA(isA<LearningWorkerGatewayException>()),
+        );
+      }
+    },
+  );
 }

@@ -96,6 +96,7 @@ export type AdminVerificationSettings={settings:{emailEnabled:boolean;smsEnabled
 export type SmsOtpUsage={day:string;limit:number;counted:number;requested:number;verified:number;quotaReached:number;rateLimited:number;phoneTaken:number;smsDisabled:number};
 /** `allowed`: this caller (signed in, on an access plan) may see the forecast; `scenario`: their plan has the purchase scenario. Older API builds omit `allowed`/`signedIn`. */
 export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMonths:number;signedIn?:boolean;allowed?:boolean;scenario:boolean;revision:number};
+export type AdminAiSettings={settings:{provider:'gemini';model:string;hasKey:boolean;keyHint:string|null;rotatedAt:string|null;revision:number;updatedAt:string};/** Gemini models the stored key can call now, with Google's paid price per 1M tokens (USD) when published. */models:{id:string;displayName:string;inputPerMillion?:number;outputPerMillion?:number;priceNote?:string}[];modelsError?:'unavailable';history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[];historyTotal?:number;historyPage?:number;historyPageSize?:number};
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
 /** Database backups run by the admin worker; hours are Vietnam time. */
 export type BackupSettingsValue={enabled:boolean;hour:number;keepLocal:number;offsiteEnabled:boolean;keepOffsite:number};
@@ -967,6 +968,17 @@ export class PicketApiClient {
   }
   saveVerificationSettings(accessToken:string,body:{emailEnabled:boolean;smsEnabled:boolean;smsDailyLimit:number;revision:number;reason:string}):Promise<AdminVerificationSettings['settings']> {
     return this.request('/v1/admin/verification-settings',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});
+  }
+  /** Gemini key metadata (last four characters only) and model for the AI workers. */
+  adminAiSettings<T=AdminAiSettings>(accessToken:string,options:{historyPage?:number;pageSize?:number}={}):Promise<T> {
+    const query=new URLSearchParams();
+    if(options.historyPage)query.set('historyPage',String(options.historyPage));
+    if(options.pageSize)query.set('pageSize',String(options.pageSize));
+    return this.request(`/v1/admin/ai-settings${query.size?`?${query}`:''}`,{headers:this.authHeaders(accessToken)});
+  }
+  /** Rotates the Gemini key (checked with Google first) and/or changes the model; omit `key` to keep it. */
+  saveAiSettings(accessToken:string,body:{model:string;key?:string;revision:number;reason:string}):Promise<AdminAiSettings['settings']> {
+    return this.request('/v1/admin/ai-settings',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});
   }
   /** End-of-month forecast settings for the app; `scenario` says whether the caller's plan has the purchase scenario (false without a token). */
   forecastSettings(accessToken?:string,signal?:AbortSignal):Promise<ForecastSettings> {

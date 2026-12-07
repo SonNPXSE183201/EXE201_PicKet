@@ -9,8 +9,8 @@ Hiện trạng ngày **07/12/2026**:
 | Mobile | Source và bản phát hành **1.6.0 / versionCode 43** |
 | Google Play | 1.6.0 (43) `completed` 100% ở production, closed testing (`alpha`) và internal; beta trống |
 | Landing https://picketfinance.com | Cloudflare Worker `picket-landing` + R2; phục vụ APK 1.6.0 (43) ARM64 |
-| Web https://app.picketfinance.com và API https://api.picketfinance.com | VPS, release `admin-backup-ui-202612070133-546ef6fd` |
-| Supabase | Project `qyokoyopodjtvfyunyde`, 90 migration khớp giữa local và production |
+| Web https://app.picketfinance.com và API https://api.picketfinance.com | VPS, release `admin-ai-keys-202612071634-0d1c1dce` (07/12/2026) |
+| Supabase | Project `qyokoyopodjtvfyunyde`, 94 migration, production đã áp đủ (07/12/2026) |
 | Sao lưu DB | `admin-worker` sao lưu hằng ngày lúc 03:00 (giờ Việt Nam), mã hoá `age`, giữ trên VPS và R2; đã diễn tập khôi phục ngày 07/12/2026 |
 
 Picket dùng một kiến trúc thống nhất: Next.js cho web, Expo/React Native cho

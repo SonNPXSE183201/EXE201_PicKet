@@ -8,6 +8,8 @@ export type Document = Record<string, unknown>;
 
 /** Settings-history rows per page on the verification card (`?vlog=` page). */
 export const VERIFICATION_LOG_PAGE_SIZE = 5;
+/** Change-history rows per page on the AI key card (`?ailog=` page). */
+export const AI_LOG_PAGE_SIZE = 5;
 
 export type VerificationSettingsView = {
   settings: { emailEnabled: boolean; smsEnabled: boolean; smsProvider: string; smsDailyLimit: number; revision: number; updatedAt: string };
@@ -25,6 +27,7 @@ export type ForecastSettingsView = {
 };
 
 export type BackupsView = import("@picket/api-client").AdminBackups;
+export type AiSettingsView = import("@picket/api-client").AdminAiSettings;
 
 /** Everything a section view needs; data comes from GET /v1/admin/portal. */
 export type ViewProps = {
@@ -59,6 +62,8 @@ export type ViewProps = {
   forecastSettings?: ForecastSettingsView;
   /** Database backup schedule, retention and recent runs, shown with backup.manage. */
   backups?: BackupsView;
+  /** Gemini key (last four characters) and model, shown with ai.keys.manage. */
+  aiSettings?: AiSettingsView;
   /** The settings page shows only the verification card (no settings.read). */
   verificationOnly?: boolean;
   /** First name for greetings, derived from the staff email. */

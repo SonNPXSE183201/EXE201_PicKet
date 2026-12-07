@@ -141,6 +141,25 @@ class SupabaseLearningJobGateway implements LearningJobGateway {
     await _rpc('prune_learning_ai_jobs', {});
   }
 
+  /// Key and model set from the admin web (`ai_provider_settings`). Null when
+  /// no key is stored yet: the worker then keeps GEMINI_API_KEY/GEMINI_MODEL.
+  Future<({String key, String model})?> providerRuntime() async {
+    final value = await _rpc('ai_provider_runtime', {'p_provider': 'gemini'});
+    if (value is! Map ||
+        value['model'] is! String ||
+        !_model.hasMatch(value['model'] as String)) {
+      throw const LearningWorkerGatewayException();
+    }
+    final key = value['key'];
+    if (key == null) return null;
+    if (key is! String || key.isEmpty) {
+      throw const LearningWorkerGatewayException();
+    }
+    return (key: key, model: value['model'] as String);
+  }
+
+  static final _model = RegExp(r'^gemini-[a-z0-9.-]+$');
+
   static final _uuid = RegExp(
     '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
     r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
