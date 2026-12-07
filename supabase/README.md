@@ -2,7 +2,7 @@
 
 Trạng thái triển khai: [PROJECT_STATUS](../docs/PROJECT_STATUS.md). Project production: `qyokoyopodjtvfyunyde`.
 
-Cập nhật **07/12/2026**: source hiện có **96 migration**, mới nhất `20261207120000_receipt_ai_scans.sql` trên nhánh `feat/ocr-gemini-auto` (chưa triển khai lên production). Checkpoint production ngày 07/12/2026 đã xác minh **95 migration**, mới nhất `20261207110236_telegram_revenue_alerts`. Chi tiết thay đổi OCR Gemini: [OCR_AI.md](../docs/OCR_AI.md). Trạng thái schema không tự bật AI, công bố bài học hoặc bật tính năng preview trên mobile.
+Cập nhật **07/12/2026**: source hiện có **96 migration**, mới nhất `20261207125644_receipt_ai_scans.sql` trên nhánh `feat/ocr-gemini-auto` (chưa triển khai lên production). Checkpoint production ngày 07/12/2026 đã xác minh **95 migration**, mới nhất `20261207110236_telegram_revenue_alerts`. Chi tiết thay đổi OCR Gemini: [OCR_AI.md](../docs/OCR_AI.md). Trạng thái schema không tự bật AI, công bố bài học hoặc bật tính năng preview trên mobile.
 
 ## Kiểm tra và triển khai
 

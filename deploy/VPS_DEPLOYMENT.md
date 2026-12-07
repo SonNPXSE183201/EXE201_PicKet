@@ -33,7 +33,7 @@ Khi chuyển từ stack PaddleOCR đang chạy sang Gemini, kiểm tra lượng 
 
 ## 1. Chuẩn bị Supabase và DNS
 
-1. Áp dụng migration `20261207120000_receipt_ai_scans.sql` trước khi bật API OCR Gemini. Migration đóng đường tạo job PaddleOCR cũ.
+1. Áp dụng migration `20261207125644_receipt_ai_scans.sql` trước khi bật API OCR Gemini. Migration đóng đường tạo job PaddleOCR cũ.
 2. Tạo `A` record cho `app.example.com` và `api.example.com` về IP VPS.
 3. Trong Supabase Authentication > URL Configuration:
    - Site URL: `https://app.example.com`

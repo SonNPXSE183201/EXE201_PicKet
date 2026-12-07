@@ -37,7 +37,7 @@ Cập nhật **07/12/2026**. Tài liệu này mô tả luồng đọc hóa đơn
 
 ## 2. Hạn mức và quy tắc tính lượt (Quota)
 
-Triển khai trong migration `supabase/migrations/20261207120000_receipt_ai_scans.sql` (migration thứ 96 trong source).
+Triển khai trong migration `supabase/migrations/20261207125644_receipt_ai_scans.sql` (migration thứ 96 trong source).
 
 | Gói | ML Kit trên máy | Gemini tự động / tháng |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ Nguồn: `.artifacts/ocr-research-20261207/BAO-CAO-VA-PHUONG-AN-OCR-20261207.md`
 ## 7. Thứ tự triển khai (Rollout)
 
 1. **Chuẩn bị cấu hình & kiểm tra hàng đợi cũ:** Xác nhận khóa và model Gemini đã cấu hình hợp lệ trong trang quản trị AI (hoặc dự phòng `GEMINI_API_KEY`/`GEMINI_MODEL` trên VPS); kiểm tra không còn job PaddleOCR đang xử lý hoặc ảnh tạm chờ dọn.
-2. **Áp dụng migration Supabase:** Chạy `npx supabase db push --linked --skip-vault` để áp `20261207120000_receipt_ai_scans.sql` (nâng production từ 95 lên 96 migration).
+2. **Áp dụng migration Supabase:** Chạy `npx supabase db push --linked --skip-vault` để áp `20261207125644_receipt_ai_scans.sql` (nâng production từ 95 lên 96 migration).
 3. **Triển khai API/Web mới:** Deploy qua `deploy/release.sh` (hoặc workflow `Deploy production` khi merge `main`). API mới phục vụ `POST /v1/ocr/receipt` đồng thời trả `410 OCR_FALLBACK_RETIRED` cho `/v1/ocr/jobs` từ bản app cũ.
 4. **Phát hành bản Android mới:** Kiểm thử thiết bị thật bằng package QA `com.picket.mobile.bugqa`, sau đó tăng version/versionCode và phát hành lên Google Play cùng landing R2.
 5. **Tắt dịch vụ PaddleOCR cũ:** Sau khi job/ảnh tạm cũ đã xử lý xong và bản app cũ không còn dùng hàng đợi, dừng riêng `ocr-provider` và `ocr-worker` bằng file `compose.production.yml` trong thư mục backup của release trước (`services/ocr-provider` và cấu hình hai container này đã được xóa khỏi `compose.production.yml` mới). Giữ image cũ trong cửa sổ rollback.
