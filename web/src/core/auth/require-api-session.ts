@@ -214,6 +214,14 @@ function createMockApiClient(): PicketApiClient {
       };
     },
     async saveVerificationSettings() {return {};},
+    async adminAiSettings() {
+      return {
+        settings: { provider: "gemini", model: "gemini-3.5-flash-lite", hasKey: true, keyHint: "x7Qa", rotatedAt: mockAgo(24), revision: 2, updatedAt: mockAgo(24) },
+        models: ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"],
+        history: [{ before: { model: "gemini-3.5-flash-lite", keyHint: null }, after: { model: "gemini-3.5-flash-lite", keyHint: "x7Qa", keyRotated: true }, reason: "Chuyển sang khoá trả phí", createdAt: mockAgo(24) }],
+      };
+    },
+    async saveAiSettings() {return {};},
     async adminBackups() {
       const run = (id: number, hours: number, status: string, trigger: string, extra: Record<string, unknown> = {}) => ({
         id: `00000000-0000-4000-8000-0000000001${id}`, trigger, status, requestedBy: trigger === "manual" ? "linh.tran@picket.vn" : null,

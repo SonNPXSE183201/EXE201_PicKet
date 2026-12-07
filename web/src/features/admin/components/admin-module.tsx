@@ -2,6 +2,7 @@ import { ApiError } from "@picket/api-client";
 import { canManageForecast } from "../forecast-settings-form";
 import { canManageBackups } from "../backup-settings-form";
 import { requireApiSession } from "@/core/auth/require-api-session";
+import { canManageAiKeys } from "../ai-settings-form";
 import { adminSections, canManageSignupVerification, canViewAdminSection, type AdminSection } from "../admin-permissions";
 import { MfaPanel } from "./mfa-panel";
 import { PaymentAdmin } from "./payment-admin";
@@ -108,7 +109,16 @@ export async function AdminModule({ section, searchParams }: { section: AdminSec
       backups = undefined; // Older API/database: the card is simply not shown.
     }
   }
-  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, forecastSettings, backups, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
+  let aiSettings: ViewProps["aiSettings"];
+  if (section === "settings" && canManageAiKeys(role, permissions)) {
+    try {
+      const loaded = await api.adminAiSettings<NonNullable<ViewProps["aiSettings"]>>(accessToken);
+      if (typeof loaded?.settings?.hasKey === "boolean") aiSettings = { ...loaded, history: loaded.history ?? [] };
+    } catch {
+      aiSettings = undefined; // Older API/database: the card is simply not shown.
+    }
+  }
+  const props: ViewProps = { section, data, query, billingFinance, planLimits, verificationSettings, forecastSettings, backups, aiSettings, role, permissions, mfaVerified, days, page, greetingName: firstName(claims.email) };
   return <>{notices}{renderSection(props)}</>;
 }
 

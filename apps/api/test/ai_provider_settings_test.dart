@@ -1,0 +1,103 @@
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:picket_api/src/ai_provider_settings.dart';
+import 'package:picket_api/src/supabase_gateway.dart';
+import 'package:test/test.dart';
+
+const _key = 'AIzaTestKeyValue0123456789abcdefWXYZ';
+
+void main() {
+  group('parseAiSettingsCommand', () {
+    test('model-only change has no key', () {
+      final command = parseAiSettingsCommand({
+        'model': 'gemini-2.5-flash-lite',
+        'revision': 3,
+        'reason': '  Cheaper model  ',
+      });
+      expect(command.rpcArguments, {
+        'p_model': 'gemini-2.5-flash-lite',
+        'p_key': null,
+        'p_revision': 3,
+        'p_reason': 'Cheaper model',
+      });
+    });
+
+    test('rotation forwards the key unchanged', () {
+      final command = parseAiSettingsCommand({
+        'model': 'gemini-3.5-flash-lite',
+        'key': _key,
+        'revision': 1,
+        'reason': 'Rotate leaked key',
+      });
+      expect(command.key, _key);
+    });
+
+    test(
+      'unknown fields, models, malformed keys and short reasons are refused',
+      () {
+        final base = {
+          'model': 'gemini-3.5-flash-lite',
+          'revision': 1,
+          'reason': 'Rotate key',
+        };
+        for (final bad in <Map<String, Object?>>[
+          {...base, 'provider': 'openai'},
+          {...base, 'model': 'gemini-3.8-flash'},
+          {...base, 'key': 'short'},
+          {...base, 'key': 'AIza key with spaces 0123456789abcdef'},
+          {...base, 'key': 42},
+          {...base, 'revision': '1'},
+          {...base, 'reason': 'no'},
+        ]) {
+          expect(() => parseAiSettingsCommand(bad), throwsFormatException);
+        }
+      },
+    );
+  });
+
+  group('verifyGeminiKey', () {
+    Future<void> run(int status, {void Function(http.Request)? inspect}) =>
+        verifyGeminiKey(
+          MockClient((request) async {
+            inspect?.call(request);
+            return http.Response('{}', status);
+          }),
+          _key,
+          'gemini-2.5-flash-lite',
+        );
+
+    test('sends the key as a header to the model endpoint', () async {
+      await run(
+        200,
+        inspect: (request) {
+          expect(
+            request.url.toString(),
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite',
+          );
+          expect(request.headers['x-goog-api-key'], _key);
+          expect(request.url.query, isEmpty);
+        },
+      );
+    });
+
+    test('rejected keys and unknown models are 422', () async {
+      for (final status in [400, 401, 403, 404]) {
+        await expectLater(
+          run(status),
+          throwsA(
+            isA<GatewayException>().having((e) => e.statusCode, 'status', 422),
+          ),
+        );
+      }
+    });
+
+    test('Google outages are 503, not a rejected key', () async {
+      await expectLater(
+        run(500),
+        throwsA(
+          isA<GatewayException>().having((e) => e.statusCode, 'status', 503),
+        ),
+      );
+    });
+  });
+}
