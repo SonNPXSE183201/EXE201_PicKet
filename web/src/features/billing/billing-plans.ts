@@ -19,12 +19,12 @@ export const TIER_FEATURES: Record<PlanTier, readonly string[]> = {
   ],
   plus: [
     "Tất cả tính năng miễn phí",
-    "30 lượt quét cloud mỗi 24 giờ",
+    "30 lượt quét Gemini mỗi tháng",
     "Dự báo số dư cuối tháng",
   ],
   pro: [
     "Tất cả tính năng Plus",
-    "100 lượt quét cloud mỗi 24 giờ",
+    "100 lượt quét Gemini mỗi tháng",
     "Kịch bản “Nếu tôi mua…?”",
   ],
 };

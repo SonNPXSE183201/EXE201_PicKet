@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { createClient } from "@/core/supabase/client";
 import { ocrSuggestion } from "@/core/finance/ocr-suggestion";
-import { parseServerOcrResult } from "@/core/finance/receipt-parser";
+import { parseReceiptText, type ReceiptDraft } from "@/core/finance/receipt-parser";
 import {
   Badge,
   Button,
@@ -16,11 +16,28 @@ import {
 } from "@/core/ui/kit";
 import { FormattedMoneyField } from "../transactions/formatted-money-field";
 import {
-  receiptOcrStatus,
-  startReceiptOcr,
+  readCaptureReceipt,
   submitReceipt,
 } from "./capture-actions";
 import { captureSavedHref } from "./capture-helpers";
+
+import { aiErrorMessage, aiResultToDraft, needsAiReading } from "./capture-ai";
+
+async function readInBrowser(blob: Blob) {
+  const { TextDetector } = window as Window & {
+    TextDetector?: new () => { detect(image: ImageBitmap): Promise<{ rawValue: string }[]> };
+  };
+  if (!TextDetector) return parseReceiptText("");
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const lines = await new TextDetector().detect(bitmap);
+    return parseReceiptText(lines.map(line => line.rawValue).join("\n"));
+  } finally {
+    bitmap.close();
+  }
+}
+
+const actionImageLimit = 950_000;
 
 async function prepareImage(file: File, rotation = 0) {
   if (
@@ -46,27 +63,37 @@ async function prepareImage(file: File, rotation = 0) {
   ctx.rotate((rotation * Math.PI) / 180);
   ctx.drawImage(bitmap, -width / 2, -height / 2, width, height);
   bitmap.close();
-  const blob = await new Promise<Blob>((resolve, reject) =>
+  const encode = (quality: number) => new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(Error("Không đọc được ảnh."))),
       "image/jpeg",
-      0.9,
+      quality,
     ),
   );
+  const blob = await encode(0.9);
+  // Send binary through the default 1 MiB Server Action transport; base64 is
+  // produced on the server. Keep the higher-quality JPEG for the receipt.
+  let aiBlob = blob;
+  for (const quality of [0.78, 0.6, 0.42, 0.25]) {
+    if (aiBlob.size <= actionImageLimit) break;
+    aiBlob = await encode(quality);
+  }
   const sha256 = Array.from(
     new Uint8Array(
       await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()),
     ),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
-  return { blob, sha256 };
+  return { blob, aiBlob, sha256 };
 }
 export function CaptureForm({
   owner,
   initialDate,
+  initialQuota,
 }: {
   owner: string;
   initialDate: string;
+  initialQuota: { remaining: number; limit: number } | null;
 }) {
   const router = useRouter(),
     source = useRef<File | null>(null),
@@ -82,14 +109,14 @@ export function CaptureForm({
     [merchant, setMerchant] = useState(""),
     [amount, setAmount] = useState(""),
     [date, setDate] = useState(initialDate),
-    [jobId, setJobId] = useState<string | null>(null);
-  const uploaded = useRef<Record<string, string>>({}),
-    ocrBaseline = useRef({ merchant: "", amount: "", date: "" }),
-    current = useRef({ merchant, amount, date }),
+    [quota, setQuota] = useState(initialQuota),
+    [lineItems, setLineItems] = useState<ReceiptDraft["lineItems"]>([]),
+    [provider, setProvider] = useState<"manual" | "gemini">("manual"),
+    [currencyWarning, setCurrencyWarning] = useState<string | null>(null);
+  const uploaded = useRef<string | null>(null),
+    pending = useRef<{ blob: Blob; local: ReceiptDraft } | null>(null),
+    edited = useRef({ merchant: false, amount: false, date: false }),
     previewUrl = useRef("");
-  useEffect(() => {
-    current.current = { merchant, amount, date };
-  }, [merchant, amount, date]);
   useEffect(
     () => () => {
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -102,43 +129,89 @@ export function CaptureForm({
     setPreview(previewUrl.current);
     setImage(value);
   }
-  async function select(file: File | undefined) {
-    if (!file) return;
+  async function readPending() {
+    const request = pending.current;
+    if (!request || !quota) return;
+    pending.current = null;
+    if (request.blob.size > actionImageLimit) {
+      setMessage("Ảnh quá lớn để đọc nâng cao. Hãy kiểm tra thông tin bên dưới.");
+      return;
+    }
+    setMessage("Đang đọc hóa đơn…");
+    try {
+      const outcome = await readCaptureReceipt(identity.current, request.blob);
+      if (!outcome.ok) {
+        if (outcome.code === "OCR_PLAN_REQUIRED") setQuota(null);
+        if (outcome.code === "OCR_QUOTA_EXCEEDED") setQuota({ ...quota, remaining: 0 });
+        setMessage(aiErrorMessage(outcome.code) ?? "");
+        return;
+      }
+      const { result, quota: updatedQuota } = outcome.response;
+      setQuota(updatedQuota);
+      if (!result.isPurchaseDocument) {
+        setMessage("Ảnh không giống hóa đơn mua hàng (không trừ lượt). Hãy kiểm tra lại.");
+        return;
+      }
+      const ai = aiResultToDraft(result);
+      const fields = ocrSuggestion({
+        merchant: ai.merchant ?? request.local.merchant,
+        amount: ai.amount ?? request.local.amount,
+        date: ai.date ?? request.local.date,
+      });
+      if (!edited.current.merchant) setMerchant(fields.merchant ?? "");
+      if (!edited.current.amount) setAmount(fields.amount ?? "");
+      if (!edited.current.date) setDate(fields.date ?? initialDate);
+      setLineItems(ai.lineItems.length ? ai.lineItems : request.local.lineItems);
+      setCurrencyWarning(ai.currencyWarning);
+      setProvider("gemini");
+      setMessage(ai.reviewReason ?? "Nhận diện xong. Hãy đối chiếu với ảnh trước khi lưu.");
+    } catch {
+      setMessage(aiErrorMessage(null) ?? "");
+    }
+  }
+  async function select(file: File | undefined, angle = 0) {
+    if (!file || busy) return;
     setBusy(true);
     setMessage("");
     try {
+      const prepared = await prepareImage(file, angle);
+      const local = await readInBrowser(prepared.blob).catch(() => parseReceiptText(""));
+      const fields = ocrSuggestion(local);
       source.current = file;
-      rotation.current = 0;
-      updateImage(await prepareImage(file));
+      rotation.current = angle;
       identity.current = crypto.randomUUID();
-      uploaded.current = {};
-      setJobId(null);
+      uploaded.current = null;
+      edited.current = { merchant: false, amount: false, date: false };
+      updateImage(prepared);
+      setMerchant(fields.merchant ?? "");
+      setAmount(fields.amount ?? "");
+      setDate(fields.date ?? initialDate);
+      setLineItems(local.lineItems);
+      setProvider("manual");
+      setCurrencyWarning(null);
+      pending.current = needsAiReading(local) ? { blob: prepared.aiBlob, local } : null;
+      if (consent) await readPending();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Không đọc được ảnh.");
     } finally {
       setBusy(false);
     }
   }
-  async function rotate() {
-    if (!source.current) return;
+  async function changeConsent(checked: boolean) {
+    setConsent(checked);
+    if (!checked || !pending.current || !quota) return;
     setBusy(true);
     try {
-      rotation.current = (rotation.current + 90) % 360;
-      updateImage(await prepareImage(source.current, rotation.current));
-      identity.current = crypto.randomUUID();
-      uploaded.current = {};
-      setJobId(null);
-    } catch {
-      setMessage("Không xoay được ảnh. Hãy chọn lại ảnh.");
+      await readPending();
     } finally {
       setBusy(false);
     }
   }
-  async function upload(folder = "receipts") {
+  async function upload() {
     if (!image || !consent)
       throw Error("Hãy chọn ảnh và đồng ý tải ảnh lên cloud.");
-    if (uploaded.current[folder]) return uploaded.current[folder];
-    const path = owner + "/" + folder + "/" + identity.current + ".jpg",
+    if (uploaded.current) return uploaded.current;
+    const path = owner + "/receipts/" + identity.current + ".jpg",
       storage = createClient().storage.from("picket-media");
     const result = await storage.upload(path, image.blob, {
       contentType: "image/jpeg",
@@ -160,65 +233,12 @@ export function CaptureForm({
       if (digest !== image.sha256)
         throw Error("Không xác minh được ảnh đã tải.");
     }
-    uploaded.current[folder] = path;
+    uploaded.current = path;
     return path;
-  }
-  async function ocr() {
-    if (busy) return;
-    setBusy(true);
-    setMessage("Đang nhận diện hóa đơn…");
-    try {
-      let job = jobId
-        ? await receiptOcrStatus(jobId)
-        : await startReceiptOcr(await upload("ocr"), identity.current);
-      setJobId(job.id);
-      ocrBaseline.current = { merchant, amount, date };
-      for (
-        let i = 0;
-        i < 25 && ["queued", "processing"].includes(job.status);
-        i++
-      ) {
-        await new Promise((r) => setTimeout(r, 1500));
-        job = await receiptOcrStatus(job.id);
-      }
-      if (job.status === "completed" && job.result) {
-        const parsed = parseServerOcrResult(job.result);
-        const r = ocrSuggestion({
-          merchant: parsed.merchant,
-          amount: parsed.amount,
-          date: parsed.date,
-        });
-        if (
-          r.merchant &&
-          current.current.merchant === ocrBaseline.current.merchant
-        )
-          setMerchant(r.merchant);
-        if (r.amount && current.current.amount === ocrBaseline.current.amount)
-          setAmount(r.amount);
-        if (r.date && current.current.date === ocrBaseline.current.date)
-          setDate(r.date);
-        setMessage(
-          "Nhận diện xong. Hãy đối chiếu kết quả với ảnh trước khi lưu.",
-        );
-      } else if (["queued", "processing"].includes(job.status))
-        setMessage(
-          "Hóa đơn vẫn đang được xử lý. Nhấn nhận diện lại để xem cùng yêu cầu, không gửi thêm lượt mới.",
-        );
-      else
-        setMessage(
-          "Không nhận diện được. Bạn vẫn có thể điền thông tin và lưu ảnh.",
-        );
-    } catch {
-      setMessage(
-        "Chưa nhận được kết quả OCR. Kiểm tra kết nối rồi thử lại hoặc nhập thủ công.",
-      );
-    } finally {
-      setBusy(false);
-    }
   }
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || currencyWarning) return;
     setBusy(true);
     setMessage("Đang lưu hóa đơn…");
     try {
@@ -231,10 +251,10 @@ export function CaptureForm({
           detectedTotal: Number(amount),
           purchasedAt: date + "T12:00:00.000Z",
           currencyCode: "VND",
-          ocrProvider: "manual",
+          ocrProvider: provider,
+          lineItems,
           reviewRequired: true,
         },
-        jobId,
       );
       router.push(captureSavedHref(result.id, result.duplicate));
       router.refresh();
@@ -298,7 +318,7 @@ export function CaptureForm({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => void rotate()}
+              onClick={() => void select(source.current ?? undefined, (rotation.current + 90) % 360)}
               disabled={busy}
             >
               Xoay ảnh 90°
@@ -312,20 +332,14 @@ export function CaptureForm({
         <fieldset className="capture-consent-fieldset" disabled={busy}>
           <Checkbox
             id="capture-consent"
-            label="Tôi đồng ý tải ảnh lên vùng lưu trữ riêng của tài khoản; khi chọn OCR, ảnh được gửi đến dịch vụ nhận diện cloud."
+            label={quota
+              ? "Tôi đồng ý tải ảnh lên vùng lưu trữ riêng và gửi ảnh cho Gemini khi trình duyệt đọc thiếu thông tin."
+              : "Tôi đồng ý tải ảnh lên vùng lưu trữ riêng của tài khoản."}
             checked={consent}
-            onChange={(event) => setConsent(event.currentTarget.checked)}
+            onChange={(event) => void changeConsent(event.currentTarget.checked)}
           />
         </fieldset>
-        <Button
-          type="button"
-          variant="secondary"
-          icon="check"
-          disabled={!image || !consent || busy}
-          onClick={() => void ocr()}
-        >
-          Nhận diện trên cloud
-        </Button>
+        {quota && <p className="capture-hint">Đọc nâng cao còn {quota.remaining}/{quota.limit} lượt tháng này.</p>}
       </PaperCard>
 
       <PaperCard className="capture-form-card">
@@ -336,7 +350,7 @@ export function CaptureForm({
             tone={
               message.startsWith("Nhận diện xong")
                 ? "success"
-                : message.startsWith("Đang") || message.startsWith("Hóa đơn vẫn")
+                : message.startsWith("Đang")
                   ? "neutral"
                   : "danger"
             }
@@ -348,7 +362,8 @@ export function CaptureForm({
           <Field id="capture-merchant" label="Cửa hàng">
             <input
               value={merchant}
-              onChange={(event) => setMerchant(event.currentTarget.value)}
+              disabled={busy}
+              onChange={(event) => { edited.current.merchant = true; setMerchant(event.currentTarget.value); }}
               maxLength={160}
               required
             />
@@ -358,7 +373,7 @@ export function CaptureForm({
             label="Tổng tiền"
             name="detectedTotal"
             value={amount}
-            onValueChange={setAmount}
+            onValueChange={(value) => { edited.current.amount = true; setAmount(value); }}
             required
             min={1}
             max={9000000000000}
@@ -368,10 +383,20 @@ export function CaptureForm({
             <input
               type="date"
               value={date}
-              onChange={(event) => setDate(event.currentTarget.value)}
+              disabled={busy}
+              onChange={(event) => { edited.current.date = true; setDate(event.currentTarget.value); }}
               required
             />
           </Field>
+          {currencyWarning && <Notice tone="danger">{currencyWarning}</Notice>}
+          {lineItems.length > 0 && (
+            <section aria-label="Sản phẩm trên hóa đơn">
+              <h3>Sản phẩm trên hóa đơn</h3>
+              <ul>{lineItems.map((item, index) => (
+                <li key={index}>{item.name} · {item.quantity} × {item.unitPrice.toLocaleString("vi-VN")} · Thành tiền {item.total.toLocaleString("vi-VN")}</li>
+              ))}</ul>
+            </section>
+          )}
           <p className="capture-form-note">
             Chưa tạo giao dịch tự động. Sau khi lưu, bạn có thể sửa từng sản
             phẩm trên trang hóa đơn.
@@ -380,7 +405,7 @@ export function CaptureForm({
             <Badge status="neutral">Ảnh chỉ lưu trong tài khoản của bạn</Badge>
             <Button
               type="submit"
-              disabled={!image || !consent || busy}
+              disabled={!image || !consent || busy || !!currencyWarning}
               icon="check"
             >
               {busy ? "Đang xử lý…" : "Lưu hóa đơn"}

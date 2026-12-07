@@ -221,7 +221,7 @@ function PayosBillingContent({ token }: { token: string }) {
     id: plan.sku,
     tier: plan.tier,
     name: tierName(plan.tier),
-    quota: t("{{count}} lượt / 24 giờ", { count: plan.tier === "pro" ? 100 : 30 }),
+    quota: t("{{count}} lượt Gemini/tháng", { count: plan.tier === "pro" ? 100 : 30 }),
     price: `${formatVnd(plan.amount)}${plan.months === 12 ? t(" / năm") : t(" / tháng")}`,
     badge: plan.promotion ? `-${plan.promotion.percent}%` : null,
     note: plan.promotion && plan.list_amount
@@ -241,9 +241,9 @@ function PayosBillingContent({ token }: { token: string }) {
         {tier ? (
           <CurrentPlanHero
             label={t("Gói hiện tại · {{tier}}", { tier: paid ? tier.toUpperCase() : tierName(tier) })}
-            headline={quota ? t("{{remaining}}/{{limit}} lượt", { remaining: quota.remaining, limit: quota.limit }) : tierName(tier)}
-            meter={quota ? quota.remaining / Math.max(1, quota.limit) : null}
-            caption={paid ? payosText("prepaid") : t("Lượt quét cloud hôm nay")}
+            headline={paid && quota ? t("{{remaining}}/{{limit}} lượt Gemini tháng này", { remaining: quota.remaining, limit: quota.limit }) : tierName(tier)}
+            meter={paid && quota ? quota.remaining / Math.max(1, quota.limit) : null}
+            caption={paid ? payosText("prepaid") : t("Quét trên máy không giới hạn")}
           />
         ) : (
           <Skeleton height={150} radius={28} />
@@ -341,8 +341,8 @@ function PayosBillingContent({ token }: { token: string }) {
 }
 
 function quotaOf(entitlement: Partial<Entitlements> | null | undefined) {
-  return typeof entitlement?.ocrFallbackRemaining === "number" && typeof entitlement.ocrFallbackDailyLimit === "number"
-    ? { remaining: entitlement.ocrFallbackRemaining, limit: entitlement.ocrFallbackDailyLimit }
+  return typeof entitlement?.ocrAiRemaining === "number" && typeof entitlement.ocrAiMonthlyLimit === "number"
+    ? { remaining: entitlement.ocrAiRemaining, limit: entitlement.ocrAiMonthlyLimit }
     : null;
 }
 

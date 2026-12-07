@@ -12,6 +12,4 @@ export const featureFlags = {
   learningAi: process.env.EXPO_PUBLIC_LEARNING_AI_ENABLED === "true",
   /** Cloud cashflow schedules, settlements and forecasts. */
   cashflowCloud: process.env.EXPO_PUBLIC_CASHFLOW_CLOUD_ENABLED === "true",
-  /** Server OCR fallback when on-device recognition fails. */
-  ocrFallback: process.env.EXPO_PUBLIC_OCR_FALLBACK_ENABLED === "true",
 } as const;

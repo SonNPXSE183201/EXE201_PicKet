@@ -52,7 +52,7 @@ def health():
     config = json.loads(call_rpc('admin_worker_config', {}))
     timeout = config.get('probeTimeoutSeconds', 8)
     samples = []
-    for component, url in [('api', 'http://api:8080/health'), ('web', 'http://web:3000/login'), ('landing', 'https://picketfinance.com/release.json'), ('ocr', 'http://ocr-provider:8000/health')]:
+    for component, url in [('api', 'http://api:8080/health'), ('web', 'http://web:3000/login'), ('landing', 'https://picketfinance.com/release.json')]:
         start = time.monotonic()
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': WORKER_UA}), timeout=timeout) as response:

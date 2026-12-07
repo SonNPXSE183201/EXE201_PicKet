@@ -100,14 +100,14 @@ test("image deletion failure retains journal references; SQL failure rolls back 
   } finally { f.db.close(); }
 });
 
-test("native capture writers and picker recovery share the retirement fence before account deletion", () => {
+test("native capture storage, legacy OCR reads and picker recovery share the retirement fence before account deletion", () => {
   const capture=readFileSync(new URL("./capture-storage.ts",import.meta.url),"utf8");
   const fallback=readFileSync(new URL("./fallback-storage.ts",import.meta.url),"utf8");
   const retirement=readFileSync(new URL("../../features/auth/account-local-retirement.ts",import.meta.url),"utf8");
   assert.match(capture,/createPickerRecoveryStore\(database, withLocalOwnerAccess\)/);
   assert.match(capture,/withLocalOwnerAccess\(owner,.*persistCaptureImageWithLease/);
   assert.match(capture,/withLocalOwnerAccess\(owner,.*restoreCaptureImageWithLease/);
-  assert.match(fallback,/withLocalOwnerAccess\(intent.owner/);
+  assert.match(fallback,/withLocalOwnerAccess\(owner, \(\) => storedFallbackImageReferences/);
   assert.match(retirement,/await purgeRetiredCaptureOwner\(owner\)/);
 });
 

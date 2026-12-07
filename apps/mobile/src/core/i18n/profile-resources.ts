@@ -1,4 +1,7 @@
 export const profileVi = {
+  "Cho phép gửi ảnh hóa đơn đến Gemini": "Cho phép gửi ảnh hóa đơn đến Gemini",
+  "Đọc hóa đơn bằng Gemini": "Đọc hóa đơn bằng Gemini",
+  "Chưa lưu được tùy chọn OCR.": "Chưa lưu được tùy chọn OCR.",
   "Gói tài khoản": "Gói tài khoản",
   "Không giới hạn túi ngân sách · OCR AI thông minh": "Không giới hạn túi ngân sách · OCR AI thông minh",
   "Quản lý": "Quản lý",
@@ -37,7 +40,7 @@ export const profileVi = {
   "Lưu riêng an toàn trên máy": "Lưu riêng an toàn trên máy",
   "Lưu an toàn": "Lưu an toàn",
   "PicKet Miễn phí": "PicKet Miễn phí",
-  "Hạn mức tối đa · 100 lượt OCR Cloud/ngày": "Hạn mức tối đa · 100 lượt OCR Cloud/ngày",
+  "Hạn mức tối đa · 100 lượt OCR Cloud/tháng": "Hạn mức tối đa · 100 lượt OCR Cloud/tháng",
   "Quản lý cơ bản trên thiết bị · OCR offline": "Quản lý cơ bản trên thiết bị · OCR offline",
   "Gói tài khoản: {{tier}}": "Gói tài khoản: {{tier}}",
   signOutClean: "Bạn có muốn đăng xuất khỏi tài khoản trên thiết bị này?",
@@ -121,6 +124,9 @@ export const profileVi = {
   "ocrRemaining": "Còn {{remaining}}/{{limit}} lượt nhận diện nâng cao trong 24 giờ."
 } as const;
 export const profileEn:Record<keyof typeof profileVi,string> = {
+  "Cho phép gửi ảnh hóa đơn đến Gemini": "Allow sending receipt photos to Gemini",
+  "Đọc hóa đơn bằng Gemini": "Read receipts with Gemini",
+  "Chưa lưu được tùy chọn OCR.": "Could not save the OCR setting.",
   "Gói tài khoản": "Account Plan",
   "Không giới hạn túi ngân sách · OCR AI thông minh": "Unlimited budget pockets · Smart AI OCR",
   "Quản lý": "Manage",
@@ -159,7 +165,7 @@ export const profileEn:Record<keyof typeof profileVi,string> = {
   "Lưu riêng an toàn trên máy": "Saved privately on device",
   "Lưu an toàn": "Securely saved",
   "PicKet Miễn phí": "PicKet Free",
-  "Hạn mức tối đa · 100 lượt OCR Cloud/ngày": "Maximum quota · 100 Cloud OCR/day",
+  "Hạn mức tối đa · 100 lượt OCR Cloud/tháng": "Maximum quota · 100 Cloud OCR/month",
   "Quản lý cơ bản trên thiết bị · OCR offline": "Basic on-device · Offline OCR",
   "Gói tài khoản: {{tier}}": "Account plan: {{tier}}",
   signOutClean: "Sign out of your account on this device?",

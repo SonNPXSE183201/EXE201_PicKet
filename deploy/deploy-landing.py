@@ -58,7 +58,7 @@ def main():
             shutil.copy2(source, backup / name)
     caddy = base / 'deploy/Caddyfile'
     shutil.copy2(caddy, backup / 'Caddyfile')
-    protected = ['picket-web-1', 'picket-api-1', 'picket-ocr-worker-1', 'picket-ocr-provider-1']
+    protected = ['picket-web-1', 'picket-api-1']
     inspect = ['docker', 'inspect', '--format', '{{.Id}} {{.State.StartedAt}}'] + protected
     before = subprocess.check_output(inspect, text=True)
     (task / 'protected-services-before.txt').write_text(before)

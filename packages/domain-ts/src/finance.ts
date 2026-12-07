@@ -347,7 +347,7 @@ export interface ReceiptRecord extends VersionedEntity {
   purchasedAt: IsoDateTime | null;
   currencyCode: CurrencyCode;
   confidence: number | null;
-  ocrProvider: "ml-kit" | "pp-ocr" | "manual";
+  ocrProvider: "ml-kit" | "pp-ocr" | "gemini" | "manual";
   reviewRequired: boolean;
   rawText: string | null;
   imageSha256: string | null;

@@ -2,10 +2,10 @@
 import { revalidatePath } from "next/cache";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import type { CreateReceiptRecordRequest } from "@picket/domain";
-import { parseServerOcrResult } from "@/core/finance/receipt-parser";
-function ownedPath(path: string, owner: string, folder = "receipts") {
+import { ApiError } from "@picket/api-client";
+function ownedPath(path: string, owner: string) {
   if (
-    !new RegExp("^" + owner + "/" + folder + "/[a-f0-9-]{36}\\.jpg$", "i").test(
+    !new RegExp("^" + owner + "/receipts/[a-f0-9-]{36}\\.jpg$", "i").test(
       path,
     )
   )
@@ -13,7 +13,6 @@ function ownedPath(path: string, owner: string, folder = "receipts") {
 }
 export async function submitReceipt(
   input: CreateReceiptRecordRequest,
-  jobId?: string | null,
 ) {
   const { api, accessToken, claims } = await requireApiSession();
   ownedPath(input.storagePath, String(claims.sub));
@@ -36,53 +35,33 @@ export async function submitReceipt(
     (d) => d.matchType === "exact_hash",
   );
   if (existing) return { id: existing.id, duplicate: true };
-  let recognition: Partial<CreateReceiptRecordRequest> = {};
-  if (jobId && /^[a-f0-9-]{36}$/i.test(jobId)) {
-    const { job } = await api.getOcrFallbackJob(accessToken, jobId);
-    if (
-      job.status === "completed" &&
-      job.result &&
-      job.storagePath === input.storagePath.replace("/receipts/", "/ocr/")
-    ) {
-      const parsed = parseServerOcrResult(job.result);
-      recognition = {
-        ocrProvider: "pp-ocr",
-        confidence: parsed.confidence,
-        rawText: parsed.rawText,
-        lineItems: parsed.lineItems.slice(0, 100),
-      };
-    }
-  }
   const { receipt } = await api.createReceipt(accessToken, {
     ...input,
     currencyCode: "VND",
-    ocrProvider: "manual",
+    ocrProvider: input.ocrProvider === "gemini" ? "gemini" : "manual",
     reviewRequired: true,
-    lineItems: [],
+    lineItems: input.lineItems?.slice(0, 100) ?? [],
     rawText: null,
-    ...recognition,
   });
   revalidatePath("/receipts");
   revalidatePath("/dashboard");
   return { id: receipt.id, duplicate: false };
 }
-export async function startReceiptOcr(
-  storagePath: string,
-  idempotencyKey: string,
-) {
-  const { api, accessToken, claims } = await requireApiSession();
-  ownedPath(storagePath, String(claims.sub), "ocr");
-  if (!/^[a-f0-9-]{36}$/i.test(idempotencyKey)) throw Error("Invalid request");
-  return (
-    await api.createOcrFallbackJob(accessToken, {
-      storagePath,
-      localConfidence: 0,
-      idempotencyKey,
-    })
-  ).job;
-}
-export async function receiptOcrStatus(id: string) {
+export async function readCaptureReceipt(idempotencyKey: string, image: Blob) {
   const { api, accessToken } = await requireApiSession();
-  if (!/^[a-f0-9-]{36}$/i.test(id)) throw Error("Invalid job");
-  return (await api.getOcrFallbackJob(accessToken, id)).job;
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(idempotencyKey) ||
+      !(image instanceof Blob) || image.type !== "image/jpeg" ||
+      image.size < 1000 || image.size > 2_500_000) {
+    return { ok: false, code: "INVALID_OCR_REQUEST" } as const;
+  }
+  try {
+    const response = await api.readReceiptWithAi(accessToken, {
+      idempotencyKey,
+      mimeType: "image/jpeg",
+      imageBase64: Buffer.from(await image.arrayBuffer()).toString("base64"),
+    }, AbortSignal.timeout(30_000));
+    return { ok: true, response } as const;
+  } catch (error) {
+    return { ok: false, code: error instanceof ApiError ? error.message : null } as const;
+  }
 }

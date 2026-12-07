@@ -396,10 +396,10 @@ function BillingContent({ accessToken, userId }: { accessToken: string; userId: 
         {entitlements ? (
           <CurrentPlanHero
             label={t("current", { tier: entitlements.tier.toUpperCase() })}
-            headline={t("quotaHeadline", { remaining: entitlements.ocrFallbackRemaining, limit: entitlements.ocrFallbackDailyLimit })}
-            meter={entitlements.ocrFallbackRemaining / Math.max(1, entitlements.ocrFallbackDailyLimit)}
-            caption={t("remainingLabel")}
-            warning={entitlements.ocrFallbackRemaining === 0 ? t("exhausted") : null}
+            headline={entitlements.tier === "free" ? t("freeAllowance") : entitlements.ocrAiRemaining !== undefined ? t("quotaHeadline", { remaining: entitlements.ocrAiRemaining, limit: entitlements.ocrAiMonthlyLimit }) : entitlements.tier.toUpperCase()}
+            meter={entitlements.tier !== "free" && entitlements.ocrAiRemaining !== undefined && entitlements.ocrAiMonthlyLimit ? entitlements.ocrAiRemaining / entitlements.ocrAiMonthlyLimit : null}
+            caption={t(entitlements.tier === "free" ? "included" : "remainingLabel")}
+            warning={entitlements.tier !== "free" && entitlements.ocrAiRemaining === 0 ? t("exhausted") : null}
           />
         ) : (
           <Skeleton height={150} radius={28} />

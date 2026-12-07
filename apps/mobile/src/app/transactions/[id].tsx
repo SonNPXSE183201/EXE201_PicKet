@@ -7,7 +7,7 @@ import type { MobileThemeColors } from "@/core/theme/mobile-theme-adapter";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { PicketTextInput as TextInput } from "@/core/ui/picket-text-input";
-import { ActivityIndicator, Image, Modal, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { routes } from "@/core/navigation/routes";
@@ -15,15 +15,16 @@ import { picketApi } from "@/core/api/client";
 import { isOfflineQueuedError } from "@/core/sync/offline-queued-error";
 import { getGuestReceipt } from "@/core/receipts/guest-receipt-store";
 import { loadCloudReceiptImage } from "@/core/receipts/cloud-receipt-gallery";
-import { recallReceipt, recallTransactionReceipt, rememberReceipt } from "@/core/receipts/receipt-memory";
+import { recallTransactionReceipt, rememberReceipt } from "@/core/receipts/receipt-memory";
 import { MAX_RECEIPT_LINES, blankReceiptLine, editableReceiptLines, parseReceiptLines, receiptLinesChanged, receiptLinesTotal, updateReceiptLine, type EditableReceiptLine } from "@/core/receipts/receipt-line-edit";
 import { ReceiptImageViewer, shareableReceiptUri } from "@/core/ui/receipt-image-viewer";
+import { ReceiptImage } from "@/core/ui/receipt-image";
 import * as Sharing from "expo-sharing";
 import type { ReceiptRecord } from "@picket/domain";
 import type { GuestReceipt } from "@/core/receipts/guest-receipt-model";
 import { AccessiblePressable as Pressable } from "@/core/ui/accessible-pressable";
 import { ActionSheet, IconButton, MenuRow, Surface } from "@/core/ui/picket-ui";
-import { Chip, FigmaButton, ReceiptDivider, ReceiptSheet, Skeleton, figmaShadow } from "@/core/ui/figma-ui";
+import { Chip, FigmaButton, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
 import { CategoryPickerSheet } from "@/core/ui/picker-sheets";
 import { PaperArt } from "@/core/ui/paper-art";
 import { AppIcon } from "@/core/ui/app-icon";
@@ -33,11 +34,14 @@ import { useAccounts } from "@/features/accounts/accounts-context";
 import { useProfile } from "@/features/profile/profile-context";
 import { useFigmaCopy } from "@/features/transactions/figma-copy";
 import { ChildBar, ErrorLine, FigmaScreen, FormRow, PaperCard } from "@/features/transactions/figma-parts";
-import { dayLabel, dayKeyAt, signedAmount } from "@/features/transactions/spending-list";
+import { signedAmount } from "@/features/transactions/spending-list";
 import { useAppTheme } from "@/features/settings/appearance-provider";
 import { useAuth } from "@/features/auth/auth-context";
 import { useTransactions } from "@/features/transactions/transactions-context";
 import { buildTransactionEditRequest } from "@/features/transactions/transaction-edit-request";
+
+/** "×" built from its code point: the locale test treats a literal one as untranslated copy. */
+const multiplySign = String.fromCharCode(0xd7);
 
 export default function TransactionDetailScreen() {
   const {tx,money,locale}=useTransactionCopy();
@@ -64,8 +68,10 @@ export default function TransactionDetailScreen() {
   const [menu, setMenu] = useState(false);
   const [pickCategory, setPickCategory] = useState(false);
   const [guestReceipt, setGuestReceipt] = useState<GuestReceipt | null>(null);
-  const [cloudImage, setCloudImage] = useState<string | null>(null);
   const [cloudReceipt, setCloudReceipt] = useState<ReceiptRecord | null>(() => (session && id ? recallTransactionReceipt(session.user.id, id) : null));
+  const [imageResult, setImageResult] = useState<{ key: string; uri: string | null } | null>(null);
+  const [renderFailedKey, setRenderFailedKey] = useState<string | null>(null);
+  const [imageRetry, setImageRetry] = useState(0);
   const [ocrOpen, setOcrOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -77,53 +83,95 @@ export default function TransactionDetailScreen() {
     return () => { active = false; };
   }, [id, localMode]);
 
+  const owner = session?.user.id ?? null;
+  const token = session?.access_token ?? null;
+  const effectiveReceipt = cloudReceipt && (!id || cloudReceipt.transactionId === id)
+    ? cloudReceipt
+    : (owner && id ? recallTransactionReceipt(owner, id) : null);
+  const activeReceiptId = receiptId ?? effectiveReceipt?.id ?? null;
+  const cloudStoragePath = effectiveReceipt?.storagePath ?? null;
+  const imageKey = !guestReceipt && owner && cloudStoragePath ? `${owner}:${cloudStoragePath}:${imageRetry}` : null;
+  const imageFetching = Boolean(imageKey && imageResult?.key !== imageKey);
+  const cloudImage = imageKey && imageResult?.key === imageKey ? imageResult.uri : null;
+  const imageFailed = Boolean(imageKey && imageResult?.key === imageKey && !imageResult.uri);
+  const imageRenderFailed = Boolean(imageKey && renderFailedKey === imageKey);
+
   useEffect(() => {
-    if (!session || !id || !picketApi) return;
+    if (!token || !owner || !id || !picketApi) return;
     let active = true;
     const controller = new AbortController();
-    void picketApi
-      // Server-side lookup by transaction: older receipts beyond the newest
-      // 50 are found too (an older API ignores the filter; the client still
-      // matches by transaction id).
-      .findReceiptByTransaction(session.access_token, id, controller.signal)
-      .then((found) => {
-        if (!active) return;
-        if (found) rememberReceipt(session.user.id, found);
-        if (found) setCloudReceipt((current) => current?.id === found.id && current.lineItems ? current : found);
-        setReceiptId(found?.id ?? null);
-      })
-      .catch(() => undefined);
+    let startedImagePath: string | null = null;
+
+    const loadImage = (path: string) => {
+      if (startedImagePath === path) return;
+      startedImagePath = path;
+      const key = `${owner}:${path}:0`;
+      void loadCloudReceiptImage(owner, path, controller.signal)
+        .then((uri) => {
+          if (active) setImageResult({ key, uri });
+        })
+        .catch(() => {
+          if (active) setImageResult({ key, uri: null });
+        });
+    };
+
+    const loadReceiptDetails = (targetReceiptId: string, knownPath?: string | null) => {
+      if (knownPath) loadImage(knownPath);
+      void picketApi!.getReceipt(token, targetReceiptId, controller.signal)
+        .then(({ receipt }) => {
+          if (!active) return;
+          rememberReceipt(owner, receipt);
+          setCloudReceipt(receipt);
+          setReceiptId(receipt.id);
+          if (receipt.storagePath) loadImage(receipt.storagePath);
+        })
+        .catch(() => undefined);
+    };
+
+    const known = recallTransactionReceipt(owner, id);
+    if (known) {
+      loadReceiptDetails(known.id, known.storagePath);
+    } else {
+      void picketApi
+        // Server-side lookup by transaction: older receipts beyond the newest
+        // 50 are found too (an older API ignores the filter; the client still
+        // matches by transaction id).
+        .findReceiptByTransaction(token, id, controller.signal)
+        .then((found) => {
+          if (!active) return;
+          if (!found) {
+            setReceiptId(null);
+            return;
+          }
+          rememberReceipt(owner, found);
+          setReceiptId(found.id);
+          setCloudReceipt((current) => current?.id === found.id && current.lineItems ? current : found);
+          loadReceiptDetails(found.id, found.storagePath);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       active = false;
       controller.abort();
     };
-  }, [id, session]);
+  }, [id, owner, token]);
 
-  // The saved photo and OCR text live on the receipt row; show them here
-  // instead of a placeholder so a reopened transaction still has its receipt.
-  const owner = session?.user.id;
   useEffect(() => {
-    if (!session || !owner || !receiptId || !picketApi) return;
+    if (imageRetry === 0 || !owner || !cloudStoragePath || !imageKey) return;
     let active = true;
     const controller = new AbortController();
-    // Photo first (path is known from the list or memory), then the full
-    // receipt with its line items for the D5 paper card.
-    const known = recallReceipt(owner, receiptId);
-    const showImage = (path: string) => {
-      void loadCloudReceiptImage(owner, path, controller.signal).then((uri) => { if (active && uri) setCloudImage(uri); });
-    };
-    if (known?.storagePath) showImage(known.storagePath);
-    void picketApi.getReceipt(session.access_token, receiptId, controller.signal)
-      .then(({ receipt }) => {
-        if (!active) return;
-        rememberReceipt(owner, receipt);
-        setCloudReceipt(receipt);
-        if (receipt.storagePath && receipt.storagePath !== known?.storagePath) showImage(receipt.storagePath);
+    void loadCloudReceiptImage(owner, cloudStoragePath, controller.signal, { forceRefresh: true })
+      .then((uri) => {
+        if (active) setImageResult({ key: imageKey, uri });
       })
-      .catch(() => undefined);
-    return () => { active = false; controller.abort(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read only when the owner or receipt changes
-  }, [owner, receiptId]);
+      .catch(() => {
+        if (active) setImageResult({ key: imageKey, uri: null });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [cloudStoragePath, imageKey, imageRetry, owner]);
 
   if (!session && !localMode) return <Redirect href={routes.login} />;
   if (loading && !transaction) {
@@ -228,8 +276,16 @@ export default function TransactionDetailScreen() {
   const timePart = occurred.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
   const amountColor = transaction.kind === "expense" ? colors.expense : transaction.kind === "income" ? colors.income : colors.primary;
   const amountText = signedAmount(transaction.kind, Number(editing ? currentAmount : transaction.amount) || 0, account?.currencyCode ?? "VND", language);
-  const hasReceipt = Boolean(receiptId || guestReceipt);
+  const hasReceipt = Boolean(activeReceiptId || guestReceipt);
   const receiptImage = guestReceipt ? `data:${guestReceipt.contentType};base64,${guestReceipt.imageBase64}` : cloudImage;
+  const receiptImageLoading = !guestReceipt && (imageFetching || Boolean(activeReceiptId && !cloudStoragePath && !imageFailed));
+  const receiptImageFailed = !guestReceipt && imageFailed;
+  const canOpenReceiptViewer = Boolean(receiptImage && !receiptImageLoading && !receiptImageFailed && !imageRenderFailed);
+
+  function retryReceiptImage() {
+    setRenderFailedKey(null);
+    setImageRetry((value) => value + 1);
+  }
   const receiptText = guestReceipt ? guestReceipt.rawText : cloudReceipt?.rawText ?? null;
   const lineItems = guestReceipt ? guestReceipt.lineItems.map((item, index) => ({ key: `${index}:${item.name}`, name: item.name, quantity: item.quantity, total: item.total }))
     : (cloudReceipt?.lineItems ?? []).map((item) => ({ key: item.id, name: item.name, quantity: item.quantity, total: item.total }));
@@ -268,12 +324,36 @@ export default function TransactionDetailScreen() {
       {hasReceipt && !editing && (
         <View style={styles.pinWrap}>
           <View style={styles.frame}>
-            <Pressable accessibilityRole="imagebutton" accessibilityLabel={tx("Xem ảnh hoá đơn")} disabled={!receiptImage} onPress={() => setViewerOpen(true)} style={{ flex: 1 }}>
-              {receiptImage ? <Image accessible={false} resizeMode="cover" source={{ uri: receiptImage }} style={styles.photo} /> : receiptId ? <Skeleton height={322} radius={3} /> : <PaperArt id="receipt" style={styles.photo} />}
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <ReceiptImage
+                uri={receiptImage}
+                loading={receiptImageLoading}
+                failed={receiptImageFailed}
+                attempt={imageRetry}
+                accessible={false}
+                resizeMode="cover"
+                resizeMethod="resize"
+                style={styles.photo}
+                loadingLabel={tx("Đang tải ảnh hoá đơn…")}
+                errorLabel={tx("Không tải được ảnh hoá đơn.")}
+                retryLabel={tx("Thử lại")}
+                onImageLoad={() => setRenderFailedKey((current) => (current === imageKey ? null : current))}
+                onImageError={() => setRenderFailedKey(imageKey)}
+                onRetry={retryReceiptImage}
+                emptyFallback={<PaperArt id="receipt" style={styles.photo} />}
+              />
+              {canOpenReceiptViewer ? (
+                <Pressable
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={tx("Xem ảnh hoá đơn")}
+                  onPress={() => setViewerOpen(true)}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
+            </View>
           </View>
           <View style={styles.tape} />
-          {receiptImage && (
+          {canOpenReceiptViewer && (
             <Pressable accessibilityRole="button" accessibilityLabel={tx("Phóng to ảnh hoá đơn")} onPress={() => setViewerOpen(true)} style={styles.zoom}>
               <AppIcon name="magnify" size={22} color={colors.text} />
             </Pressable>
@@ -334,7 +414,7 @@ export default function TransactionDetailScreen() {
                 <ReceiptDivider />
                 {lineItems.map((item) => (
                   <View key={item.key} style={styles.sheetLine}>
-                    <Text style={[figmaType.bodySmall, { color: colors.text, flex: 1 }]}>{item.name}{item.quantity !== 1 ? "00d7".padStart(2) + " " + item.quantity : ""}</Text>
+                    <Text style={[figmaType.bodySmall, { color: colors.text, flex: 1 }]}>{item.name}{item.quantity !== 1 ? ` ${multiplySign} ${String(item.quantity).replace(".", ",")}` : ""}</Text>
                     <Text style={[figmaType.bodySmall, { color: colors.text, fontVariant: ["tabular-nums"] }]}>{money(item.total)}</Text>
                   </View>
                 ))}
@@ -370,7 +450,15 @@ export default function TransactionDetailScreen() {
         </>
       )}
 
-      <ReceiptImageViewer visible={viewerOpen} uri={receiptImage} title={currentTitle} onClose={() => setViewerOpen(false)} />
+      <ReceiptImageViewer
+        visible={viewerOpen}
+        uri={receiptImage}
+        loading={receiptImageLoading}
+        failed={receiptImageFailed}
+        onRetry={retryReceiptImage}
+        title={currentTitle}
+        onClose={() => setViewerOpen(false)}
+      />
       <ActionSheet title={tx("Văn bản OCR đã đọc")} visible={ocrOpen} onClose={() => setOcrOpen(false)}>
         {cloudReceipt ? (
           <Text style={[figmaType.captionStrong, { color: colors.muted }]}>

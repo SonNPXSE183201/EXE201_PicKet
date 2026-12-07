@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Animated, Image, Modal, PanResponder, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, Modal, PanResponder, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { useAppTheme } from "@/features/settings/appearance-provider";
 import { AccessiblePressable as Pressable } from "@/core/ui/accessible-pressable";
 import { AppIcon } from "@/core/ui/app-icon";
 import { PicketText as Text } from "@/core/ui/picket-text";
+import { ReceiptImage } from "@/core/ui/receipt-image";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
@@ -85,7 +86,23 @@ function createZoom() {
 }
 
 /** Figma S5 "Xem ảnh hoá đơn": full-screen, pinch or double-tap to zoom, save via the share sheet. */
-export function ReceiptImageViewer({ uri, title, visible, onClose }: { uri: string | null; title: string; visible: boolean; onClose(): void }) {
+export function ReceiptImageViewer({
+  uri,
+  title,
+  visible,
+  onClose,
+  loading = false,
+  failed = false,
+  onRetry,
+}: {
+  uri: string | null;
+  title: string;
+  visible: boolean;
+  onClose(): void;
+  loading?: boolean;
+  failed?: boolean;
+  onRetry?: () => void;
+}) {
   const { t } = useTranslation("common");
   const { colors } = useAppTheme();
   const [saving, setSaving] = useState(false);
@@ -94,6 +111,19 @@ export function ReceiptImageViewer({ uri, title, visible, onClose }: { uri: stri
   const { scale, pan, responder, reset } = zoom;
   // Receipts photographed upside down or sideways can be turned for reading.
   const [turns, setTurns] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [renderFailedKey, setRenderFailedKey] = useState<string | null>(null);
+
+  const currentKey = uri ? `${uri}::${attempt}` : null;
+  const isRenderFailed = Boolean(currentKey && renderFailedKey === currentKey);
+  const isFailed = Boolean(failed || isRenderFailed);
+
+  function retry() {
+    reset();
+    setRenderFailedKey(null);
+    setAttempt((value) => value + 1);
+    onRetry?.();
+  }
 
   async function save() {
     if (!uri || saving) return;
@@ -118,16 +148,30 @@ export function ReceiptImageViewer({ uri, title, visible, onClose }: { uri: stri
             <AppIcon name="close" size={22} color={figmaColors.text} />
           </Pressable>
           <Text numberOfLines={1} accessibilityRole="header" style={[figmaType.bodyStrong, styles.title]}>{title}</Text>
-          {uri && (
+          {uri && !isFailed && (
             <Pressable accessibilityRole="button" accessibilityLabel={t("Xoay ảnh")} onPress={() => { reset(); setTurns((value) => (value + 1) % 4); }} style={styles.round}>
               <AppIcon name="rotate-right" size={22} color={figmaColors.text} />
             </Pressable>
           )}
         </View>
-        <View style={styles.stage} {...responder.panHandlers}>
-          {uri ? (
+        <View style={styles.stage} {...(uri && !isFailed ? responder.panHandlers : {})}>
+          {uri || loading || isFailed ? (
             <Animated.View style={[styles.paper, { transform: [{ translateX: pan.x }, { translateY: pan.y }, { scale }, { rotate: `${turns * 90}deg` }] }]}>
-              <Image source={{ uri }} resizeMode="contain" style={styles.image} accessibilityLabel={t("Ảnh hoá đơn")} />
+              <ReceiptImage
+                uri={uri}
+                loading={loading}
+                failed={isFailed}
+                attempt={attempt}
+                resizeMode="contain"
+                resizeMethod="resize"
+                style={styles.image}
+                accessibilityLabel={t("Ảnh hoá đơn")}
+                loadingLabel={t("Đang tải ảnh hoá đơn")}
+                errorLabel={t("Không tải được ảnh xem trước.")}
+                retryLabel={t("Thử lại")}
+                onImageError={() => setRenderFailedKey(currentKey)}
+                onRetry={retry}
+              />
             </Animated.View>
           ) : (
             <Text style={[figmaType.bodySmall, { color: "#FFFFFF" }]}>{t("Không có ảnh hoá đơn")}</Text>
@@ -136,7 +180,7 @@ export function ReceiptImageViewer({ uri, title, visible, onClose }: { uri: stri
         {!!message && <Text accessibilityRole="alert" style={[figmaType.captionStrong, styles.message]}>{message}</Text>}
         <View style={styles.footer}>
           <Text style={[figmaType.captionStrong, styles.hint]}>{t("Chụm hai ngón hoặc chạm hai lần để phóng to")}</Text>
-          {uri && (
+          {uri && !isFailed && (
             <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()} style={[styles.save, { backgroundColor: colors.pocketCoral, opacity: saving ? 0.6 : 1 }]}>
               <Text style={[figmaType.button, { color: figmaColors.text }]}>{saving ? t("Đang chuẩn bị…") : t("Lưu ảnh")}</Text>
             </Pressable>
