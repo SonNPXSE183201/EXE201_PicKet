@@ -1,7 +1,7 @@
 # Kiến trúc Picket
 
 <!-- project-status-link -->
-> Đồng bộ tài liệu 01/11/2026: [Trạng thái hiện hành](PROJECT_STATUS.md). Trạng thái triển khai, phiên bản và các điều kiện nghiệm thu được quản lý tại tài liệu trạng thái chung.
+> Đồng bộ tài liệu 07/12/2026: [Trạng thái hiện hành](PROJECT_STATUS.md). Trạng thái triển khai, phiên bản và các điều kiện nghiệm thu được quản lý tại tài liệu trạng thái chung.
 
 Phát hành/nghiệm thu hiện hành: [PROJECT_STATUS.md](PROJECT_STATUS.md). Landing APK là site riêng (`apps/landing`) chạy trên Cloudflare Worker, APK và manifest lưu trong R2, không thay Next.js; Android kiểm tra manifest HTTPS và xác minh APK native trước khi mở xác nhận cài đặt hệ thống.
 
@@ -27,7 +27,7 @@ Giai đoạn nền móng đã tách giao diện mới khỏi dữ liệu bằng 
 │ Expo SDK 57    │──────▶│                  │
 └────────────────┘       └──────────────────┘
          │
-         └── ML Kit local trước, OCR fallback khi confidence thấp
+         └── ML Kit trên máy → Dart API → Gemini khi cần đọc lại
 ```
 
 Expo là Android client duy nhất. Flutter và iOS không còn nằm trong phạm vi
@@ -40,7 +40,7 @@ repository; mọi nghiệp vụ mobile mới phải được triển khai trong 
 - Nhận Supabase access token qua `Authorization: Bearer ...`.
 - Xác minh token với Supabase Auth.
 - Dùng publishable key cùng JWT người dùng khi gọi REST/RPC, vì vậy RLS vẫn là lớp bảo vệ dữ liệu cuối cùng.
-- Không đưa `service_role` hoặc secret key vào client hay API façade.
+- Client dùng publishable key. Dart giữ thông tin xác thực đặc quyền trên server cho các RPC nội bộ cần quyền quản trị.
 - Snapshot và `expectedRevision` chỉ là contract tương thích tạm thời. API đích
   dùng CRUD theo entity, idempotency key và optimistic locking theo record;
   xung đột trả HTTP `409`.
@@ -54,21 +54,9 @@ repository; mọi nghiệp vụ mobile mới phải được triển khai trong 
 
 ### OCR
 
-Luồng mục tiêu ưu tiên tốc độ và máy Android yếu:
+Trên nhánh `feat/ocr-gemini-auto` ngày 07/12/2026 (chưa triển khai lên production), Android chạy ML Kit và parser ngay trên thiết bị (không giới hạn, hoạt động offline). Khi tầng 1 thiếu trường hoặc cần kiểm tra và người dùng đã đồng ý một lần, client tự động gửi ảnh đã nén đến `POST /v1/ocr/receipt` bằng access token (không còn nút "OCR nâng cao" hay hàng đợi PaddleOCR). Dart giữ một lượt theo tháng lịch Việt Nam (Free 0, Plus 30, Pro 100 lượt/tháng) và gọi Gemini bằng khóa phía server. Chỉ kết quả hóa đơn mua hàng có tổng tiền hoặc dòng hàng mới được tính lượt; lỗi nhà cung cấp và ảnh ngoài loại chứng từ được hoàn lượt. Ảnh gửi đọc lại không được ghi vào Storage ở bước này. Các route cũ `/v1/ocr/jobs` và `/v1/ocr/jobs/{id}` trả HTTP `410` (`OCR_FALLBACK_RETIRED`) cho app bản cũ.
 
-1. Thu toàn bộ khung ảnh ở độ phân giải giới hạn, sửa orientation và tránh giữ nhiều bitmap trong RAM. Không crop cố định hóa đơn dài.
-2. Chạy Google ML Kit Text Recognition Latin ở local; tái sử dụng recognizer thay vì khởi tạo mỗi lần quét.
-3. Parser chấm confidence dựa trên dòng chữ, tổng tiền, ngày và cấu trúc hóa đơn.
-4. Chỉ khi confidence thấp hoặc thiếu trường bắt buộc mới gửi ảnh đã nén đến PP-OCR fallback.
-5. Luôn cho người dùng xác nhận tổng tiền/ngày trước khi lưu.
-
-PP-OCR chạy ngoài tiến trình API công khai. Dart worker dùng secret key chỉ trong
-môi trường server để claim job theo lease, tải ảnh private, gọi model qua HTTPS,
-ghi kết quả rồi xóa ảnh khi hết hạn. Expo và Dart Frog API không được nhận biến
-`SUPABASE_SECRET_KEY`.
-
-Native ML Kit và fallback đã được triển khai trong Expo/Dart. `expo-dev-client`
-là bắt buộc vì OCR native không chạy trong Expo Go.
+Người dùng kiểm tra, sửa tên cửa hàng, ngày, từng sản phẩm, số lượng, đơn giá, thành tiền và tổng thanh toán trước khi lưu. Việc đính kèm ảnh vào giao dịch là thao tác riêng. ML Kit cần bản Android có module native. Chi tiết: [OCR_AI.md](OCR_AI.md).
 
 ## Lộ trình tiếp theo
 
@@ -87,9 +75,8 @@ là bắt buộc vì OCR native không chạy trong Expo Go.
 | Dart API | `SUPABASE_URL` | URL HTTPS của Supabase project |
 | Dart API | `SUPABASE_PUBLISHABLE_KEY` | Publishable/anon key, không dùng secret key |
 | Dart API | `ALLOWED_ORIGINS` | Danh sách origin web, phân cách bằng dấu phẩy |
-| Dart OCR worker | `SUPABASE_SECRET_KEY` | Secret server-only, không đưa vào API/client |
-| Dart OCR worker | `OCR_PROVIDER_URL` | Endpoint PP-OCR private, HTTPS ngoài local |
-| Dart OCR worker | `OCR_PROVIDER_TOKEN` | Bearer token tùy chọn của dịch vụ model |
-| Dart OCR worker | `OCR_WORKER_ID` | ID duy nhất, tối đa 80 ký tự |
+| Dart API | `SUPABASE_SECRET_KEY` | Hoàn tất lượt OCR và đọc cấu hình Gemini qua RPC server |
+| Dart API | `GEMINI_API_KEY`, `GEMINI_MODEL` | Cấu hình dự phòng khi không lấy được khóa và model từ trang quản trị |
+| Expo | `EXPO_PUBLIC_OCR_AI_ENABLED` | Đặt `false` để chỉ chạy ML Kit |
 | Next.js | `NEXT_PUBLIC_API_URL` | URL Dart API thấy được từ trình duyệt |
 | Expo | `EXPO_PUBLIC_API_URL` | URL Dart API thấy được từ thiết bị/emulator |

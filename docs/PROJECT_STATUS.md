@@ -16,7 +16,7 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Domain landing | https://picketfinance.com |
 | Domain web | https://app.picketfinance.com |
 | Domain Dart API | https://api.picketfinance.com |
-| Supabase | Project `qyokoyopodjtvfyunyde`; 95 migration, production đã áp đủ (mới nhất `20261207110236_telegram_revenue_alerts`, 07/12/2026). |
+| Supabase | Project `qyokoyopodjtvfyunyde`; 96 migration trong source, checkpoint production đã xác minh 95 migration (mới nhất `20261207110236_telegram_revenue_alerts`, 07/12/2026). |
 | Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
 | Sao lưu DB | `admin-worker` chạy `pg_dump` hằng ngày 03:00 giờ Việt Nam, mã hoá `age`, giữ 7 bản trên VPS và 30 bản trên R2 `picket-db-backups`. Bản đầu 07/12/2026 (127 bảng) đã giải mã và khôi phục thử vào Postgres trống; số dòng khớp production. |
 
@@ -26,7 +26,9 @@ Thiết kế duy nhất: [PICKET-DESIGN.md](../PICKET-DESIGN.md). Danh sách vi�
 
 Release `web-20261101-responsive-839e5cb-01` chỉ thay web container. Production có `NODE_ENV=production`, không bật `DEV_MOCK_AUTH`; các màn user/admin đã được mở bằng phiên tài khoản thật và tải dữ liệu từ API thật ở laptop, tablet và phone. Kiểm tra thực hiện ở chế độ chỉ đọc; admin mutation cần MFA chưa chạy. Demo ngân sách công khai trên landing được chủ dự án cho phép dùng dữ liệu minh họa. Chi tiết route, viewport và giới hạn: [báo cáo deploy](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md).
 
-## OCR mobile — QA chưa đạt gate độ chính xác tổng quát
+## OCR mobile
+
+Ngày 07/12/2026, nhánh `feat/ocr-gemini-auto` (chưa triển khai lên production) chuyển sang luồng hai tầng tự động: ML Kit trên máy (offline, không giới hạn), sau đó tự động gọi Gemini qua `POST /v1/ocr/receipt` khi kết quả thiếu trường hoặc cần kiểm tra (hỏi đồng ý gửi ảnh một lần, bật/tắt lại trong Hồ sơ; bỏ nút "OCR nâng cao" và bỏ dịch vụ PaddleOCR). Hạn mức Gemini theo tháng lịch Việt Nam: Free 0, Plus 30, Pro 100 lượt/tháng; lỗi hoặc ảnh không phải chứng từ mua hàng được hoàn lượt; ảnh không lưu ở bước OCR. Màn kiểm tra hỗ trợ sửa tên cửa hàng, ngày, tổng tiền và từng dòng sản phẩm trước khi lưu. Chi tiết: [OCR_AI.md](OCR_AI.md). Các kết quả nghiệm thu bên dưới thuộc bản QA trước đó.
 
 [Báo cáo mở rộng](migration/MOBILE_OCR_EXPANDED_20261028.md) tiếp nối [đợt structured OCR](migration/MOBILE_STRUCTURED_OCR_20261028.md): QA51 trên Redmi 7 chạy đủ 40 ảnh gốc `Bill/`; trong 25 tổng có nhãn: 19 đúng, 1 sai, 5 thiếu; 1 ảnh không chấm được và 14 chưa có nhãn. Đây là đánh giá giới hạn từ QA build code 36, không chứng minh mọi hóa đơn hoặc bản release code 28 được nhận diện đúng. Bản 1.0.14/code 28 hiện ở Play Internal, closed alpha và landing; Play beta/Production chưa có release. Xem [readback track ngày 01/11](migration/STORE_RELEASE_READBACK_20261101.md) và [báo cáo OCR](migration/MOBILE_OCR_EXPANDED_20261028.md).
 

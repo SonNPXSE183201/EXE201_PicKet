@@ -10,7 +10,7 @@ Readback ngày 07/12/2026: `https://picketfinance.com/release.json` (đọc từ
 - `site/launch-assets/paper-motion-v1.css`, `landing-r2.css`: giao diện landing v2 (Paper).
 - `site/launch-assets/landing-responsive.css`: breakpoint cho điện thoại gập, tablet, laptop và màn hình lớn.
 - `site/launch-assets/paper-motion-v1.js`: link cửa hàng, parallax, chọn bước, vé tải; không gọi API, không có animation theo cuộn.
-- `site/launch-assets/legal-v2.css`, `site/privacy.html`, `site/account-deletion.html`: trang chính sách dùng chung header/footer với landing.
+- `site/launch-assets/legal-v2.css`, `site/privacy.html`, `site/account-deletion.html`: trang chính sách dùng chung header/footer với landing. Bản source ngày 07/12/2026 nêu rõ khi nào ảnh hóa đơn được gửi tới Google Gemini, cách ghi nhớ lựa chọn và tính lượt. Cần phát hành trang quyền riêng tư cùng đợt bật OCR Gemini.
 - `site/launch-assets/`: ảnh v2, logo `picket-mark-192.png`, badge Google Play/APKPure, font Nunito 600/800 local.
 - Nút tải: Google Play (`https://play.google.com/store/apps/details?id=com.picket.mobile`) và APKPure (`https://apkpure.com/picket/com.picket.mobile`) cùng gắn ở hero, vé tải và footer; link APK trực tiếp vẫn có ở mục tải và footer.
 - `release.json`: metadata của APK đã được ký và xác minh. Không đổi metadata chỉ vì sửa landing.

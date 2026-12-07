@@ -3,6 +3,7 @@
 Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới đây; báo cáo theo ngày giữ bằng chứng lịch sử. Không commit credential, APK/AAB hoặc cache.
 
 - [Trạng thái toàn dự án](PROJECT_STATUS.md)
+- [OCR hóa đơn hai tầng (ML Kit + Gemini) — 07/12/2026](OCR_AI.md)
 - [Triển khai VPS, deploy tay từ Windows, bảng lỗi thường gặp, sao lưu và khôi phục DB](../deploy/VPS_DEPLOYMENT.md)
 - [Landing trên Cloudflare Worker + R2 và phát hành APK từ trang quản trị](../apps/landing/README.md)
 - [Đo tải API và OCR trên production, đề xuất cho 10.000 người dùng — 07/12/2026](performance/LOAD_OCR_BENCHMARK_20261207.md)
@@ -33,6 +34,7 @@ Cập nhật 07/12/2026. Bắt đầu bằng các nguồn hiện hành dưới �
 ## Hướng dẫn chung
 
 - [Hướng dẫn kiểm thử OCR và corpus Bill](../.agents/skills/picket-ocr-testing/SKILL.md)
+- [OCR hóa đơn hai tầng (ML Kit + Gemini)](OCR_AI.md)
 - [Truy cập quản trị Picket trên web](ADMIN_WEB_ACCESS.md)
 - [Nghiệm thu Picket trên điện thoại Android thật](ANDROID_REAL_DEVICE_CHECKLIST.md)
 - [Android device fixes — 23 October 2026](ANDROID_REAL_DEVICE_FIXES_20261023.md)
