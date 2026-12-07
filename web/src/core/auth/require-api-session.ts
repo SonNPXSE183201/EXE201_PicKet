@@ -214,6 +214,22 @@ function createMockApiClient(): PicketApiClient {
       };
     },
     async saveVerificationSettings() {return {};},
+    async adminBackups() {
+      const run = (id: number, hours: number, status: string, trigger: string, extra: Record<string, unknown> = {}) => ({
+        id: `00000000-0000-4000-8000-0000000001${id}`, trigger, status, requestedBy: trigger === "manual" ? "linh.tran@picket.vn" : null,
+        requestedAt: mockAgo(hours), finishedAt: status === "ok" || status === "failed" ? mockAgo(hours - 0.05) : null,
+        filename: status === "ok" ? "picket-db-20261207T200005Z.dump.age" : null, bytes: status === "ok" ? 12_900_000 : null,
+        sha256: null, tables: status === "ok" ? 128 : null, offsite: status === "ok" ? "ok" : "skipped", message: null, ...extra,
+      });
+      return {
+        settings: { enabled: true, hour: 3, keepLocal: 7, offsiteEnabled: true, keepOffsite: 30, revision: 3, updatedAt: mockAgo(30) },
+        nextRunAt: mockAgo(-14), lastSuccessAt: mockAgo(9.95),
+        history: [{ before: { enabled: false }, after: { enabled: true, hour: 3, keepLocal: 7, offsiteEnabled: true, keepOffsite: 30 }, reason: "Bật sao lưu hằng đêm", createdAt: mockAgo(30) }],
+        runs: [run(1, 10, "ok", "schedule"), run(2, 20, "failed", "manual", { message: "Sai tài khoản hoặc mật khẩu kết nối DB" }), run(3, 34, "ok", "schedule", { offsite: "pruned" })],
+      };
+    },
+    async saveBackupSettings() {return {};},
+    async requestBackupRun() {return {};},
     async adminPromotions() {
       const base = { description: null, channels: ["payos"], per_user_limit: 1, priority: 0, play_offer_id: null, revision: 1, audit: [{ id: 1, reason: "Tạo chiến dịch", created_at: mockAgo(72) }] };
       return { catalog: MOCK_CATALOG, promotions: [

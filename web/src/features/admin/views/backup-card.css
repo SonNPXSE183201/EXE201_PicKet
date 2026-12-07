@@ -1,0 +1,60 @@
+/* Database backup card on Cấu hình ứng dụng. Uses the same two-column grid as the forecast
+   card above (.fs-final-grid) so both columns line up; below 1000px the columns collapse into
+   one list ordered stats → settings → confirm → run now → history → change log. */
+.bk-section { display: grid; gap: 20px; min-width: 0; margin-top: 40px; padding-top: 32px; border-top: 1px dashed var(--ap-line); }
+.bk-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bk-title h2 { margin: 2px 0 0; font-size: 22px; line-height: 30px; font-weight: 800; color: var(--ap-ink); }
+
+.bk-grid { align-items: start; }
+.bk-fieldset { display: grid; gap: 24px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.bk-grid .fs-final-form { display: grid; min-width: 0; }
+
+.bk-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-width: 0; }
+.bk-stat { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 18px; border-radius: 22px; background: var(--ap-card); box-shadow: var(--ap-shadow); }
+.bk-stat-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 12px; color: var(--ap-ink); }
+.bk-stat-text { display: grid; gap: 2px; min-width: 0; }
+.bk-stat-label { font-size: 12px; line-height: 18px; font-weight: 700; color: var(--ap-muted); }
+.bk-stat-value { font-size: 22px; line-height: 30px; font-weight: 800; color: var(--ap-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bk-stat-note { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--ap-muted); overflow-wrap: anywhere; }
+
+.bk-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.bk-fields > :only-child { grid-column: 1 / -1; max-width: calc(50% - 8px); }
+.bk-grid .fs-final-field select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--ap-line); border-radius: 12px; background: var(--ap-card); color: var(--ap-ink); font: 600 12px/18px ApNunito, sans-serif; }
+.bk-grid .fs-final-field label { font-size: 11px; line-height: 16px; }
+.bk-hint { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--ap-surface); color: var(--ap-muted); font-size: 12px; line-height: 18px; font-weight: 600; }
+.bk-hint svg { flex: none; margin-top: 2px; }
+.bk-empty { margin: 0; color: var(--ap-muted); font-size: 13px; line-height: 20px; }
+
+.bk-runs, .bk-log { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.bk-runs li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--ap-line); }
+.bk-runs li:first-child { border-top: 0; padding-top: 0; }
+.bk-runs .ap-chip { justify-self: start; }
+.bk-run-text { display: grid; gap: 2px; min-width: 0; }
+.bk-run-text b, .bk-log b { font-size: 13px; line-height: 20px; }
+.bk-run-text small, .bk-log small { color: var(--ap-muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.bk-run-meta { color: var(--ap-muted); font-size: 12px; line-height: 18px; font-weight: 700; text-align: right; }
+.bk-log li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--ap-line); }
+.bk-log li:first-child { border-top: 0; padding-top: 0; }
+
+@media (max-width: 1280px) {
+  .bk-stats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .bk-grid { grid-template-columns: minmax(0, 1fr); }
+  .bk-grid > .fs-final-main, .bk-grid > .fs-final-side { display: contents; }
+  .bk-order-stats { order: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bk-order-settings { order: 2; }
+  .bk-order-confirm { order: 3; }
+  .bk-order-run { order: 4; }
+  .bk-order-history { order: 5; }
+  .bk-order-log { order: 6; }
+}
+@media (max-width: 720px) {
+  .bk-section { margin-top: 28px; padding-top: 24px; }
+  .bk-order-stats { grid-template-columns: minmax(0, 1fr); }
+  .bk-stat { padding: 14px; }
+  .bk-fields { grid-template-columns: minmax(0, 1fr); }
+  .bk-fields > :only-child { max-width: none; }
+  .bk-runs li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .bk-run-meta { text-align: left; }
+}

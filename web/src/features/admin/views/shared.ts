@@ -24,6 +24,8 @@ export type ForecastSettingsView = {
   history: { before: Record<string, unknown>; after: Record<string, unknown>; reason: string; createdAt: string }[];
 };
 
+export type BackupsView = import("@picket/api-client").AdminBackups;
+
 /** Everything a section view needs; data comes from GET /v1/admin/portal. */
 export type ViewProps = {
   section: AdminSection;
@@ -55,6 +57,8 @@ export type ViewProps = {
   verificationSettings?: VerificationSettingsView;
   /** End-of-month forecast settings, shown with forecast.manage. */
   forecastSettings?: ForecastSettingsView;
+  /** Database backup schedule, retention and recent runs, shown with backup.manage. */
+  backups?: BackupsView;
   /** The settings page shows only the verification card (no settings.read). */
   verificationOnly?: boolean;
   /** First name for greetings, derived from the staff email. */

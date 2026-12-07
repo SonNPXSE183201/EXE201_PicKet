@@ -97,6 +97,10 @@ export type SmsOtpUsage={day:string;limit:number;counted:number;requested:number
 /** `allowed`: this caller (signed in, on an access plan) may see the forecast; `scenario`: their plan has the purchase scenario. Older API builds omit `allowed`/`signedIn`. */
 export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMonths:number;signedIn?:boolean;allowed?:boolean;scenario:boolean;revision:number};
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
+/** Database backups run by the admin worker; hours are Vietnam time. */
+export type BackupSettingsValue={enabled:boolean;hour:number;keepLocal:number;offsiteEnabled:boolean;keepOffsite:number};
+export type BackupRun={id:string;trigger:'schedule'|'manual';status:'queued'|'running'|'ok'|'failed';requestedBy:string|null;requestedAt:string;finishedAt:string|null;filename:string|null;bytes:number|null;sha256:string|null;tables:number|null;offsite:'skipped'|'ok'|'failed'|'pruned';message:string|null};
+export type AdminBackups={settings:BackupSettingsValue&{revision:number;updatedAt:string};nextRunAt:string|null;lastSuccessAt:string|null;history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[];runs:BackupRun[]};
 /** Landing APK release as recorded by the admin worker (hash/version are never browser-supplied). */
 export type LandingApkReleaseStatus='uploaded'|'verifying'|'verified'|'publishing'|'rejected'|'published'|'superseded';
 export type LandingApkRelease={id:string;version:string|null;versionCode:number|null;filename:string|null;sha256:string|null;bytes:number|null;minSdk:number|null;declaredBytes:number;partCount?:number|null;notes:string;status:LandingApkReleaseStatus;pendingAction:'verify'|'publish'|null;isRollback:boolean;rejectReason:string|null;publishError:string|null;createdBy:string|null;createdAt:string;verifiedAt:string|null;publishedAt:string|null};
@@ -973,6 +977,15 @@ export class PicketApiClient {
   }
   saveForecastSettings(accessToken:string,body:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;reason:string}):Promise<AdminForecastSettings['settings']> {
     return this.request('/v1/admin/forecast-settings',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});
+  }
+  adminBackups<T=AdminBackups>(accessToken:string):Promise<T> {
+    return this.request('/v1/admin/backups',{headers:this.authHeaders(accessToken)});
+  }
+  saveBackupSettings(accessToken:string,body:BackupSettingsValue&{revision:number;reason:string}):Promise<AdminBackups['settings']> {
+    return this.request('/v1/admin/backups',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({action:'settings',...body})});
+  }
+  requestBackupRun(accessToken:string,reason:string):Promise<BackupRun> {
+    return this.request('/v1/admin/backups',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify({action:'run',reason})});
   }
   accountPhone(accessToken:string,body:{phone:string;action?:'attach'|'send'|'verify'|'firebase';challengeId?:string;code?:string;idToken?:string}):Promise<Record<string,unknown>> {
     return this.request('/v1/account/phone',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});

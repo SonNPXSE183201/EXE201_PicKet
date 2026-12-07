@@ -22,12 +22,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL}
       PICKET_API_DOMAIN: ${PICKET_API_DOMAIN}
       PICKET_WEB_DOMAIN: ${PICKET_WEB_DOMAIN}
-      PICKET_LANDING_DOMAIN: ${PICKET_LANDING_DOMAIN}
-      PICKET_LEGACY_WEB_DOMAIN: ${PICKET_LEGACY_WEB_DOMAIN:-picket.51-79-207-154.sslip.io}
-      PICKET_LEGACY_API_DOMAIN: ${PICKET_LEGACY_API_DOMAIN:-api.51-79-207-154.sslip.io}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./apps/landing/dist:/srv/picket-landing:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy
@@ -204,21 +200,34 @@ services:
       ADMIN_WORKER_INTERVAL: "300"
       PAYOS_ENABLED: ${PAYOS_ENABLED:-false}
       PAYOS_WORKER_SECRET: ${PAYOS_WORKER_SECRET:-}
-      # Landing APK publishing from the admin portal (off until the dist ACL is set up).
+      # Landing APK publishing from the admin portal into the R2 bucket served by the landing
+      # Worker (apps/landing). Needs an R2 API token limited to that bucket.
       LANDING_PUBLISH_ENABLED: ${LANDING_PUBLISH_ENABLED:-false}
       LANDING_RELEASE_CERT_SHA256: ${LANDING_RELEASE_CERT_SHA256:-07c04346fc367a7ea5c6c08f34704dd3e36e2db0d68bad6d0f722175e4568bce}
-      LANDING_DIST: /landing
+      LANDING_R2_ACCOUNT_ID: ${LANDING_R2_ACCOUNT_ID:-}
+      LANDING_R2_ACCESS_KEY_ID: ${LANDING_R2_ACCESS_KEY_ID:-}
+      LANDING_R2_SECRET_ACCESS_KEY: ${LANDING_R2_SECRET_ACCESS_KEY:-}
+      LANDING_R2_BUCKET: ${LANDING_R2_BUCKET:-picket-landing}
       LANDING_SCRATCH: /scratch
+      # APK download counts from the landing Worker (Analytics Engine, Account Analytics: Read).
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_ANALYTICS_TOKEN: ${CLOUDFLARE_ANALYTICS_TOKEN:-}
+      # Database backups, scheduled from the admin portal: pg_dump over the Supabase session
+      # pooler (IPv4), encrypted with age to the owner's public key, kept in deploy/backups and
+      # optionally copied to the private R2 bucket below (token limited to that bucket).
+      DB_BACKUP_DATABASE_URL: ${DB_BACKUP_DATABASE_URL:-}
+      DB_BACKUP_AGE_RECIPIENT: ${DB_BACKUP_AGE_RECIPIENT:-}
+      DB_BACKUP_R2_ACCESS_KEY_ID: ${DB_BACKUP_R2_ACCESS_KEY_ID:-}
+      DB_BACKUP_R2_SECRET_ACCESS_KEY: ${DB_BACKUP_R2_SECRET_ACCESS_KEY:-}
+      DB_BACKUP_R2_BUCKET: ${DB_BACKUP_R2_BUCKET:-picket-db-backups}
     volumes:
       - caddy_logs:/logs:ro
       - admin_worker_state:/state
-      # Writable only for downloads/, release.json and the built HTML pages (temp file + rename
-      # needs the directory); Caddy keeps its own read-only mount of the same folder.
-      - ./apps/landing/dist:/landing
       # APK scratch space for verification; never the 16 MB /tmp tmpfs.
       - admin_worker_scratch:/scratch
       - ./deploy/secrets:/run/secrets:ro
-      - ./deploy/backups:/backups:ro
+      # Encrypted database backups only (owned by uid 10001); deploy-time copies stay out of reach.
+      - ./deploy/backups/database:/backups
     networks: [edge, backend]
     read_only: true
     tmpfs:

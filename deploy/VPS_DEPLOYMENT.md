@@ -1,6 +1,8 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
+**Deploy 07/12/2026 (`landing-worker-202612061902-28d65d10`):** api/web/admin-worker chuyển từ `main-202612041331-03afa638` (giữ để rollback) sang `landing-worker-202612061902-28d65d10`; Caddyfile mới bỏ khối landing và hai tên miền `sslip.io`, caddy đã được tạo lại theo compose mới. Landing chạy trên Cloudflare Worker + R2; 20 APK cũ (1.0.0 → 1.6.0) đã chép lên R2 để khôi phục. Sao lưu env trước deploy: `deploy/.env.production.bak-20261207-pre-landing-deploy`.
+
 Trạng thái triển khai và nghiệm thu cập nhật 01/11/2026: [PROJECT_STATUS](../docs/PROJECT_STATUS.md) · [readback store](../docs/migration/STORE_RELEASE_READBACK_20261101.md) · [web production report](../.artifacts/picket-web-prod-20261101/DEPLOYMENT.md). Lần deploy web mới nhất chỉ thay web container; API, database và OCR không đổi.
 
 **Checkpoint web ngày 22/10/2026 (lịch sử):** image `picket-web:web-20261022-6993560`, source/build context ở `/opt/picket/releases/web-20261022-6993560/source`. Đợt mới hơn 01/11 dùng `picket-web:web-20261101-responsive-839e5cb-01`; xem report hiện hành ở trên. Giữ báo cáo [web production 22/10](../docs/migration/WEB_PRODUCTION_20261022.md) làm bằng chứng của rollout cũ.
@@ -143,7 +145,7 @@ hai tham số đó. Mỗi lần chạy dùng thư mục `/opt/picket/releases/<t
    `PICKET_ADMIN_WORKER_IMAGE` (thêm dòng nếu thiếu), `up -d --no-deps --no-build`
    cho `api web` và `admin-worker` (profile `admin`), rồi `caddy reload` nếu
    Caddyfile đổi — không restart caddy.
-6. Kiểm tra 3 URL (policy, forecast, `/register`) và `admin-worker` phải
+6. Kiểm tra 4 URL (policy, forecast, `/register`, trang chủ landing) và `admin-worker` phải
    `running`, không restart sau ~20 giây.
 7. Thành công: in tóm tắt image và file nào đã đổi, rồi dọn image cũ (giữ 5 tag
    mới nhất mỗi repo cùng mọi image env/container đang dùng) và build cache cũ
@@ -162,14 +164,78 @@ Rollback tay về một release cũ: chép lại các file trong
   chúng (script chỉ sửa các dòng `PICKET_*_IMAGE`; compose mới thiếu biến bắt buộc
   sẽ dừng ở bước kiểm tra).
 - Cập nhật OCR (`ocr-provider`, `ocr-worker`), `learning-worker`, landing
-  `apps/landing/dist`, `deploy/secrets`, volume. Nếu compose đổi định nghĩa
+  (Cloudflare Worker: `cd apps/landing && npm run deploy:worker`), `deploy/secrets`, volume. Nếu compose đổi định nghĩa
   `caddy`/OCR, script chỉ in cảnh báo; chạy `up -d <service>` bằng tay.
 - Migration Supabase chạy ở workflow (`SUPABASE_DB_URL`), không trong script.
 
 Kiểm thử offline (docker/curl giả): `bash deploy/tests/release_test.sh`, chạy
 trong job `deployment` của CI.
 
+### Deploy tay từ máy Windows
+
+Dùng khi không chạy workflow. Chạy trong **Git Bash** (không dùng PowerShell),
+với OpenSSH của Windows và khoá `picket_ovh`:
+
+```bash
+SSH=/c/Windows/System32/OpenSSH/ssh.exe; SCP=/c/Windows/System32/OpenSSH/scp.exe
+KEY="C:/Users/<bạn>/.ssh/picket_ovh"; VPS=ubuntu@51.79.207.154
+COMMIT=$(git rev-parse --short=8 HEAD)
+TAG="<tên-ngắn>-$(date -u +%Y%m%d%H%M)-$COMMIT"     # đặt tên theo skill picket-versioning
+
+# 1. Đóng gói với LF (bắt buộc), rồi kiểm tra không còn \r
+cd <thư mục tạm>
+git -C /d/EXE201/Project -c core.autocrlf=false archive --format=tar.gz -o "src-$TAG.tar.gz" "$COMMIT"
+tar -xzOf "src-$TAG.tar.gz" deploy/release.sh | grep -c $'\r'   # phải in 0
+
+# 2. Chép lên VPS và chạy nền (không phụ thuộc phiên SSH)
+"$SCP" -i "$KEY" "src-$TAG.tar.gz" "$VPS:/tmp/"
+"$SSH" -i "$KEY" "$VPS" "tar -xzf /tmp/src-$TAG.tar.gz -O deploy/release.sh > /tmp/release.sh && \
+  sudo setsid nohup bash /tmp/release.sh $TAG /tmp/src-$TAG.tar.gz > /tmp/release-$TAG.log 2>&1 < /dev/null &"
+
+# 3. Chờ 5–10 phút rồi xem kết quả (kiểm tra thưa, xem mục lỗi 5)
+"$SSH" -i "$KEY" "$VPS" "grep -E 'DEPLOY_OK|rollback|FAIL' /tmp/release-$TAG.log; tail -3 /tmp/release-$TAG.log"
+```
+
+Trước khi deploy:
+
+- Thêm biến mới vào `/opt/picket/deploy/.env.production` và tạo thư mục volume mới
+  (ví dụ `install -d -o 10001 -g 10001 -m 700 deploy/backups/database`) **trước**.
+- Áp migration trước, và đổi tên file migration local cho khớp version production
+  (`apply_migration` tự sinh timestamp riêng).
+- Deploy khởi động lại `admin-worker`: kiểm tra không có sao lưu (`backup_runs.status`
+  là `queued`/`running`), job phát hành APK hay đồng bộ đang chạy.
+
+Sau khi deploy: `DEPLOY_OK <tag>` trong log, `docker ps` thấy api/web/admin-worker
+chạy image `<tag>`, `curl https://api.picketfinance.com/health` trả 200, mở trang admin
+bằng trình duyệt đã đăng nhập.
+
+**Các lỗi đã gặp và cách tránh** (07/12/2026):
+
+| # | Triệu chứng | Nguyên nhân | Cách làm đúng |
+|---|---|---|---|
+| 1 | `set: pipefail: invalid option name`, deploy dừng ngay | `git archive` trên Windows ra file CRLF | Luôn `git -c core.autocrlf=false archive`, kiểm tra `grep -c $'\r'` = 0 |
+| 2 | Lệnh SSH gửi từ PowerShell lỗi lạ | here-string PowerShell chèn `\r` | Chạy SSH/scp từ Git Bash bằng `/c/Windows/System32/OpenSSH/*.exe` |
+| 3 | `tar: Cannot connect to C: resolve failed` | GNU tar coi `C:/…` là `host:đường dẫn` | `cd` vào thư mục rồi dùng tên file tương đối (hoặc `--force-local`) |
+| 4 | `sudo.exe: unexpected argument '-s'` | Lệnh gõ bằng `!` trong Claude Code chạy trên máy Windows, không có tương tác | Mở terminal riêng, `ssh` vào VPS rồi mới `sudo -s` và `set_var` |
+| 5 | SSH tới VPS bị `Connection timed out` vài phút | Vòng kiểm tra mở SSH mỗi 20 giây; `pgrep -f "release.sh …"` tự khớp chính lệnh SSH nên vòng không dừng | Kiểm tra cách ≥ 60 giây, tìm `DEPLOY_OK` trong log thay cho `pgrep` |
+| 6 | `curl https://app.picketfinance.com` trả 403 | Cloudflare challenge chặn curl (`Cf-Mitigated: challenge`) | Không phải lỗi deploy; kiểm tra bằng trình duyệt hoặc `api…/health` |
+| 7 | Worker không nhận biến vừa sửa | `restart` không đọc lại env | `docker compose … --profile admin up -d --no-deps --no-build admin-worker` |
+| 8 | Khoá `age1pq1…` bị từ chối | age 1.2.1 trong image chưa hỗ trợ khoá post-quantum | Tạo khoá X25519: `age-keygen -pq=false -o picket-db-backup-x25519.key` |
+| 9 | Nhầm giá trị `DB_BACKUP_DATABASE_URL` | Dán endpoint R2 hoặc chuỗi Direct/Transaction | Supabase › Connect › Direct › **Session pooler** › URI, cổng 5432, thay mật khẩu DB |
+| 10 | Khoá R2 bị lộ | Dán Access Key/Secret vào chat | Nhập thẳng bằng `set_var`; đã lộ thì Roll token rồi nhập lại |
+
+Hàm `set_var` (chạy trong phiên `sudo -s` trên VPS; ký tự nhập không hiện, giá trị
+không vào lịch sử shell):
+
+```bash
+set_var() { read -rsp "$1: " v; echo; f=/opt/picket/deploy/.env.production; grep -v "^$1=" "$f" > "$f.tmp"; printf "%s='%s'\n" "$1" "$v" >> "$f.tmp"; cat "$f.tmp" > "$f"; rm "$f.tmp"; unset v; }
+```
+
 ### Phát hành APK landing từ trang quản trị
+
+Từ 07/12/2026 `picketfinance.com` là Cloudflare Worker `picket-landing`
+(`apps/landing`, xem README ở đó); APK và `release.json` nằm trong bucket R2
+`picket-landing`. VPS không còn phục vụ landing hay các tên miền `sslip.io`.
 
 Admin có quyền `release.landing.publish` (và MFA) tải APK ở **Cấu hình ứng dụng ›
 Phát hành APK landing**. Trình duyệt cắt APK thành các phần 45 MiB
@@ -178,22 +244,73 @@ Phát hành APK landing**. Trình duyệt cắt APK thành các phần 45 MiB
 nâng gói Supabase. `admin-worker` (profile `admin`) ghép các phần theo thứ tự
 (thiếu/thừa phần hoặc vượt 150 MiB là từ chối), rồi kiểm tra gói, versionCode, chữ ký v2/v3 với
 chứng chỉ phát hành đã ghim (`LANDING_RELEASE_CERT_SHA256`), kích thước và
-SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào `downloads/`, đổi
-link trong 4 trang HTML và ghi `release.json` cuối cùng (temp file + rename).
+SHA-256, rồi khi admin bấm Phát hành/Khôi phục mới ghi APK vào
+`downloads/<file>.apk` trên R2 (kèm metadata `sha256`) và ghi `release.json` cuối
+cùng. Worker đọc lại `release.json` (cache 30 giây) để render trang, nên không cần
+deploy lại landing. Khôi phục chỉ đổi `release.json` sang APK cũ đã có trên R2;
+thiếu file thì job báo lỗi và landing giữ nguyên.
 
-Bật một lần trên VPS:
+Biến cần có trong `deploy/.env.production` (bật đăng APK khi đủ cả bốn biến R2):
 
 ```bash
-# worker chạy uid 10001: chỉ cấp quyền ghi thư mục landing, giữ chủ sở hữu hiện tại
-sudo setfacl -R -m u:10001:rwX -m d:u:10001:rwX /opt/picket/apps/landing/dist
-echo 'LANDING_PUBLISH_ENABLED=true' >> deploy/.env.production
-docker compose --env-file deploy/.env.production -f compose.production.yml   --profile admin up -d --build admin-worker
+LANDING_PUBLISH_ENABLED=true
+LANDING_R2_ACCOUNT_ID=...              # account Cloudflare giữ tên miền
+LANDING_R2_ACCESS_KEY_ID=...           # R2 API token: Object Read & Write, chỉ bucket picket-landing
+LANDING_R2_SECRET_ACCESS_KEY=...
+LANDING_R2_BUCKET=picket-landing
+CLOUDFLARE_ACCOUNT_ID=...              # đếm lượt tải APK (Analytics Engine)
+CLOUDFLARE_ANALYTICS_TOKEN=...         # API token: Account Analytics Read
 ```
 
-Worker nhận việc mỗi ~60 giây; file tạm nằm trong volume `admin_worker_scratch`,
-không dùng tmpfs `/tmp`. APK cũ được giữ để khôi phục. Lưu ý: chạy lại
-`apps/landing/scripts/deploy.ps1` sẽ ghi đè `release.json`/HTML bằng bản build từ
-repo, nên trước đó cập nhật `apps/landing/release.json` (`npm run sync:release`).
+Hai token đều giới hạn IP của VPS (cả IPv4 lẫn IPv6, vì Python trên host ưu tiên
+IPv6; container admin-worker đi ra bằng IPv4). Đổi IP VPS thì phải sửa bộ lọc IP
+của token. Worker nhận việc mỗi ~60 giây; file tạm nằm trong volume
+`admin_worker_scratch`, không dùng tmpfs `/tmp`.
+
+Ba trang `/privacy.html`, `/account-deletion.html`, `/terms.html` được loại khỏi
+luật WAF "managed challenge for page visits" để Google Play (user agent
+`GooglePlayConsole`) đọc được URL chính sách và URL xoá tài khoản; không bật lại
+bước xác minh cho ba trang này.
+
+### Sao lưu cơ sở dữ liệu
+
+Từ 07/12/2026 `admin-worker` sao lưu DB Supabase (migration
+`20261207004605_database_backups`). Chủ sở hữu (hoặc người có quyền `backup.manage`, kèm
+MFA) cấu hình ở **Cấu hình › Sao lưu cơ sở dữ liệu**: bật/tắt lịch hằng ngày, giờ chạy
+(giờ Việt Nam), số bản giữ trên VPS (1–30), bật bản sao R2 và số bản giữ trên R2
+(1–365), nút **Sao lưu ngay** (tối đa 6 lần/24 giờ). Mỗi phút worker kiểm tra lịch:
+
+1. `pg_dump --format=custom` các schema `public, picket_private, auth, storage,
+   supabase_migrations, cron` qua **Session pooler** của Supabase (IPv4, cổng 5432).
+   Không gồm `realtime`, `vault` và tệp trong Storage (ảnh hoá đơn…).
+2. `pg_restore --list` kiểm tra bản dump; không có dữ liệu bảng nào là lỗi.
+3. Mã hoá bằng `age` tới khoá công khai của chủ sở hữu, lưu
+   `deploy/backups/database/picket-db-<UTC>.dump.age` (thư mục của uid 10001). Bản dump
+   chưa mã hoá chỉ nằm trong volume scratch trong lúc chạy rồi bị xoá.
+4. Nếu bật R2: tải lên bucket riêng tư `picket-db-backups` (khoá `db/<tên file>`, metadata
+   `sha256`); chỉ khi tải lên thành công mới xoá bản R2 cũ vượt số bản giữ.
+5. Báo kết quả về `backup_runs`; mục sức khoẻ **backup** là "ok" khi bản thành công gần
+   nhất chưa quá 36 giờ.
+
+Biến trong `deploy/.env.production` (do chủ sở hữu tự nhập, không dán vào chat):
+
+```bash
+DB_BACKUP_DATABASE_URL=postgresql://postgres.<ref>:<mật khẩu DB>@aws-...pooler.supabase.com:5432/postgres
+DB_BACKUP_AGE_RECIPIENT=age1...         # khoá CÔNG KHAI; khoá bí mật giữ ngoài VPS
+DB_BACKUP_R2_ACCESS_KEY_ID=...          # R2 token: Object Read & Write, chỉ bucket picket-db-backups
+DB_BACKUP_R2_SECRET_ACCESS_KEY=...
+```
+
+Khoá bí mật age **không bao giờ** đặt trên VPS. Mất khoá bí mật thì mọi bản sao lưu
+đều vô dụng; hãy cất nó ở trình quản lý mật khẩu và một nơi offline.
+
+Khôi phục (làm thủ công, trên máy có khoá bí mật; thử trước vào DB trống):
+
+```bash
+age --decrypt -i picket-db-backup-x25519.key -o picket.dump picket-db-<UTC>.dump.age
+pg_restore --list picket.dump | head            # xem nội dung
+pg_restore --no-owner --no-privileges --dbname "<chuỗi kết nối DB đích>" picket.dump
+```
 
 ### Triển khai bằng image từ GHCR
 

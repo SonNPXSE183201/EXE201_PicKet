@@ -595,6 +595,9 @@ class SupabaseGateway {
       'landing_release_submit',
       'landing_release_publish',
       'landing_release_rollback',
+      'backup_settings_get',
+      'backup_settings_save',
+      'backup_run_request',
     }.contains(name)) {
       throw const FormatException('Invalid payment operation.');
     }

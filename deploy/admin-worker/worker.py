@@ -13,8 +13,9 @@ import urllib.parse
 import urllib.request
 import socket
 import ssl
+import db_backup
 import landing_publish
-from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip, newest_database_backup
+from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip
 
 STATE = Path(os.getenv('ADMIN_WORKER_STATE', '/state/state.json'))
 
@@ -70,12 +71,7 @@ def health():
         samples.append({'component': 'worker_memory', 'status': 'degraded' if used/limit > .9 else 'ok', 'message': f'Worker container memory used {round(100*used/limit)}%'})
     except (OSError, ValueError):
         samples.append({'component': 'worker_memory', 'status': 'unknown', 'message': 'Cgroup memory source unavailable'})
-    backup_dir = Path('/backups')
-    newest = newest_database_backup(backup_dir)
-    if newest is not None:
-        samples.append({'component': 'backup', 'status': 'ok' if time.time()-newest < 172800 else 'degraded', 'message': 'File freshness only; restore acceptance is separate'})
-    else:
-        samples.append({'component': 'backup', 'status': 'unknown', 'message': 'Backup metadata source not configured'})
+    samples.append(backup_sample(config))
     try:
         base = os.environ['SUPABASE_URL'].rstrip('/')
         secret = os.environ['SUPABASE_SECRET_KEY']
@@ -99,6 +95,19 @@ def health():
     else:
         samples.append({'component': 'smtp_transport', 'status': 'unknown', 'message': 'SMTP transport probe not enabled'})
     ingest('health', samples)
+
+
+def backup_sample(config, now=None):
+    """Backup health from the run history: ok within 36 hours of the last successful run."""
+    if not config.get('backupEnabled'):
+        return {'component': 'backup', 'status': 'unknown', 'message': 'Scheduled database backup is off'}
+    last = config.get('lastBackupAt')
+    if not last:
+        return {'component': 'backup', 'status': 'degraded', 'message': 'No successful database backup yet'}
+    age = (now or dt.datetime.now(dt.timezone.utc)) - dt.datetime.fromisoformat(str(last).replace('Z', '+00:00'))
+    hours = max(0, round(age.total_seconds() / 3600))
+    return {'component': 'backup', 'status': 'ok' if age < dt.timedelta(hours=36) else 'degraded',
+            'message': f'Last encrypted database backup {hours} h ago'}
 
 
 REPORTS_BUCKET = re.compile(r'pubsite_prod_(rev_)?[a-z0-9_]{6,80}')
@@ -215,9 +224,44 @@ def play_financial(state):
         source_failure('google_play_financial', 'No monthly sales reports available yet', 'not_configured')
 
 
+DOWNLOADS_SQL = ("SELECT toDate(timestamp) AS day, blob1 AS file, SUM(_sample_interval) AS n "
+                 "FROM picket_landing_downloads WHERE timestamp > NOW() - INTERVAL '40' DAY "
+                 "GROUP BY day, file FORMAT JSON")
+
+
+def worker_download_counts():
+    """APK requests counted by the landing Worker (Analytics Engine), per UTC day and file.
+    None when the Cloudflare analytics token is not configured."""
+    account = os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip()
+    token = os.getenv('CLOUDFLARE_ANALYTICS_TOKEN', '').strip()
+    if not account or not token:
+        return None
+    if not re.fullmatch(r'[0-9a-f]{32}', account):
+        raise ValueError('Invalid Cloudflare account id')
+    request = urllib.request.Request(f'https://api.cloudflare.com/client/v4/accounts/{account}/analytics_engine/sql',
+                                     DOWNLOADS_SQL.encode(), {'authorization': f'Bearer {token}', 'content-type': 'text/plain',
+                                                              'user-agent': WORKER_UA}, method='POST')
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read(5_000_000))
+    counts = {}
+    for row in payload.get('data', []):
+        day, name = str(row.get('day', ''))[:10], str(row.get('file', ''))
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', day) and re.fullmatch(r'[a-zA-Z0-9_.-]+\.apk', name):
+            counts[day + '|' + name] = counts.get(day + '|' + name, 0) + int(float(row.get('n', 0)))
+    return counts
+
+
 def apk_logs(state):
+    """Served APK requests: the old Caddy access logs (kept while files remain) plus the landing
+    Worker's Analytics Engine counts since the move to Cloudflare. Both are summed per day/file."""
     files = sorted(glob.glob('/logs/landing*.json') + glob.glob('/logs/landing*.log'))
-    if not files:
+    try:
+        worker_counts = worker_download_counts()
+    except Exception:
+        # Do not persist exception text: provider errors can contain credential URLs.
+        source_failure('apk_access', 'Cloudflare download analytics unavailable')
+        return
+    if not files and worker_counts is None:
         source_failure('apk_access', 'No sanitized access logs found', 'not_configured')
         return
     offsets = state.setdefault('logOffsets', {})
@@ -245,7 +289,10 @@ def apk_logs(state):
                     key = item['day'] + '|' + item['dimension']
                     counts[key] = counts.get(key, 0) + 1
             offsets[identity] = stream.tell()
-    rows = [{'day': key.split('|')[0], 'dimension': key.split('|')[1], 'metric': 'served_requests', 'value': count, 'timezone': 'UTC'} for key, count in counts.items()]
+    totals = dict(counts)
+    for key, value in (worker_counts or {}).items():
+        totals[key] = totals.get(key, 0) + value
+    rows = [{'day': key.split('|')[0], 'dimension': key.split('|')[1], 'metric': 'served_requests', 'value': count, 'timezone': 'UTC'} for key, count in totals.items()]
     ingest('apk_access', rows, message='Successful GET 200/206 requests; not unique people or completed installs')
 
 
@@ -371,18 +418,26 @@ def landing_tick():
         print('Landing APK job unavailable; it will be retried', flush=True)
 
 
-class Schedule:
-    """Due times for the three loops sharing one process: the ingestion cycle (default 300 s),
-    PayOS reconciliation (60 s) and the cheap landing-job claim (10 s, so an admin upload or
-    Phát hành starts within seconds). Only the landing claim runs more often than before."""
+def backup_tick():
+    """Scheduled or admin-requested database backups; a failed run is reported, never raised."""
+    try:
+        db_backup.run_jobs(call_rpc)
+    except Exception:
+        print('Database backup claim unavailable; it will be retried', flush=True)
 
-    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, now=0.0):
-        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds}
+
+class Schedule:
+    """Due times for the loops sharing one process: the ingestion cycle (default 300 s),
+    PayOS reconciliation (60 s), the cheap landing-job claim (10 s, so an admin upload or
+    Phát hành starts within seconds) and the database-backup claim (60 s)."""
+
+    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, now=0.0):
+        self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds, 'backup': backup_seconds}
         self.due = {name: now for name in self.periods}
 
     def take(self, now):
         """Names due at `now` (in a stable order); their next due time is scheduled."""
-        ready = [name for name in ('payos', 'landing', 'cycle') if now >= self.due[name]]
+        ready = [name for name in ('payos', 'landing', 'backup', 'cycle') if now >= self.due[name]]
         for name in ready:
             self.due[name] = now + self.periods[name]
         return ready
@@ -394,7 +449,8 @@ class Schedule:
 if __name__ == '__main__':
     schedule = Schedule(max(60, int(os.getenv('ADMIN_WORKER_INTERVAL', '300'))),
                         max(30, int(os.getenv('PAYOS_RECONCILE_INTERVAL', '60'))),
-                        max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))), time.monotonic())
+                        max(5, int(os.getenv('LANDING_POLL_INTERVAL', '10'))),
+                        max(30, int(os.getenv('DB_BACKUP_POLL_INTERVAL', '60'))), time.monotonic())
     landing_publish.clean_scratch()
     while True:
         for task in schedule.take(time.monotonic()):
@@ -402,6 +458,8 @@ if __name__ == '__main__':
                 payos_tick()
             elif task == 'landing':
                 landing_tick()
+            elif task == 'backup':
+                backup_tick()
             else:
                 try:
                     cycle()

@@ -1,6 +1,6 @@
 # Picket landing page
 
-Landing tĩnh tại **https://picketfinance.com**, độc lập với Next.js ở `web/` và `app.picketfinance.com`. Source công khai ở `site/`; `dist/` là output build và không commit. Không có analytics hoặc font từ bên thứ ba. Animation/tương tác dùng module JavaScript local theo progressive enhancement; nội dung và link tải vẫn đọc được khi tắt JavaScript.
+Landing tại **https://picketfinance.com** (Cloudflare Worker `picket-landing`), độc lập với Next.js ở `web/` và `app.picketfinance.com`. Source công khai ở `site/`; `dist/` là output build và không commit. Không có analytics hoặc font từ bên thứ ba. Animation/tương tác dùng module JavaScript local theo progressive enhancement; nội dung và link tải vẫn đọc được khi tắt JavaScript.
 
 Readback ngày 01/11/2026: landing public đang phục vụ APK **1.0.14/code 28 ARM64**, 161.644.903 bytes; manifest HTTPS và URL APK trả 200, hash manifest khớp artifact đã ký. Artifact: `.artifacts/releases/picket-1.0.14-28-20261101-1713c3df.apk`. Trạng thái Google Play/APKPure xem [readback cửa hàng](../../docs/migration/STORE_RELEASE_READBACK_20261101.md); các mục phát hành cũ dưới đây là checkpoint lịch sử.
 
@@ -38,41 +38,61 @@ python -m http.server 4175 --bind 127.0.0.1 --directory apps/landing/dist
 
 Mở `http://127.0.0.1:4175`. Kiểm tra cả desktop/mobile, footer, bảng hỗ trợ và link tải. Build kiểm đúng byte size và SHA-256 từ `release.json`, từ chối APK thiếu hoặc không khớp. Việc xác minh mã gói/chữ ký/ABI thực phải làm bằng công cụ Android trước khi duyệt metadata.
 
-## Đưa code landing mới nhất lên production
+## Đưa code landing mới nhất lên production (Cloudflare Workers)
 
-Source được deploy là source hiện có trên máy chạy lệnh. Review thay đổi và lưu commit có phạm vi trước khi phát hành. **Git push hiện chỉ chạy kiểm tra CI; chưa tự deploy VPS.**
+Từ 12/2026, `picketfinance.com` chạy trên **Cloudflare Worker `picket-landing`** (tài khoản Cloudflare giữ tên miền), không chạy trên VPS nữa.
 
-Điều kiện: Node, Python, OpenSSH (`ssh`, `scp`) và `tar`; quyền SSH tới VPS; Python 3.12+ và Docker trên VPS. Khóa mặc định là `$env:USERPROFILE/.ssh/picket_ovh`; không commit khóa.
+- **Worker** (`worker/handler.mjs`):
+  - Dựng 4 trang theo `release.json` lấy từ R2 (lưu đệm 30 giây).
+  - Phục vụ `/release.json` và `/downloads/<tệp>.apk` (kèm `.sha256`) từ bucket R2 `picket-landing`, hỗ trợ tải tiếp (Range).
+  - Chuyển tiếp `POST /events` về `https://api.picketfinance.com/v1/telemetry`.
+  - Chuyển `/login`, `/register`, `/dashboard`, `/admin`… sang `app.picketfinance.com`.
+- **Ảnh, CSS, JS:** nằm trong `site/launch-assets/` và được tải lên cùng Worker.
+- **Đếm lượt tải APK:** Worker ghi vào Analytics Engine (`picket_landing_downloads`). `deploy/admin-worker` đọc số này bằng `CLOUDFLARE_ANALYTICS_TOKEN`.
+- **Địa chỉ cũ dạng sslip.io:** đã ngừng phục vụ.
 
-Chạy tại gốc repository:
+Triển khai sau khi review và commit (cần `npx wrangler login` bằng tài khoản là thành viên của tài khoản Cloudflare PicKet):
 
 ```powershell
-./apps/landing/scripts/deploy.ps1 `
-  -ApkPath '.artifacts/releases/picket-1.0.14-28-20261101-1713c3df.apk'
+cd apps/landing
+npm test
+npm run deploy:worker   # build:worker rồi wrangler deploy
 ```
 
-Nếu dùng máy/khóa SSH khác:
+Sửa giao diện chỉ cần chạy lại `deploy:worker`. APK và `release.json` trên R2 không bị đụng tới.
 
-```powershell
-./apps/landing/scripts/deploy.ps1 `
-  -ApkPath 'D:/releases/picket-production-arm64.apk' `
-  -SshTarget 'ubuntu@51.79.207.154' `
-  -SshKey 'D:/keys/picket_ovh'
-```
+Sau khi triển khai, kiểm tra:
+- `https://picketfinance.com`, `/privacy.html`, `/account-deletion.html`, `/terms.html`, `/release.json`;
+- tải APK và đối chiếu SHA-256;
+- `/login` vẫn chuyển sang web.
 
-Script tự chạy test → build với APK được kiểm hash → đóng gói file public của bản hiện hành → upload → backup → publish assets trước HTML/metadata → validate/reload Caddy. Script server ở `deploy/deploy-landing.py`; thư mục serve là `/opt/picket/apps/landing/dist`.
+**Quay lại bản trước:** chạy `npx wrangler rollback`, hoặc chọn phiên bản cũ trong Cloudflare → Workers → picket-landing → Deployments.
 
-- Giữ nguyên APK cũ và URL đã phát hành; từ chối ghi đè URL APK với byte khác.
-- Chỉ bổ sung `font-src 'self'` và `script-src 'self'` trong CSP của landing nếu cần. Không deploy hoặc restart web/API/OCR.
-- Backup riêng từng lượt trong `/opt/picket/deploy/backups/landing-<UTC>/before`; đường dẫn được in trong kết quả.
-- Nếu bước publish/validate/reload thất bại, tự phục hồi HTML, assets, metadata và Caddy từ backup.
-- Không chạy toàn bộ `docker compose up` để chỉ sửa landing.
-
-Sau deploy, kiểm tra `https://picketfinance.com`, `/privacy.html`, `/account-deletion.html`, `/release.json`, tải APK và đối chiếu SHA-256. Mở bảng hỗ trợ, xem footer trên điện thoại và xác nhận `/login` vẫn chuyển tới web. Không coi thông báo upload thành công là nghiệm thu trình duyệt.
+Các script cũ `scripts/deploy.ps1` và `deploy/deploy-landing.py` chỉ dùng khi phải đưa landing về VPS. Khi đó đặt `PICKET_LANDING_ON_VPS=1` cho `deploy/release.sh` và khôi phục khối landing trong `deploy/Caddyfile` từ lịch sử git.
 
 ## Phát hành APK từ trang quản trị (không cần build lại landing)
 
-Admin có quyền **Phát hành APK trên landing** tải APK đã ký ở `app.picketfinance.com/admin/settings` (thẻ *Phát hành APK landing*). Trình duyệt cắt APK thành các phần 45 MiB (gói Supabase Free giới hạn 50 MB mỗi object, không cần nâng gói); `deploy/admin-worker` ghép các phần rồi tự kiểm tra (gói `com.picket.mobile`, versionCode lớn hơn bản đang phát hành, chữ ký v2/v3 đúng khóa phát hành, kích thước, SHA-256), sau đó khi admin bấm **Phát hành** sẽ chép APK + `.sha256` vào `dist/downloads/` (không bao giờ ghi đè tên tệp đã có bằng nội dung khác), đổi link `/downloads/<tệp>` trong `index.html`, `privacy.html`, `account-deletion.html`, `terms.html` rồi ghi `release.json`. **Khôi phục** trỏ lại một bản đã phát hành trước đó (APK cũ được giữ). Cấu hình VPS: xem `deploy/VPS_DEPLOYMENT.md`. Sau khi phát hành qua trang quản trị, chạy `npm run sync:release` trước khi deploy landing bằng script để không ghi đè về bản cũ.
+Admin có quyền **Phát hành APK trên landing** tải APK đã ký ở `app.picketfinance.com/admin/settings` (thẻ *Phát hành APK landing*).
+
+1. Trình duyệt cắt APK thành các phần 45 MiB, vì gói Supabase Free giới hạn 50 MB mỗi object.
+2. `deploy/admin-worker` ghép các phần rồi tự kiểm tra: gói `com.picket.mobile`, versionCode lớn hơn bản đang phát hành, chữ ký v2/v3 đúng khóa phát hành, kích thước và SHA-256.
+3. Khi admin bấm **Phát hành**, admin-worker tải APK và tệp `.sha256` lên R2 (`downloads/`), rồi mới ghi `release.json`. Admin-worker không bao giờ ghi đè một tên tệp đã có bằng nội dung khác.
+4. Worker đọc `release.json` mới trong vòng 30 giây, nên không cần triển khai lại.
+
+**Khôi phục** trỏ lại một bản đã phát hành trước đó; APK cũ luôn được giữ trên R2.
+
+Cấu hình trong `deploy/.env.production`:
+- `LANDING_PUBLISH_ENABLED=true`;
+- `LANDING_R2_ACCOUNT_ID`, `LANDING_R2_ACCESS_KEY_ID`, `LANDING_R2_SECRET_ACCESS_KEY`: R2 API token chỉ có quyền Object Read & Write trên bucket `picket-landing`.
+
+Tải APK lên R2 bằng tay (khi không dùng trang quản trị):
+
+```powershell
+npx wrangler r2 object put picket-landing/downloads/<tệp>.apk --file <đường dẫn APK> --content-type application/vnd.android.package-archive --remote
+npx wrangler r2 object put picket-landing/release.json --file release.json --content-type "application/json; charset=utf-8" --remote
+```
+
+Luôn tải APK trước, `release.json` sau cùng.
 
 ## Phát hành APK mới khác với cập nhật landing
 
@@ -92,7 +112,10 @@ Sửa landing không làm thay đổi APK. Lượt motion/release tiếp theo ng
 
 ## Phục hồi bản landing trước
 
-Dùng đúng đường dẫn `before` mà lượt deploy đã in. Trên VPS, sao chép `index.html`, `privacy.html`, `account-deletion.html`, `release.json` và nội dung `launch-assets/` từ backup về `/opt/picket/apps/landing/dist/`; phục hồi `Caddyfile` về `/opt/picket/deploy/Caddyfile`. Chạy `docker exec picket-caddy-1 caddy validate --config /etc/caddy/Caddyfile`, rồi `docker exec picket-caddy-1 caddy reload --config /etc/caddy/Caddyfile`. Không xóa thư mục downloads. Kiểm tra HTTPS, font, link tải và checksum lại sau phục hồi.
+- **Giao diện:** chạy `npx wrangler rollback` trong `apps/landing`.
+- **APK đang phát hành:** dùng **Khôi phục** trên trang quản trị, hoặc ghi lại `release.json` cũ lên R2. Không xoá tệp trong `downloads/`.
+
+Kiểm tra lại HTTPS, font, link tải và checksum sau khi phục hồi.
 
 ## Thiết kế và bằng chứng
 
