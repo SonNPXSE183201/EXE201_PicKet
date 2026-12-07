@@ -68,7 +68,7 @@ export default async function ProfilePage({ searchParams }: PageProps) {
           <PaperCard className="pf-side-card pf-tier-card">
             <SectionHeading title="Gói sử dụng" />
             <div className="pf-tier-line"><strong>{entitlements.tier.toUpperCase()}</strong><Badge status={entitlements.tier === "free" ? "neutral" : "success"}>{entitlements.tier === "free" ? "Miễn phí" : "Đang hoạt động"}</Badge></div>
-            <p>OCR cloud còn <b>{entitlements.ocrFallbackRemaining}/{entitlements.ocrFallbackDailyLimit}</b> lượt trong 24 giờ.</p>
+            {entitlements.tier === "free" ? <p>Quét hóa đơn trên điện thoại không giới hạn.</p> : entitlements.ocrAiRemaining !== undefined && <p>Còn <b>{entitlements.ocrAiRemaining}/{entitlements.ocrAiMonthlyLimit}</b> lượt Gemini trong tháng này.</p>}
             <Link href="/billing">Xem quyền lợi gói</Link>
           </PaperCard>
         </aside>

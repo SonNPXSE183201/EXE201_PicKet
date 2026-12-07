@@ -50,7 +50,7 @@ export type ViewProps = {
     };
     plans?: { plus: number; pro: number; bySource: { source: string; tier: string; users: number }[] };
   };
-  /** Daily cloud-OCR limit per plan, editable with the plans.manage permission. */
+  /** Monthly Gemini OCR limit per plan, editable with the plans.manage permission. */
   planLimits?: {
     limits: { plan: string; ocrFallbackDailyLimit: number; revision: number; updatedAt: string }[];
     history: { plan: string; before: number | null; after: number; reason: string; createdAt: string }[];

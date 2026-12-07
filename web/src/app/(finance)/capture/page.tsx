@@ -8,7 +8,8 @@ export default async function CapturePage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
-  const { claims } = await requireApiSession();
+  const { api, accessToken, claims } = await requireApiSession();
+  const plan = await api.currentEntitlements(accessToken).catch(() => null);
   const { date } = await searchParams;
   const initialDate =
     date &&
@@ -25,7 +26,8 @@ export default async function CapturePage({
         subtitle="Chụp hoặc chọn ảnh, kiểm tra nội dung rồi lưu vào bộ sưu tập riêng của bạn."
         actions={<Button href="/receipts" variant="secondary">Về hóa đơn</Button>}
       />
-      <CaptureForm owner={String(claims.sub)} initialDate={initialDate} />
+      <CaptureForm owner={String(claims.sub)} initialDate={initialDate}
+        initialQuota={plan && plan.tier !== "free" ? { remaining: plan.ocrAiRemaining ?? 0, limit: plan.ocrAiMonthlyLimit ?? 0 } : null} />
     </div>
   );
 }
