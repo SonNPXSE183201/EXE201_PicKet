@@ -15,6 +15,10 @@ test('AI settings form becomes the API body; an empty key keeps the stored one',
   assert.deepEqual(parseAiSettingsForm(form({...valid, key: ''})), {model: 'gemini-2.5-flash-lite', revision: 3, reason: 'Xoay khoá định kỳ'});
 });
 
+test('newer Google keys with dots are accepted', () => {
+  assert.equal(parseAiSettingsForm(form({...valid, key: 'AQ.TestDottedKey0123456789abcdef_x-Y.Z9'})).key, 'AQ.TestDottedKey0123456789abcdef_x-Y.Z9');
+});
+
 test('invalid AI settings are rejected before calling the API', () => {
   for (const [field, value, code] of [['model', 'gemini-3.8-flash', 'model'], ['key', 'short', 'key'], ['key', 'AIza key with spaces 0123456789abcdef', 'key'], ['revision', '0', 'revision'], ['reason', 'abc', 'reason']]) {
     assert.throws(() => parseAiSettingsForm(form({...valid, [field]: value})), new RegExp(code));

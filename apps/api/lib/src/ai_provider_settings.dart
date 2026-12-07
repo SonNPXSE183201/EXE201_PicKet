@@ -11,7 +11,7 @@ const aiProviderModels = {
   'gemini-3.5-flash-lite',
 };
 
-final _keyPattern = RegExp(r'^[A-Za-z0-9_-]{30,200}$');
+final _keyPattern = RegExp(r'^[A-Za-z0-9._-]{30,200}$');
 
 class AiSettingsCommand {
   const AiSettingsCommand(this.model, this.key, this.revision, this.reason);

@@ -35,6 +35,16 @@ void main() {
       expect(command.key, _key);
     });
 
+    test('newer Google keys with dots are accepted', () {
+      final command = parseAiSettingsCommand({
+        'model': 'gemini-2.5-flash-lite',
+        'key': 'AQ.TestDottedKey0123456789abcdef_x-Y.Z9',
+        'revision': 1,
+        'reason': 'Dotted key format',
+      });
+      expect(command.key, 'AQ.TestDottedKey0123456789abcdef_x-Y.Z9');
+    });
+
     test(
       'unknown fields, models, malformed keys and short reasons are refused',
       () {

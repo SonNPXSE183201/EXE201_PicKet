@@ -38,7 +38,7 @@ Ngày 28/10/2026. Source triển khai: Next.js admin/Auth → Dart Frog → Supa
 
 Thêm 07/12/2026 (migration `20261207091246_ai_provider_settings.sql`). Thẻ **Khoá & model AI** ở **Cấu hình ứng dụng**, quyền `ai.keys.manage` (owner có sẵn) và MFA:
 
-- Nhập khoá mới (để trống nếu chỉ đổi model), chọn model trong danh sách giá rẻ (`gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`) và lý do. API gọi Google kiểm tra khoá dùng được model đó trước khi lưu; Google từ chối thì không lưu gì.
+- Nhập khoá mới (để trống nếu chỉ đổi model), chọn model Flash-Lite (`gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`; thẻ không ghi giá, có link tới trang giá Gemini của Google) và lý do. API gọi Google kiểm tra khoá dùng được model đó trước khi lưu; Google từ chối thì không lưu gì. Khoá có thể dạng `AIza…` hoặc dạng mới `AQ.…` (có dấu chấm, migration `20261207093325_ai_provider_key_dots`).
 - Khoá nằm trong Supabase Vault (`picket_ai_gemini_key`), bảng `ai_provider_settings` chỉ giữ 4 ký tự cuối; lịch sử thay đổi không chứa khoá. Trình duyệt không bao giờ nhận lại khoá.
 - `learning-worker` đọc khoá/model qua `ai_provider_runtime` mỗi phút, nên đổi có hiệu lực trong khoảng 1 phút, không cần SSH hay khởi động lại. Chưa lưu khoá nào thì worker dùng `GEMINI_API_KEY`/`GEMINI_MODEL` trong env như trước.
 - Khoá phải thuộc project Google Cloud **PicKet `picket-510311`** (đang ở billing Prepay, trừ credit "Prepay – AI Studio"). Khoá của project không bật billing là free tier: giới hạn rất thấp và Google được dùng nội dung để cải thiện sản phẩm.

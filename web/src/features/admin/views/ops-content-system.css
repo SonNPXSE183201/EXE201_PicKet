@@ -140,6 +140,14 @@
 .av-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .av-fields > .ap-field { flex: 0 1 200px; }
 .av-fields > .ap-field:last-child { flex: 1 1 240px; }
+/* Khoá & model AI: three columns on desktop, one on phones; the model name never wraps. */
+.av-ai-fields { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 1.6fr) minmax(0, 1.6fr); gap: 12px; align-items: start; }
+.av-ai-fields select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-ai-link { justify-self: start; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 0; color: var(--ap-mauve); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 720px) {
+  .av-ai-fields { grid-template-columns: minmax(0, 1fr); }
+  .av-ai-submit { width: 100%; }
+}
 .av-error, .av-ok { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 12px; line-height: 18px; font-weight: 700; }
 .av-error { background: var(--ap-danger-bg); color: var(--ap-danger); }
 .av-ok { background: var(--ap-success-bg); color: var(--ap-success); }

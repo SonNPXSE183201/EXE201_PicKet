@@ -249,7 +249,8 @@ export async function saveAiSettingsAction(form: FormData) {
     await api.saveAiSettings(accessToken, parseAiSettingsForm(form));
   } catch (error) {
     const status = (error as { status?: unknown })?.status;
-    outcome = status === 409 ? "aiError=stale" : status === 422 ? "aiError=rejected" : status === 503 ? "aiError=unavailable" : "aiError=1";
+    const field = error instanceof Error && ["model", "key", "revision", "reason"].includes(error.message) ? error.message : "1";
+    outcome = status === 409 ? "aiError=stale" : status === 422 ? "aiError=rejected" : status === 503 ? "aiError=unavailable" : status === 403 ? "aiError=forbidden" : `aiError=${field}`;
   }
   revalidatePath("/admin", "layout");
   redirect(`/admin/settings?${outcome}`);

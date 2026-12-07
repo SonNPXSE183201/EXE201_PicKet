@@ -83,4 +83,13 @@ do $$declare r jsonb;begin
  if r->>'key'<>'AIzaRotatedKey9876543210zyxwvutsABCD' or r->>'model'<>'gemini-2.5-flash-lite' or (r->>'revision')::int<>4 then raise exception 'runtime %',r;end if;
 end$$;
 reset role;
+
+-- Newer Google keys contain dots (AQ.…).
+select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+set local role authenticated;
+do $$declare v jsonb;begin
+ v:=public.ai_provider_settings_save('gemini-2.5-flash-lite','AQ.TestDottedKey0123456789abcdef_x-Y.Z9',4,'Dotted key format');
+ if v->>'keyHint'<>'Y.Z9' then raise exception 'dotted key %',v;end if;
+end$$;
+reset role;
 rollback;
