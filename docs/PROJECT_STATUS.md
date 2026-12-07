@@ -11,7 +11,7 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Google Play closed testing (`alpha`) | 1.6.0 (43) `completed`, rollout 100%. Không đóng track, không đổi tester. |
 | Google Play internal | 1.6.0 (43) `completed`, rollout 100%. Beta trống. |
 | Landing public | Cloudflare Worker `picket-landing` + R2 bucket `picket-landing` (từ 07/12/2026; VPS không còn phục vụ landing). `release.json` live: APK 1.6.0 (43) ARM64, 104.805.694 bytes, SHA-256 `7b9fb98c81906866edc827354603c6432d234a08612e9319fa36a38997186692`. Admin phát hành APK từ trang quản trị. |
-| Web/API production | VPS, release `admin-backup-ui-202612070133-546ef6fd` (api, web, admin-worker). Deploy tự động từ `main` qua workflow `Deploy production`; deploy tay theo [VPS_DEPLOYMENT](../deploy/VPS_DEPLOYMENT.md). |
+| Web/API production | VPS, release `admin-ai-keys-202612071624-4ffa372d` (07/12/2026; api, web, admin-worker, ocr-provider, ocr-worker, learning-worker). Deploy tự động từ `main` qua workflow `Deploy production`; deploy tay theo [VPS_DEPLOYMENT](../deploy/VPS_DEPLOYMENT.md). |
 | Dự báo cuối tháng | Chỉ cho tài khoản Plus/Pro đã đăng nhập; kịch bản "Nếu tôi mua…?" chỉ cho Pro. Admin chỉnh trong Cấu hình. |
 | Domain landing | https://picketfinance.com |
 | Domain web | https://app.picketfinance.com |
