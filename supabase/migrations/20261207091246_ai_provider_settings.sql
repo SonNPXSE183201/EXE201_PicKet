@@ -87,7 +87,7 @@ begin
       jsonb_build_object('model', prev.model, 'keyHint', prev.key_hint),
       jsonb_build_object('model', v.model, 'keyHint', v.key_hint, 'keyRotated', p_key is not null),
       trim(p_reason));
-  return jsonb_build_object('provider', v.provider, 'model', v.model, 'hasKey', true, 'keyHint', v.key_hint,
+  return jsonb_build_object('provider', v.provider, 'model', v.model, 'hasKey', v.secret_id is not null, 'keyHint', v.key_hint,
     'rotatedAt', v.rotated_at, 'revision', v.revision, 'updatedAt', v.updated_at);
 end$$;
 

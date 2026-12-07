@@ -36,7 +36,7 @@ Ngày 28/10/2026. Source triển khai: Next.js admin/Auth → Dart Frog → Supa
 
 ## Khoá & model AI (Gemini)
 
-Thêm 07/12/2026 (migration `20261207120000_ai_provider_settings.sql`). Thẻ **Khoá & model AI** ở **Cấu hình ứng dụng**, quyền `ai.keys.manage` (owner có sẵn) và MFA:
+Thêm 07/12/2026 (migration `20261207091246_ai_provider_settings.sql`). Thẻ **Khoá & model AI** ở **Cấu hình ứng dụng**, quyền `ai.keys.manage` (owner có sẵn) và MFA:
 
 - Nhập khoá mới (để trống nếu chỉ đổi model), chọn model trong danh sách giá rẻ (`gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`) và lý do. API gọi Google kiểm tra khoá dùng được model đó trước khi lưu; Google từ chối thì không lưu gì.
 - Khoá nằm trong Supabase Vault (`picket_ai_gemini_key`), bảng `ai_provider_settings` chỉ giữ 4 ký tự cuối; lịch sử thay đổi không chứa khoá. Trình duyệt không bao giờ nhận lại khoá.
