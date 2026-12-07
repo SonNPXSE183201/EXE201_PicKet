@@ -142,8 +142,10 @@ APK hoặc file signing vào Git.
 
 Màn quét hỗ trợ chọn/chụp ảnh nguyên khung và xoay ảnh 90° trước khi chạy lại
 ML Kit. Không bật crop cố định vì có thể cắt mất phần tổng tiền của hóa đơn dài.
-Trên nhánh `feat/ocr-gemini-auto` ngày 07/12/2026 (chưa triển khai lên production),
-ML Kit trên máy chạy không giới hạn; khi thiếu trường hoặc cần kiểm tra, tài khoản
+Ngày 07/12/2026, backend OCR Gemini (`ocr-gemini-202612071957-34ba744b`) và migration
+`20261207125644_receipt_ai_scans` đã triển khai lên production; bản mobile mới
+chưa phát hành lên Google Play/landing (mới build QA APK `com.picket.mobile.bugqa`
+`1.6.0 (9000)`). Trong luồng mới, ML Kit trên máy chạy không giới hạn; khi thiếu trường hoặc cần kiểm tra, tài khoản
 Plus/Pro (hạn mức tháng 30/100 lượt theo lịch Việt Nam; Free 0) tự động gọi Gemini
 qua `POST /v1/ocr/receipt` sau khi người dùng đồng ý một lần (bật/tắt lại trong
 tab Hồ sơ). Nút "OCR nâng cao" đã được gỡ bỏ; màn kiểm tra cho phép sửa từng ô

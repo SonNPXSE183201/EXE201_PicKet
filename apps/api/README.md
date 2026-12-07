@@ -5,7 +5,7 @@ Trạng thái triển khai và nghiệm thu cập nhật 07/12/2026: [PROJECT_ST
 
 Dart Frog REST façade for the Next.js and Expo clients. It keeps Supabase Auth,
 RLS and Storage while the finance compatibility contract is persisted in the
-normalized domain tables. Source hiện có 96 migration (checkpoint production ngày 07/12/2026 xác nhận 95 migration trước thay đổi OCR Gemini).
+normalized domain tables. Source và production hiện có 96 migration (đã áp tới `20261207125644_receipt_ai_scans` qua Supabase MCP ngày 07/12/2026).
 
 ## Local development
 
@@ -120,7 +120,7 @@ access token và giữ RLS. Sau khi deploy, đặt URL HTTPS nhận được và
 
 ## Đọc hóa đơn bằng Gemini (07/12/2026)
 
-Trên nhánh `feat/ocr-gemini-auto` (chưa triển khai lên production), `POST /v1/ocr/receipt` nhận token người dùng và JSON gồm `idempotencyKey` (UUID), `mimeType`, `imageBase64`. Ảnh JPEG, PNG hoặc WebP có dung lượng từ 1.000 đến 2.500.000 byte (không lưu ảnh ở bước OCR). Dart giữ lượt theo tháng lịch Việt Nam qua RPC (`reserve_receipt_ai_scan` / `finish_receipt_ai_scan`: Free 0, Plus 30, Pro 100 lượt/tháng), gọi Gemini và trả lại trường nhận diện cùng hạn mức còn lại; lỗi nhà cung cấp hoặc ảnh không phải chứng từ mua hàng được hoàn lượt. Khóa và model lấy từ cấu hình AI của admin (cache 60 giây), dự phòng bằng `GEMINI_API_KEY` và `GEMINI_MODEL` phía server. Các đường dẫn cũ `/v1/ocr/jobs` và `/v1/ocr/jobs/{id}` trả HTTP `410` (`OCR_FALLBACK_RETIRED`) cho client đã đăng nhập. Chi tiết hợp đồng và mã lỗi: [OCR_AI.md](../../docs/OCR_AI.md).
+Đã triển khai lên production ngày 07/12/2026 (release `ocr-gemini-202612071957-34ba744b`, migration `20261207125644_receipt_ai_scans`; smoke test: `POST /v1/ocr/receipt` và `GET /v1/ocr/jobs` trả `401` khi không có auth, `/health` trả `200`). `POST /v1/ocr/receipt` nhận token người dùng và JSON gồm `idempotencyKey` (UUID), `mimeType`, `imageBase64`. Ảnh JPEG, PNG hoặc WebP có dung lượng từ 1.000 đến 2.500.000 byte (không lưu ảnh ở bước OCR). Dart giữ lượt theo tháng lịch Việt Nam qua RPC (`reserve_receipt_ai_scan` / `finish_receipt_ai_scan`: Free 0, Plus 30, Pro 100 lượt/tháng), gọi Gemini và trả lại trường nhận diện cùng hạn mức còn lại; lỗi nhà cung cấp hoặc ảnh không phải chứng từ mua hàng được hoàn lượt. Khóa và model lấy từ cấu hình AI của admin (cache 60 giây), dự phòng bằng `GEMINI_API_KEY` và `GEMINI_MODEL` phía server. Các đường dẫn cũ `/v1/ocr/jobs` và `/v1/ocr/jobs/{id}` trả HTTP `410` (`OCR_FALLBACK_RETIRED`) cho client đã đăng nhập. Chi tiết hợp đồng và mã lỗi: [OCR_AI.md](../../docs/OCR_AI.md).
 
 ## Synthetic educational AI worker
 

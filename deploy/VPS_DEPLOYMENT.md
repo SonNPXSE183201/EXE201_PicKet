@@ -1,6 +1,8 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
+**Deploy 07/12/2026 (`ocr-gemini-202612071957-34ba744b`):** triển khai lúc ~20:08 bằng `deploy/release.sh` (`api`, `web`, `admin-worker`; `DEPLOY_OK`) sau khi áp migration `20261207125644_receipt_ai_scans` qua Supabase MCP (production có 96 migration). Hai container orphan `picket-ocr-worker-1` và `picket-ocr-provider-1` được dừng và gỡ bỏ thủ công sau khi compose mới bỏ PaddleOCR. Smoke test: `POST /v1/ocr/receipt` trả `401` khi không có auth, `GET /v1/ocr/jobs` trả `401`, `/health` trả `200`. `learning-worker` vẫn chạy tag `admin-ai-keys-202612071742-7bc07459`. Bản mobile mới (Gemini tự động) chưa phát hành lên Google Play/landing; mới build QA APK `com.picket.mobile.bugqa` `1.6.0 (9000)`.
+
 **Deploy 07/12/2026 (`admin-ai-keys-202612071742-7bc07459`):** popup chọn model AI kèm giá (chỉ model khoá gọi được), danh sách model lấy trực tiếp từ Google, phân trang lịch sử `?ailog=`, sửa tương phản theme tối của admin; cả 6 dịch vụ build lại từ cùng source (`DEPLOY_OK`, `REST_OK`).
 
 **Deploy 07/12/2026 (`admin-ai-keys-202612071624-4ffa372d`):** thẻ **Khoá & model AI** (migration `20261207091246_ai_provider_settings`). `release.sh` build api/web/admin-worker; `ocr-provider`, `ocr-worker` và `learning-worker` được build lại từ cùng source, gắn tag `admin-ai-keys-202612071624-4ffa372d` (env thêm `PICKET_OCR_WORKER_IMAGE`; trước đó `ocr-worker` chạy image không tag từ 8 tuần trước). Env cũ ở `deploy/.env.production.bak-admin-ai-keys-202612071613-3e93dccf-rest`. Lần deploy đầu `admin-ai-keys-202612071613-3e93dccf` làm thẻ không hiện vì API trả 400 (`Invalid payment operation.`), đã sửa bằng release `admin-ai-keys-202612071624-4ffa372d`. Release `admin-ai-keys-202612071634-0d1c1dce` (migration `20261207093325_ai_provider_key_dots`) nhận khoá Google dạng mới `AQ.…` có dấu chấm và style lại thẻ.
@@ -15,7 +17,7 @@ Trạng thái triển khai và nghiệm thu hiện hành (07/12/2026): [PROJECT_
 
 Increment API riêng ngày 21/10 (lịch sử): migrations `202610210003`/`202610210004` và image `picket-api:transaction-attempt-20261021` đã triển khai theo phê duyệt. Source dùng để build giữ ở `/opt/picket/releases/transaction-attempt-20261021`, không ghi đè cây `/opt/picket/apps/api`; không rebuild cây cũ khi triển khai tiếp. Image rollback được giữ, nhưng không tháo SQL fence sau khi đã xác nhận bỏ yêu cầu. Xem [báo cáo rollout/rollback](../docs/migration/RECEIPT_ATTEMPT_RECOVERY_TDD_20261021.md).
 
-Compose trên nhánh `feat/ocr-gemini-auto` ngày 07/12/2026 (**chưa triển khai lên production**) gồm Caddy (HTTPS), Next.js và Dart Frog, cùng các worker theo profile (`admin-worker`, `learning-worker`); `ocr-provider` và `ocr-worker` (PaddleOCR) đã được gỡ bỏ. Supabase cung cấp Postgres, Auth và Storage. API gọi Gemini qua HTTPS khi ứng dụng cần đọc lại hóa đơn; chi tiết hợp đồng và thứ tự rollout xem [OCR_AI.md](../docs/OCR_AI.md).
+Compose production từ ngày 07/12/2026 (`ocr-gemini-202612071957-34ba744b`) gồm Caddy (HTTPS), Next.js và Dart Frog, cùng các worker theo profile (`admin-worker`, `learning-worker`); `ocr-provider` và `ocr-worker` (PaddleOCR) đã được gỡ bỏ và dừng trên VPS. Supabase cung cấp Postgres, Auth và Storage. API gọi Gemini qua HTTPS khi ứng dụng cần đọc lại hóa đơn; chi tiết hợp đồng và thứ tự rollout xem [OCR_AI.md](../docs/OCR_AI.md).
 
 ## Cấu hình tối thiểu
 
