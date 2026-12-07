@@ -1,4 +1,4 @@
-import { aiSettingsSummary } from "../ai-settings-form";
+import { aiModelPrice, aiSettingsSummary } from "../ai-settings-form";
 import { AiSettingsForm } from "../components/ai-settings-form";
 import { saveAiSettingsAction } from "../payment-actions";
 import { Card, Chip, formatDateTime, formatNumber } from "../ui/paper";
@@ -21,19 +21,31 @@ export function AiSettingsCard(p: ViewProps) {
   const a = p.aiSettings;
   if (!a) return null;
   const s = a.settings;
+  const current = a.models?.find((m) => m.id === s.model);
+  const error = p.query.aiError ? ERRORS[p.query.aiError] ?? "Chưa lưu được. Kiểm tra khoá, lý do và quyền rồi thử lại." : undefined;
   return (
-    <Card receipt eyebrow="Khoá & model AI" title="Gemini API" actions={<Chip tone="outline">Phiên bản v{formatNumber(s.revision)}</Chip>}>
+    <Card receipt eyebrow="Khoá & model AI" title="Gemini API" actions={<div className="av-ai-actions"><Chip tone="outline">v{formatNumber(s.revision)}</Chip>
+      <AiSettingsForm key={s.revision} settings={s} models={a.models} disabled={!p.mfaVerified} action={saveAiSettingsAction} error={error} /></div>}>
       <div className="av-card-body">
-        <p className="ap-card-note">
-          {s.hasKey ? <>Đang dùng khoá <b>…{s.keyHint}</b>{s.rotatedAt ? <>, xoay lúc {formatDateTime(s.rotatedAt)}</> : null}.</> : <>Chưa lưu khoá: worker đang dùng khoá trong file env của VPS.</>}
-          {" "}Khoá được lưu mã hoá trong Supabase Vault và không bao giờ hiển thị lại. Mỗi lần lưu, API gọi thử model đã chọn bằng khoá; Google từ chối thì không lưu. Worker áp dụng khoá/model mới trong khoảng 1 phút. Sau khi xoay, xoá khoá cũ trong Google AI Studio. Cần quyền <b>Quản lý khoá và model AI</b> và xác thực MFA.
-        </p>
-        {p.query.aiSaved && <p className="av-ok" role="status">Đã lưu khoá &amp; model AI.</p>}
-        {p.query.aiError && <p className="av-error" role="alert">{ERRORS[p.query.aiError] ?? "Chưa lưu được. Kiểm tra khoá, lý do và quyền rồi thử lại."}</p>}
-        {a.modelsError
-          ? <p className="ap-card-note">Không lấy được danh sách model từ Google lúc này; nhập mã model (ví dụ gemini-3.5-flash-lite). Google vẫn kiểm tra trước khi lưu.</p>
-          : !s.hasKey && <p className="ap-card-note">Lưu khoá trước, sau đó trang sẽ hiện các model Gemini mà khoá này đang gọi được.</p>}
-        <AiSettingsForm key={s.revision} settings={s} models={a.models} disabled={!p.mfaVerified} action={saveAiSettingsAction} />
+        {p.query.aiSaved && <p className="av-ok" role="status">Đã lưu khoá &amp; model AI. Worker áp dụng trong khoảng 1 phút.</p>}
+        {error && <p className="av-error" role="alert">{error}</p>}
+        <dl className="av-ai-facts">
+          <div>
+            <dt>Model đang dùng</dt>
+            <dd><b>{current && current.displayName !== current.id ? current.displayName : s.model}</b>
+              <small>{current ? aiModelPrice(current) : s.model}</small></dd>
+          </div>
+          <div>
+            <dt>Khoá API</dt>
+            <dd><b>{s.hasKey ? `…${s.keyHint}` : "Chưa lưu khoá"}</b>
+              <small>{s.hasKey ? (s.rotatedAt ? `Xoay lúc ${formatDateTime(s.rotatedAt)}` : "Lưu trong Supabase Vault") : "Worker đang dùng khoá trong env của VPS"}</small></dd>
+          </div>
+          <div>
+            <dt>Model khả dụng</dt>
+            <dd><b>{a.modelsError ? "Không lấy được" : a.models?.length ? `${formatNumber(a.models.length)} model` : "—"}</b>
+              <small>{a.modelsError ? "Google không trả danh sách; nhập mã model khi sửa" : s.hasKey ? "Khoá hiện tại gọi được, kèm giá Google" : "Lưu khoá để xem danh sách"}</small></dd>
+          </div>
+        </dl>
         {!!a.history.length && (
           <>
             <h3 className="av-log-title">Lịch sử thay đổi khoá và model</h3>

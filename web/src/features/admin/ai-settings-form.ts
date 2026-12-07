@@ -20,6 +20,12 @@ export function aiModelPrice(model: AiModelOption) {
   return `$${usd.format(model.inputPerMillion)} vào · $${usd.format(model.outputPerMillion)} ra / 1M token`;
 }
 
+/** Compact form for the model grid; the dialog says once that it is input / output per 1M tokens. */
+export function aiModelPriceShort(model: AiModelOption) {
+  if (typeof model.inputPerMillion !== "number" || typeof model.outputPerMillion !== "number") return "Chưa có giá";
+  return `$${usd.format(model.inputPerMillion)} / $${usd.format(model.outputPerMillion)}`;
+}
+
 /** Google's current list; the saved model stays selectable even if Google stopped listing it. */
 export function aiModelOptions(live: readonly AiModelOption[] | undefined, current: string): AiModelOption[] {
   if (!live?.length) return [];
