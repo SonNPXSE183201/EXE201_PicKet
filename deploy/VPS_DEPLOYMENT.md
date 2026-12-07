@@ -171,6 +171,66 @@ Rollback tay về một release cũ: chép lại các file trong
 Kiểm thử offline (docker/curl giả): `bash deploy/tests/release_test.sh`, chạy
 trong job `deployment` của CI.
 
+### Deploy tay từ máy Windows
+
+Dùng khi không chạy workflow. Chạy trong **Git Bash** (không dùng PowerShell),
+với OpenSSH của Windows và khoá `picket_ovh`:
+
+```bash
+SSH=/c/Windows/System32/OpenSSH/ssh.exe; SCP=/c/Windows/System32/OpenSSH/scp.exe
+KEY="C:/Users/<bạn>/.ssh/picket_ovh"; VPS=ubuntu@51.79.207.154
+COMMIT=$(git rev-parse --short=8 HEAD)
+TAG="<tên-ngắn>-$(date -u +%Y%m%d%H%M)-$COMMIT"     # đặt tên theo skill picket-versioning
+
+# 1. Đóng gói với LF (bắt buộc), rồi kiểm tra không còn \r
+cd <thư mục tạm>
+git -C /d/EXE201/Project -c core.autocrlf=false archive --format=tar.gz -o "src-$TAG.tar.gz" "$COMMIT"
+tar -xzOf "src-$TAG.tar.gz" deploy/release.sh | grep -c $'\r'   # phải in 0
+
+# 2. Chép lên VPS và chạy nền (không phụ thuộc phiên SSH)
+"$SCP" -i "$KEY" "src-$TAG.tar.gz" "$VPS:/tmp/"
+"$SSH" -i "$KEY" "$VPS" "tar -xzf /tmp/src-$TAG.tar.gz -O deploy/release.sh > /tmp/release.sh && \
+  sudo setsid nohup bash /tmp/release.sh $TAG /tmp/src-$TAG.tar.gz > /tmp/release-$TAG.log 2>&1 < /dev/null &"
+
+# 3. Chờ 5–10 phút rồi xem kết quả (kiểm tra thưa, xem mục lỗi 5)
+"$SSH" -i "$KEY" "$VPS" "grep -E 'DEPLOY_OK|rollback|FAIL' /tmp/release-$TAG.log; tail -3 /tmp/release-$TAG.log"
+```
+
+Trước khi deploy:
+
+- Thêm biến mới vào `/opt/picket/deploy/.env.production` và tạo thư mục volume mới
+  (ví dụ `install -d -o 10001 -g 10001 -m 700 deploy/backups/database`) **trước**.
+- Áp migration trước, và đổi tên file migration local cho khớp version production
+  (`apply_migration` tự sinh timestamp riêng).
+- Deploy khởi động lại `admin-worker`: kiểm tra không có sao lưu (`backup_runs.status`
+  là `queued`/`running`), job phát hành APK hay đồng bộ đang chạy.
+
+Sau khi deploy: `DEPLOY_OK <tag>` trong log, `docker ps` thấy api/web/admin-worker
+chạy image `<tag>`, `curl https://api.picketfinance.com/health` trả 200, mở trang admin
+bằng trình duyệt đã đăng nhập.
+
+**Các lỗi đã gặp và cách tránh** (07/12/2026):
+
+| # | Triệu chứng | Nguyên nhân | Cách làm đúng |
+|---|---|---|---|
+| 1 | `set: pipefail: invalid option name`, deploy dừng ngay | `git archive` trên Windows ra file CRLF | Luôn `git -c core.autocrlf=false archive`, kiểm tra `grep -c $'\r'` = 0 |
+| 2 | Lệnh SSH gửi từ PowerShell lỗi lạ | here-string PowerShell chèn `\r` | Chạy SSH/scp từ Git Bash bằng `/c/Windows/System32/OpenSSH/*.exe` |
+| 3 | `tar: Cannot connect to C: resolve failed` | GNU tar coi `C:/…` là `host:đường dẫn` | `cd` vào thư mục rồi dùng tên file tương đối (hoặc `--force-local`) |
+| 4 | `sudo.exe: unexpected argument '-s'` | Lệnh gõ bằng `!` trong Claude Code chạy trên máy Windows, không có tương tác | Mở terminal riêng, `ssh` vào VPS rồi mới `sudo -s` và `set_var` |
+| 5 | SSH tới VPS bị `Connection timed out` vài phút | Vòng kiểm tra mở SSH mỗi 20 giây; `pgrep -f "release.sh …"` tự khớp chính lệnh SSH nên vòng không dừng | Kiểm tra cách ≥ 60 giây, tìm `DEPLOY_OK` trong log thay cho `pgrep` |
+| 6 | `curl https://app.picketfinance.com` trả 403 | Cloudflare challenge chặn curl (`Cf-Mitigated: challenge`) | Không phải lỗi deploy; kiểm tra bằng trình duyệt hoặc `api…/health` |
+| 7 | Worker không nhận biến vừa sửa | `restart` không đọc lại env | `docker compose … --profile admin up -d --no-deps --no-build admin-worker` |
+| 8 | Khoá `age1pq1…` bị từ chối | age 1.2.1 trong image chưa hỗ trợ khoá post-quantum | Tạo khoá X25519: `age-keygen -pq=false -o picket-db-backup-x25519.key` |
+| 9 | Nhầm giá trị `DB_BACKUP_DATABASE_URL` | Dán endpoint R2 hoặc chuỗi Direct/Transaction | Supabase › Connect › Direct › **Session pooler** › URI, cổng 5432, thay mật khẩu DB |
+| 10 | Khoá R2 bị lộ | Dán Access Key/Secret vào chat | Nhập thẳng bằng `set_var`; đã lộ thì Roll token rồi nhập lại |
+
+Hàm `set_var` (chạy trong phiên `sudo -s` trên VPS; ký tự nhập không hiện, giá trị
+không vào lịch sử shell):
+
+```bash
+set_var() { read -rsp "$1: " v; echo; f=/opt/picket/deploy/.env.production; grep -v "^$1=" "$f" > "$f.tmp"; printf "%s='%s'\n" "$1" "$v" >> "$f.tmp"; cat "$f.tmp" > "$f"; rm "$f.tmp"; unset v; }
+```
+
 ### Phát hành APK landing từ trang quản trị
 
 Từ 07/12/2026 `picketfinance.com` là Cloudflare Worker `picket-landing`
@@ -247,7 +307,7 @@ Khoá bí mật age **không bao giờ** đặt trên VPS. Mất khoá bí mật
 Khôi phục (làm thủ công, trên máy có khoá bí mật; thử trước vào DB trống):
 
 ```bash
-age --decrypt -i picket-db-backup.key -o picket.dump picket-db-<UTC>.dump.age
+age --decrypt -i picket-db-backup-x25519.key -o picket.dump picket-db-<UTC>.dump.age
 pg_restore --list picket.dump | head            # xem nội dung
 pg_restore --no-owner --no-privileges --dbname "<chuỗi kết nối DB đích>" picket.dump
 ```
