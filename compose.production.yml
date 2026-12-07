@@ -61,7 +61,11 @@ services:
       - edge
     cap_drop:
       - ALL
-    cpus: 0.75
+    # Ceiling, not a reservation: Next.js SSR uses up to 2 vCPU while the VPS is
+    # idle (/login 68 -> 190 req/s locally, 07/12/2026). Low cpu_shares make it
+    # yield to api under contention so the mobile app keeps its latency.
+    cpus: 2.0
+    cpu_shares: 512
     mem_limit: 768m
 
   api:
@@ -104,6 +108,8 @@ services:
       - ALL
     # Isolates only help if the CPU quota allows them to run in parallel.
     cpus: ${API_CPUS:-3.0}
+    # Wins CPU over web (512) when both are busy; serves the mobile app.
+    cpu_shares: 2048
     # One isolate group: ~55-60 MB RSS for 1 or 3 isolates under load locally;
     # headroom for in-flight upstream responses and per-isolate caches.
     mem_limit: 384m
