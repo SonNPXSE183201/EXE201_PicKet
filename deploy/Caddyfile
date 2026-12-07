@@ -12,6 +12,18 @@
 	}
 }
 
+# Reuse upstream connections: the default pool keeps 32 idle connections per host, so a burst
+# of Cloudflare connections made Caddy dial new ones and hit `dial tcp ...: i/o timeout`
+# (load test 07/12/2026, docs/performance/LOAD_OCR_BENCHMARK_20261207.md).
+(upstream_pool) {
+	transport http {
+		dial_timeout 5s
+		keepalive 2m
+		keepalive_idle_conns 512
+		keepalive_idle_conns_per_host 256
+	}
+}
+
 # picketfinance.com (landing, release.json, APK downloads, /events) is served by the Cloudflare
 # Worker in apps/landing, not by this VPS. The old IP-based hostnames are no longer served.
 {$PICKET_WEB_DOMAIN} {
@@ -26,6 +38,7 @@
 	}
 	reverse_proxy web:3000 {
 		header_up X-Forwarded-For {client_ip}
+		import upstream_pool
 	}
 }
 
@@ -41,5 +54,6 @@
 	}
 	reverse_proxy api:8080 {
 		header_up X-Forwarded-For {client_ip}
+		import upstream_pool
 	}
 }
