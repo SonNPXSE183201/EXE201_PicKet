@@ -23,10 +23,10 @@ import { ReceiptCamera } from "@/features/capture/capture-camera";
 import { CaptureReading } from "@/features/capture/capture-reading";
 import { receiptArt } from "@/features/capture/capture-art";
 import { figmaType } from "@picket/design-tokens";
-import { Chip, Overline, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
+import { Chip, Notice, Overline, ReceiptDivider, ReceiptSheet, figmaShadow } from "@/core/ui/figma-ui";
 import { TopAppBar } from "@/core/ui/picket-ui";
 import type { ReceiptDraftLine } from "@/core/ocr/receipt-parser";
-import { aiErrorMessage, aiResultToDraft, needsAiReading } from "@/core/ocr/receipt-ai";
+import { aiErrorMessage, aiResultToDraft, itemsMismatchReason, needsAiReading } from "@/core/ocr/receipt-ai";
 import { readAiConsent, readReceiptWithAi, receiptAiAllowance, receiptAiEnabled, saveAiConsent } from "@/core/ocr/receipt-ai-client";
 import { ReceiptLineEditor } from "@/features/capture/receipt-line-editor";
 import { lineMismatch } from "@/features/capture/receipt-line-math";
@@ -427,6 +427,9 @@ export default function CaptureReceiptScreen() {
 
   if (isRecognizing) return <CaptureReading statusLabel={readingLabel} onCancel={() => { localOcrController.current?.abort(); router.replace("/transactions/new"); }} />;
 
+  const receiptTotal = Number(amount.replace(/\D/g, "")) || null;
+  // The item editor shows a live sum check, so the scan-time mismatch reason would go stale after edits.
+  const reviewMessage = message === itemsMismatchReason ? null : message;
   const reviewCount = (currencyWarning ? 1 : 0) + (hasObservedDate ? 0 : 1) + (needsFallback ? 1 : 0);
   const busyAny = isRecognizing || isContinuing;
   const pinnedPhoto = imageUri ? (
@@ -454,7 +457,7 @@ export default function CaptureReceiptScreen() {
           </View>
         )}
 
-        {message && <Text accessibilityLiveRegion="polite" role="alert" style={[figmaType.bodySmall, styles.message, !receiptEligible && styles.centerText]}>{message}</Text>}
+        {message && !receiptEligible && <Text accessibilityLiveRegion="polite" role="alert" style={[figmaType.bodySmall, styles.message, styles.centerText]}>{message}</Text>}
 
         {!receiptEligible && (
           <>
@@ -497,7 +500,11 @@ export default function CaptureReceiptScreen() {
         {receiptEligible && <>
         <View style={styles.intro}>
           {reviewCount > 0 && <Chip tone="warning" label={`${reviewCount} thông tin cần kiểm tra`} />}
-          <Text style={[figmaType.bodySmall, { color: colors.muted }]}>PicKet đã đọc xong. Xem lại một lượt trước khi lưu nhé.</Text>
+          {reviewMessage
+            ? <Notice tone="warning" liveRegion="polite" title="Cần xem lại" body={reviewMessage} />
+            : provider === "gemini"
+              ? <Notice tone="info" title="Đã đọc kỹ bằng AI" body={`${aiQuota ? `Còn ${aiQuota.remaining}/${aiQuota.limit} lượt tháng này. ` : ""}Xem lại một lượt trước khi lưu nhé.`} />
+              : <Text style={[figmaType.bodySmall, { color: colors.muted }]}>PicKet đã đọc xong. Xem lại một lượt trước khi lưu nhé.</Text>}
         </View>
 
         <View style={styles.sheetWrap}>
@@ -514,6 +521,7 @@ export default function CaptureReceiptScreen() {
           selection={titleFocused ? undefined : { start: 0, end: 0 }}
           placeholder="Ví dụ: Cà phê sáng"
           placeholderTextColor={colors.muted}
+          borderless
           style={styles.storeInput}
         />
         <Text style={[figmaType.bodySmall, styles.fieldLabel, currencyWarning && { color: colors.warning }]}>{currencyWarning ? "Số tiền đọc được (chưa xác nhận tiền tệ)" : "Tổng tiền (VND)"}</Text>
@@ -536,18 +544,17 @@ export default function CaptureReceiptScreen() {
         {__DEV__ && ocrDurationMs !== null && (
           <Text style={figmaType.bodySmall}>Thời gian OCR: {ocrDurationMs} ms</Text>
         )}
-        <Overline>Món trong hoá đơn</Overline>
-        <ReceiptLineEditor items={lineItems} onChange={setLineItems} currencyCode={currencyWarning ? "ngoại tệ" : null} />
+        <ReceiptLineEditor items={lineItems} onChange={setLineItems} currencyCode={currencyWarning ? "ngoại tệ" : null} receiptTotal={receiptTotal} />
         </ReceiptSheet>
         <View style={styles.pinned}>{pinnedPhoto}</View>
         <View style={styles.tapeSmall} />
         </View>
 
-        {provider === "gemini" && (
+        {provider === "gemini" && reviewMessage && (
           <View style={styles.aiNote}>
             <AppIcon name="shimmer" size={16} color={colors.primary} />
             <Text style={[figmaType.bodySmall, { color: colors.muted, flex: 1 }]}>
-              Đã đọc kỹ bằng AI{aiQuota ? ` · còn ${aiQuota.remaining}/${aiQuota.limit} lượt tháng này` : ""}. Hãy sửa nếu có chỗ sai.
+              Đã đọc kỹ bằng AI{aiQuota ? ` · còn ${aiQuota.remaining}/${aiQuota.limit} lượt tháng này` : ""}.
             </Text>
           </View>
         )}
@@ -631,7 +638,7 @@ const createStyles = (colors: MobileThemeColors) => StyleSheet.create({
   sheet: { gap: 8, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 14 },
   storeBlock: { gap: 2, paddingRight: 80 },
   fieldLabel: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  storeInput: { ...figmaType.titleSection, color: colors.text, paddingVertical: 0, minHeight: 28 },
+  storeInput: { ...figmaType.titleSection, color: colors.text, paddingVertical: 0, paddingHorizontal: 0, minHeight: 32 },
   amountInput: { ...figmaType.amountHero, color: colors.text, paddingVertical: 0, minHeight: 42 },
   pinned: { position: "absolute", top: -7, right: 8, width: 91, height: 114, padding: 5, paddingBottom: 14, borderRadius: 6, backgroundColor: colors.paper, transform: [{ rotate: "-5deg" }], ...figmaShadow("paper") },
   pinnedImage: { width: 72, height: 88, borderRadius: 3, backgroundColor: colors.elevated },

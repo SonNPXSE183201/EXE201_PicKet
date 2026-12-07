@@ -2,7 +2,7 @@
 
 Cập nhật **07/12/2026**. Tài liệu này mô tả luồng đọc hóa đơn tự động hai tầng trên nhánh `feat/ocr-gemini-auto`, thay thế hàng đợi PaddleOCR cũ (`services/ocr-provider`, `ocr-worker` và nút "OCR nâng cao").
 
-> **Trạng thái triển khai (07/12/2026):** Đã hoàn thiện trong source và kiểm thử cục bộ; **chưa triển khai lên production**. Production vẫn đang chạy release `admin-ai-keys-202612071742-7bc07459` với 95 migration đã xác minh.
+> **Trạng thái triển khai (07/12/2026):** Backend và cơ sở dữ liệu **đã triển khai lên production**: migration `20261207125644_receipt_ai_scans` đã áp qua Supabase MCP (production có **96 migration**); VPS đã deploy release `ocr-gemini-202612071957-34ba744b` qua `deploy/release.sh` lúc ~20:08 (`api`, `web`, `admin-worker`; `DEPLOY_OK`); hai container orphan `picket-ocr-worker-1` và `picket-ocr-provider-1` đã dừng và gỡ bỏ thủ công. Smoke test xác nhận `POST /v1/ocr/receipt` trả `401` khi không có auth, `GET /v1/ocr/jobs` trả `401`, `/health` trả `200`; `learning-worker` vẫn chạy tag `admin-ai-keys-202612071742-7bc07459`. Bản mobile mới (tự động gọi Gemini) **chưa phát hành** lên Google Play/landing; mới build QA APK `com.picket.mobile.bugqa` `1.6.0 (9000)`.
 
 ---
 
@@ -32,6 +32,7 @@ Cập nhật **07/12/2026**. Tài liệu này mô tả luồng đọc hóa đơn
    - Nếu hóa đơn không in đơn giá hoặc số lượng, app chỉ suy ra từ hai trường còn lại để hiển thị và hạ độ tin cậy dòng để người dùng kiểm tra; nếu `số lượng × đơn giá ≠ thành tiền` thì gắn cờ cảnh báo, không tự sửa.
    - Gắn cảnh báo nếu tổng các món lệch tổng thanh toán (sau khi tính chiết khấu, thuế, phí) hoặc hóa đơn dùng ngoại tệ khác `VND` (Picket chỉ lưu `VND`).
 5. **Màn kiểm tra trước khi lưu:** Người dùng kiểm tra và sửa trực tiếp tên cửa hàng, ngày, tổng tiền, cũng như **từng ô của từng dòng món** (tên, số lượng, đơn giá, thành tiền), thêm hoặc xóa món trước khi tiếp tục sang tạo giao dịch. Ứng dụng không bao giờ tự lưu.
+   - Giao diện (cập nhật 07/12/2026): mỗi món hiện như một dòng hoá đơn in (tên, `số lượng × đơn giá`, thành tiền); chạm vào dòng để mở khung sửa, bấm **Xong** để thu gọn. Dòng có `số lượng × đơn giá ≠ thành tiền` hoặc độ tin cậy thấp tự mở sẵn. Cuối danh sách so **Cộng các món** với tổng tiền in trên hoá đơn và báo "Khớp" hoặc "Lệch X đ" theo thời gian thực (chỉ cảnh báo, không thay tổng tiền). Thông báo đã đọc bằng AI và số lượt còn lại hiện ở đầu màn.
 
 ---
 

@@ -352,7 +352,11 @@ export default function NewTransactionScreen() {
   const duplicate = receiptDraft || !Number.isSafeInteger(parsedAmountNow) || parsedAmountNow <= 0 ? null
     : transactions.find((item) => item.kind === kind && item.amount === parsedAmountNow && Date.parse(item.occurredAt) >= dayStart.getTime()) ?? null;
   const today = new Date();
-  const dateText = `${today.getDate()}/${today.getMonth() + 1}`;
+  // A receipt keeps its printed date; show that date rather than today's.
+  const occurredSource = receiptDraft?.purchasedAt ?? (params.occurredAt && Number.isFinite(Date.parse(params.occurredAt)) ? params.occurredAt : null);
+  const occurred = occurredSource ? new Date(occurredSource) : today;
+  const occurredToday = occurred.toDateString() === today.toDateString();
+  const dateText = occurredToday ? `${occurred.getDate()}/${occurred.getMonth() + 1}` : occurred.toLocaleDateString(locale);
   const signColor = kind === "expense" ? colors.expense : colors.income;
   const cta = receiptDraft?.transactionRequest ? tx("Thử lại yêu cầu cũ") : noWallet && !localMode ? copy("createWalletFirst") : copy("save");
   const onCta = () => { if (noWallet && !localMode && !receiptDraft) router.push(routes.newAccount); else void submit(); };
@@ -398,7 +402,7 @@ export default function NewTransactionScreen() {
 
       <View>
         <View accessible={false} style={styles.stub}>
-          <Text style={[figmaType.overline, { color: colors.text }]}>{copy("stubToday", { date: dateText }).toUpperCase()}</Text>
+          <Text style={[figmaType.overline, { color: colors.text }]}>{copy(occurredToday ? "stubToday" : "stubDate", { date: dateText }).toUpperCase()}</Text>
           {wallet ? <Text style={[figmaType.bodySmall, { color: colors.muted }]}>{wallet.name}</Text> : null}
         </View>
         <View style={{ marginTop: -26 }}>
@@ -462,7 +466,7 @@ export default function NewTransactionScreen() {
         <FormRow icon="wallet-outline" label={copy("rowWallet")} value={wallet?.name ?? copy("noWallet")} tone={noWallet ? "warning" : undefined} onPress={noWallet ? () => router.push(routes.newAccount) : accounts.length > 1 ? () => setPickWallet(!pickWallet) : undefined} />
         <WalletPickerSheet visible={pickWallet} title={copy("walletPickTitle")} closeLabel={copy("close")} selectedId={selectedAccountId}
           options={accounts.map((account) => ({ id: account.id, name: account.name }))} onSelect={(id) => { setAccountId(id); setPickWallet(false); }} onClose={() => setPickWallet(false)} />
-        <FormRow icon="calendar-month-outline" label={copy("rowDate")} value={`${tx("Hôm nay")}, ${today.toLocaleDateString(locale)}`} />
+        <FormRow icon="calendar-month-outline" label={copy("rowDate")} value={occurredToday ? `${tx("Hôm nay")}, ${today.toLocaleDateString(locale)}` : occurred.toLocaleDateString(locale)} />
         {!receiptDraft?.transactionRequest ? (
           <FormRow icon="pencil-outline" label={copy("rowNote")} last={!receiptDraft}>
             <TextInput accessibilityLabel={copy("rowNote")} borderless placeholder={copy("notePlaceholder")} placeholderTextColor={colors.muted} style={styles.noteInput} value={note} onChangeText={setNote} />

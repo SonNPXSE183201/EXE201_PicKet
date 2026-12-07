@@ -84,6 +84,9 @@ export function itemsMatchTotal(result: Pick<ReceiptAiResult, "subtotal" | "disc
     .some((candidate) => typeof candidate === "number" && close(candidate, result.total!));
 }
 
+/** Review reason the item editor replaces with its live sum check once the user edits lines. */
+export const itemsMismatchReason = "Tổng các món chưa khớp tổng tiền. Hãy đối chiếu ảnh.";
+
 export function aiResultToDraft(result: ReceiptAiResult): ReceiptAiDraft {
   const lineItems = result.items.map(aiLineToDraftLine).filter((line): line is ReceiptDraftLine => line !== null);
   const currency = /^[A-Z]{3}$/.test(result.currency) ? result.currency : "VND";
@@ -94,7 +97,7 @@ export function aiResultToDraft(result: ReceiptAiResult): ReceiptAiDraft {
   const reviewReason = !result.isPurchaseDocument ? "Ảnh không giống hóa đơn mua hàng. Hãy kiểm tra lại."
     : amount === null ? "Chưa đọc được tổng tiền."
     : !result.date ? "Chưa đọc được ngày hóa đơn."
-    : !itemsMatchTotal(result, lineItems) ? "Tổng các món chưa khớp tổng tiền. Hãy đối chiếu ảnh."
+    : !itemsMatchTotal(result, lineItems) ? itemsMismatchReason
     : lineItems.some((line) => line.confidence < 0.7) ? "Có món chưa chắc chắn số lượng hoặc đơn giá."
     : result.unreadable ? "Một phần hóa đơn bị mờ hoặc bị cắt."
     : null;

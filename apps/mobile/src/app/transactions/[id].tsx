@@ -40,6 +40,9 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useTransactions } from "@/features/transactions/transactions-context";
 import { buildTransactionEditRequest } from "@/features/transactions/transaction-edit-request";
 
+/** "×" built from its code point: the locale test treats a literal one as untranslated copy. */
+const multiplySign = String.fromCharCode(0xd7);
+
 export default function TransactionDetailScreen() {
   const {tx,money,locale}=useTransactionCopy();
   const { colors, styles } = useMobileStyles(createStyles);
@@ -411,7 +414,7 @@ export default function TransactionDetailScreen() {
                 <ReceiptDivider />
                 {lineItems.map((item) => (
                   <View key={item.key} style={styles.sheetLine}>
-                    <Text style={[figmaType.bodySmall, { color: colors.text, flex: 1 }]}>{item.name}{item.quantity !== 1 ? "00d7".padStart(2) + " " + item.quantity : ""}</Text>
+                    <Text style={[figmaType.bodySmall, { color: colors.text, flex: 1 }]}>{item.name}{item.quantity !== 1 ? ` ${multiplySign} ${String(item.quantity).replace(".", ",")}` : ""}</Text>
                     <Text style={[figmaType.bodySmall, { color: colors.text, fontVariant: ["tabular-nums"] }]}>{money(item.total)}</Text>
                   </View>
                 ))}

@@ -33,7 +33,8 @@ function render(eligible: boolean, recognizing = false, lineItems: ReceiptDraftL
   message:"Không nhận diện được hóa đơn hợp lệ.",ocrDurationMs:null,__DEV__:false,lineItems,formatMoney:(amount:number)=>`${amount} VND`,serverFallbackEnabled:false,localMode:false,needsFallback:false,fallbackStatus:null,attachReceipt:false,
   title:"",titleFocused:false,setTitleFocused:noop,amount:"",purchasedAt:"2026-10-26",hasObservedDate,calendarReceiptDay:()=>"2026-10-26",setTitle:noop,setAmount:noop,
  };
- context.figmaType=new Proxy({},{get:()=>({})});context.receiptArt=1;context.busyAny=recognizing;context.reviewCount=eligible?1:0;context.pinnedPhoto="PinnedPhoto";
+ context.figmaType=new Proxy({},{get:()=>({})});context.receiptArt=1;context.busyAny=recognizing;context.reviewCount=eligible?1:0;context.pinnedPhoto="PinnedPhoto";context.reviewMessage=null;context.receiptTotal=null;
+ context.Notice=(props:Record<string,unknown>)=>({type:"Notice",props,children:[props.title,props.body]});
  for(const name of ["SafeAreaView","ScrollView","TopAppBar","Text","Image","View","AppIcon","Pressable","ActivityIndicator","TextInput","Chip","Overline","ReceiptDivider","ReceiptSheet"])context[name]=name;
  const editorSource=readFileSync(new URL("../../features/capture/receipt-line-editor.tsx",import.meta.url),"utf8");
  const editorExports:{ReceiptLineEditor?: unknown}={};
@@ -71,10 +72,17 @@ test("recognition in progress does not expose editable transaction fields",()=>{
  assert.equal(render(false,true).nodes.filter(node=>node.type==="TextInput").length,0);
 });
 
-test("review displays each recognized product quantity unit price and total before saving",()=>{
+test("review reads each recognized product like a receipt line and opens it for editing",()=>{
  const result=render(true,false,[{name:"Sản phẩm demo",quantity:2,unitPrice:25000,total:50000,confidence:0.9}]);
+ assert.match(result.text,/Sản phẩm demo/);assert.match(result.text,/2 × 25000 VND/);assert.match(result.text,/50000 VND/);
+ assert.ok(result.nodes.some(n=>n.type==="Pressable"&&n.props.accessibilityLabel==="Sửa món 1: Sản phẩm demo"));
+});
+
+test("a line whose quantity times unit price disagrees opens its edit fields by itself",()=>{
+ const result=render(true,false,[{name:"Bia",quantity:2,unitPrice:33000,total:56000,confidence:0.5}]);
  const fields=result.nodes.filter(n=>n.type==="TextInput").map(n=>[n.props.accessibilityLabel,n.props.value]);
- assert.deepEqual(Object.fromEntries(fields.slice(-4)),{"Tên món 1":"Sản phẩm demo","SL món 1":"2","Đơn giá món 1":"25000","Thành tiền món 1":"50000"});
+ assert.deepEqual(Object.fromEntries(fields.slice(-4)),{"Tên món 1":"Bia","SL món 1":"2","Đơn giá món 1":"33000","Thành tiền món 1":"56000"});
+ assert.match(result.text,/chưa khớp thành tiền/);
 });
 
 test("uncertain products keep prices visible without repeated advisory paragraphs",()=>{
