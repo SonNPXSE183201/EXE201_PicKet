@@ -98,13 +98,15 @@ export type SmsOtpUsage={day:string;limit:number;counted:number;requested:number
 export type ForecastSettings={enabled:boolean;minHistoryDays:number;lookbackMonths:number;signedIn?:boolean;allowed?:boolean;scenario:boolean;revision:number};
 export type AdminAiSettings={settings:{provider:'gemini';model:string;hasKey:boolean;keyHint:string|null;rotatedAt:string|null;revision:number;updatedAt:string};/** Gemini models the stored key can call now, with Google's paid price per 1M tokens (USD) when published. */models:{id:string;displayName:string;inputPerMillion?:number;outputPerMillion?:number;priceNote?:string}[];modelsError?:'unavailable';history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[];historyTotal?:number;historyPage?:number;historyPageSize?:number};
 /** Gemini cost tab: tokens PicKet recorded, priced with Google's current list (USD estimate). */
-export type AdminAiUsageDay={day:string;scans:number;failed:number;inputTokens:number;outputTokens:number;costUsd:number;learningRequests:number};
+export type AdminAiUsageDay={day:string;scans:number;failed:number;inputTokens:number;outputTokens:number;costUsd:number;learningRequests:number;requests:number;errors:number};
 export type AdminAiUsage={from:string;to:string;days:number;currency:'USD';pricingUrl:string;pricesAvailable:boolean;unpricedModels?:string[];
 budget:{monthlyUsd:number|null;usedPercent:number|null};
-month:{start:string;costUsd:number;projectedUsd:number;scans:number;inputTokens:number;outputTokens:number;learningRequests:number};
-period:{costUsd:number;scans:number;failed:number;inputTokens:number;outputTokens:number;learningRequests:number;avgCostPerScanUsd:number|null};
+/** Google-side monthly spend cap (AI Studio › Spend, entered by hand) against the real month-to-date cost Cloud Billing reported (budget Pub/Sub, via admin-worker). */
+spendCap:{capVnd:number|null;google:{intervalStart:string;costAmount:number;currency:string;reportedAt:string}|null;usedPercent:number|null};
+month:{start:string;requests:number;costUsd:number;projectedUsd:number;scans:number;inputTokens:number;outputTokens:number;learningRequests:number};
+period:{costUsd:number;scans:number;failed:number;inputTokens:number;outputTokens:number;learningRequests:number;requests:number;errors:number;syncedRequests:number;avgCostPerScanUsd:number|null};
 daily:AdminAiUsageDay[];
-models:{model:string;scans:number;inputTokens:number;outputTokens:number;costUsd:number;inputPerMillion?:number;outputPerMillion?:number}[]};
+models:{model:string;scans:number;requests:number;inputTokens:number;outputTokens:number;costUsd:number;inputPerMillion?:number;outputPerMillion?:number}[]};
 export type AdminForecastSettings={settings:{enabled:boolean;minHistoryDays:number;lookbackMonths:number;scenarioPlans:('free'|'plus'|'pro')[];accessPlans?:('free'|'plus'|'pro')[];revision:number;updatedAt:string};history:{before:Record<string,unknown>;after:Record<string,unknown>;reason:string;createdAt:string}[]};
 /** Database backups run by the admin worker; hours are Vietnam time. */
 export type BackupSettingsValue={enabled:boolean;hour:number;keepLocal:number;offsiteEnabled:boolean;keepOffsite:number};
@@ -1030,6 +1032,10 @@ export class PicketApiClient {
   }
   /** Sets the monthly Gemini budget in USD (null turns the warning off). Needs MFA. */
   saveAiBudget(accessToken:string,body:{budgetUsd:number|null;revision:number;reason:string}):Promise<{budgetUsd:number|null;revision:number;updatedAt:string}> {
+    return this.request('/v1/admin/ai-usage',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});
+  }
+  /** Records Google's monthly spend cap in VND (null clears it). Needs MFA. */
+  saveAiSpendCap(accessToken:string,body:{spendCapVnd:number|null;revision:number;reason:string}):Promise<{spendCapVnd:number|null;revision:number;updatedAt:string}> {
     return this.request('/v1/admin/ai-usage',{method:'POST',headers:this.jsonAuthHeaders(accessToken),body:JSON.stringify(body)});
   }
   /** End-of-month forecast settings for the app; `scenario` says whether the caller's plan has the purchase scenario (false without a token). */

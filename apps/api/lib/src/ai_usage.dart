@@ -59,6 +59,42 @@ AiBudgetCommand parseAiBudgetCommand(Object? input) {
   );
 }
 
+class AiSpendCapCommand {
+  const AiSpendCapCommand(this.capVnd, this.revision, this.reason);
+  final int? capVnd;
+  final int revision;
+  final String reason;
+
+  Map<String, Object?> get rpcArguments => {
+    'p_cap_vnd': capVnd,
+    'p_revision': revision,
+    'p_reason': reason,
+  };
+}
+
+/// `{spendCapVnd: integer|null, revision, reason}`: the monthly spend cap set
+/// on Google's side (AI Studio › Spend), entered by hand because Google has no
+/// API for it. Null clears it.
+AiSpendCapCommand parseAiSpendCapCommand(Object? input) {
+  if (input is! Map ||
+      input.keys.any(
+        (k) => !{'spendCapVnd', 'revision', 'reason'}.contains(k),
+      ) ||
+      input['revision'] is! int ||
+      input['reason'] is! String) {
+    throw const FormatException('Invalid spend cap.');
+  }
+  final raw = input['spendCapVnd'];
+  if (raw != null && (raw is! int || raw <= 0 || raw > 1000000000)) {
+    throw const FormatException('Invalid spend cap.');
+  }
+  final reason = (input['reason'] as String).trim();
+  if (reason.length < 5 || reason.length > 500) {
+    throw const FormatException('Invalid spend cap.');
+  }
+  return AiSpendCapCommand(raw as int?, input['revision'] as int, reason);
+}
+
 int _int(Object? value) => value is num ? value.toInt() : 0;
 
 double _round(double value) => (value * 1000000).roundToDouble() / 1000000;
@@ -94,6 +130,8 @@ Map<String, Object?> buildAiUsageReport(
       'outputTokens': 0,
       'costUsd': 0.0,
       'learningRequests': 0,
+      'requests': 0,
+      'errors': 0,
     };
   }
   final models = <String, Map<String, Object?>>{};
@@ -103,23 +141,60 @@ Map<String, Object?> buildAiUsageReport(
   var output = 0;
   var learning = 0;
   var total = 0.0;
-  for (final row
-      in (raw['ocr'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+  var requests = 0;
+  var errors = 0;
+  var syncedRequests = 0;
+  var scanCost = 0.0;
+  // PicKet's receipt scans, then the rows synced from Google's usage page
+  // (calls Google billed that never went through PicKet production).
+  final rows = [
+    for (final row
+        in (raw['ocr'] as List? ?? const []).cast<Map<String, dynamic>>())
+      (
+        row: row,
+        scans: _int(row['succeeded']),
+        failed: _int(row['failed']),
+        requests: _int(row['succeeded']) + _int(row['failed']),
+      ),
+    for (final row
+        in (raw['external'] as List? ?? const []).cast<Map<String, dynamic>>())
+      (
+        row: row,
+        scans: 0,
+        failed: _int(row['failed']),
+        requests: _int(row['requests']),
+      ),
+  ];
+  for (final entry in rows) {
+    final row = entry.row;
     final day = daily[row['day']];
     final model = (row['model'] as String?) ?? '';
-    final s = _int(row['succeeded']);
-    final f = _int(row['failed']);
+    final s = entry.scans;
+    final f = entry.failed;
+    final r = entry.requests;
     final i = _int(row['inputTokens']);
     final o = _int(row['outputTokens']);
     final c = cost(model, i, o) ?? 0;
     scans += s;
-    failed += f;
+    final picket = row.containsKey('succeeded');
+    if (picket) {
+      failed += f;
+      scanCost += c;
+    } else {
+      syncedRequests += r;
+    }
+    requests += r;
+    errors += f;
     input += i;
     output += o;
     total += c;
     if (day != null) {
       day['scans'] = (day['scans']! as int) + s;
-      day['failed'] = (day['failed']! as int) + f;
+      if (picket) {
+        day['failed'] = (day['failed']! as int) + f;
+      }
+      day['requests'] = (day['requests']! as int) + r;
+      day['errors'] = (day['errors']! as int) + f;
       day['inputTokens'] = (day['inputTokens']! as int) + i;
       day['outputTokens'] = (day['outputTokens']! as int) + o;
       day['costUsd'] = (day['costUsd']! as double) + c;
@@ -130,6 +205,7 @@ Map<String, Object?> buildAiUsageReport(
       return {
         'model': model,
         'scans': 0,
+        'requests': 0,
         'inputTokens': 0,
         'outputTokens': 0,
         'costUsd': 0.0,
@@ -138,6 +214,7 @@ Map<String, Object?> buildAiUsageReport(
       };
     });
     m['scans'] = (m['scans']! as int) + s;
+    m['requests'] = (m['requests']! as int) + r;
     m['inputTokens'] = (m['inputTokens']! as int) + i;
     m['outputTokens'] = (m['outputTokens']! as int) + o;
     m['costUsd'] = (m['costUsd']! as double) + c;
@@ -146,8 +223,12 @@ Map<String, Object?> buildAiUsageReport(
       in (raw['learning'] as List? ?? const []).cast<Map<String, dynamic>>()) {
     final r = _int(row['requests']);
     learning += r;
+    requests += r;
     final day = daily[row['day']];
-    if (day != null) day['learningRequests'] = r;
+    if (day != null) {
+      day['learningRequests'] = r;
+      day['requests'] = (day['requests']! as int) + r;
+    }
   }
   for (final day in daily.values) {
     day['costUsd'] = _round(day['costUsd']! as double);
@@ -160,12 +241,18 @@ Map<String, Object?> buildAiUsageReport(
   var monthScans = 0;
   var monthInput = 0;
   var monthOutput = 0;
-  for (final row
-      in (raw['month'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+  var monthRequests = _int(raw['monthLearning']);
+  for (final row in [
+    ...(raw['month'] as List? ?? const []).cast<Map<String, dynamic>>(),
+    ...(raw['monthExternal'] as List? ?? const []).cast<Map<String, dynamic>>(),
+  ]) {
     final i = _int(row['inputTokens']);
     final o = _int(row['outputTokens']);
     monthCost += cost((row['model'] as String?) ?? '', i, o) ?? 0;
     monthScans += _int(row['succeeded']);
+    monthRequests += row.containsKey('requests')
+        ? _int(row['requests'])
+        : _int(row['succeeded']) + _int(row['failed']);
     monthInput += i;
     monthOutput += o;
   }
@@ -176,6 +263,18 @@ Map<String, Object?> buildAiUsageReport(
   final budget = raw['budgetUsd'] is num
       ? (raw['budgetUsd'] as num).toDouble()
       : null;
+  final cap = raw['spendCapVnd'] is num
+      ? (raw['spendCapVnd'] as num).toInt()
+      : null;
+  // Real month-to-date cost from Cloud Billing (budget notifications), if any.
+  final billing = raw['googleBilling'] is Map
+      ? (raw['googleBilling'] as Map).cast<String, dynamic>()
+      : null;
+  final billed = billing?['costAmount'] is num
+      ? (billing!['costAmount'] as num).toDouble()
+      : null;
+  final comparable =
+      cap != null && billed != null && billing?['currency'] == 'VND';
 
   return {
     'from': raw['from'],
@@ -191,8 +290,21 @@ Map<String, Object?> buildAiUsageReport(
           ? null
           : _round(monthCost / budget * 100),
     },
+    'spendCap': {
+      'capVnd': cap,
+      'google': billing == null
+          ? null
+          : {
+              'intervalStart': billing['intervalStart'],
+              'costAmount': billed,
+              'currency': billing['currency'],
+              'reportedAt': billing['reportedAt'],
+            },
+      'usedPercent': comparable ? _round(billed / cap * 100) : null,
+    },
     'month': {
       'start': raw['monthStart'],
+      'requests': monthRequests,
       'costUsd': _round(monthCost),
       'projectedUsd': _round(projected),
       'scans': monthScans,
@@ -207,7 +319,10 @@ Map<String, Object?> buildAiUsageReport(
       'inputTokens': input,
       'outputTokens': output,
       'learningRequests': learning,
-      'avgCostPerScanUsd': scans == 0 ? null : _round(total / scans),
+      'requests': requests,
+      'errors': errors,
+      'syncedRequests': syncedRequests,
+      'avgCostPerScanUsd': scans == 0 ? null : _round(scanCost / scans),
     },
     'daily': daily.values.toList(),
     'models': models.values.toList()

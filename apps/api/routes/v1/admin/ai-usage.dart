@@ -8,7 +8,8 @@ import 'package:picket_api/src/authenticated_route.dart';
 /// Gemini cost tab. GET `?days=7|30|90` returns the tokens PicKet recorded per
 /// day and model, priced with Google's current list (estimate; Google's own
 /// billing is the source of truth), and the month against the budget. POST
-/// `{budgetUsd, revision, reason}` sets or clears the monthly budget.
+/// `{budgetUsd, revision, reason}` sets or clears the monthly budget;
+/// `{spendCapVnd, revision, reason}` records Google's monthly spend cap.
 /// Permission (ai.keys.manage), MFA for POST, revision check and audit are
 /// enforced by the database functions.
 Future<Response> onRequest(RequestContext context) => handleAuthenticated(
@@ -17,13 +18,14 @@ Future<Response> onRequest(RequestContext context) => handleAuthenticated(
   maxContentLength: 1024,
   action: (gateway, token, request) async {
     if (request.method == HttpMethod.post) {
-      final command = parseAiBudgetCommand(
-        jsonDecode(await readLimitedBody(request, 1024)),
-      );
+      final body = jsonDecode(await readLimitedBody(request, 1024));
+      final cap = body is Map && body.containsKey('spendCapVnd');
       final saved = await gateway.paymentRpc(
         token,
-        'ai_budget_save',
-        command.rpcArguments,
+        cap ? 'ai_spend_cap_save' : 'ai_budget_save',
+        cap
+            ? parseAiSpendCapCommand(body).rpcArguments
+            : parseAiBudgetCommand(body).rpcArguments,
       );
       return Response.json(body: saved, headers: {'cache-control': 'no-store'});
     }

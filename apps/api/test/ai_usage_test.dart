@@ -131,5 +131,135 @@ void main() {
       expect((r['period']! as Map)['costUsd'], 0.0);
       expect((r['budget']! as Map)['usedPercent'], 0.0);
     });
+    test('rows synced from Google add tokens, cost and requests', () {
+      final synced = {
+        ...raw,
+        'spendCapVnd': 150000,
+        'googleBilling': {
+          'intervalStart': '2026-12-01',
+          'costAmount': 3762,
+          'currency': 'VND',
+          'reportedAt': '2026-12-08T10:00:00Z',
+        },
+        'external': [
+          {
+            'day': '2026-12-06',
+            'model': 'gemini-3.5-flash-lite',
+            'requests': 70,
+            'failed': 0,
+            'inputTokens': 1000000,
+            'outputTokens': 0,
+          },
+          {
+            'day': '2026-12-07',
+            'model': '',
+            'requests': 22,
+            'failed': 53,
+            'inputTokens': 0,
+            'outputTokens': 0,
+          },
+        ],
+        'monthExternal': [
+          {
+            'model': 'gemini-3.5-flash-lite',
+            'requests': 70,
+            'failed': 0,
+            'inputTokens': 1000000,
+            'outputTokens': 0,
+          },
+          {
+            'model': '',
+            'requests': 22,
+            'failed': 53,
+            'inputTokens': 0,
+            'outputTokens': 0,
+          },
+        ],
+      };
+      final r = buildAiUsageReport(
+        synced,
+        prices,
+        DateTime.utc(2026, 12, 8, 3),
+        days: 3,
+      );
+      final period = r['period']! as Map;
+      expect(period['costUsd'], 0.4); // 0.3 + 1M × 0.1
+      // 2 + 2 scans, 4 learning, 70 + 22 synced.
+      expect(period['requests'], 100);
+      expect(period['errors'], 54);
+      expect(period['syncedRequests'], 92);
+      expect(period['scans'], 3);
+      expect(period['failed'], 1);
+      expect(period['avgCostPerScanUsd'], 0.1);
+      final day = (r['daily']! as List)[0] as Map;
+      expect(day['requests'], 72);
+      expect(day['costUsd'], 0.4);
+      final model = (r['models']! as List).first as Map;
+      expect(model['requests'], 72);
+      final month = r['month']! as Map;
+      expect(month['costUsd'], 0.4);
+      expect(month['requests'], 4 + 2 + 70 + 22);
+      final cap = r['spendCap']! as Map;
+      expect(cap['capVnd'], 150000);
+      expect((cap['google']! as Map)['costAmount'], 3762);
+      expect(cap['usedPercent'], closeTo(2.508, 1e-9));
+    });
+
+    test('no percentage before Google reports a cost in VND', () {
+      final none = buildAiUsageReport(
+        {...raw, 'spendCapVnd': 150000},
+        prices,
+        DateTime.utc(2026, 12, 8),
+        days: 3,
+      );
+      expect((none['spendCap']! as Map)['google'], isNull);
+      expect((none['spendCap']! as Map)['usedPercent'], isNull);
+      final usd = buildAiUsageReport(
+        {
+          ...raw,
+          'spendCapVnd': 150000,
+          'googleBilling': {'costAmount': 1.5, 'currency': 'USD'},
+        },
+        prices,
+        DateTime.utc(2026, 12, 8),
+        days: 3,
+      );
+      expect((usd['spendCap']! as Map)['usedPercent'], isNull);
+    });
+  });
+
+  group('parseAiSpendCapCommand', () {
+    test('accepts whole VND or null', () {
+      expect(
+        parseAiSpendCapCommand({
+          'spendCapVnd': 150000,
+          'revision': 4,
+          'reason': ' Match AI Studio ',
+        }).rpcArguments,
+        {'p_cap_vnd': 150000, 'p_revision': 4, 'p_reason': 'Match AI Studio'},
+      );
+      expect(
+        parseAiSpendCapCommand({
+          'spendCapVnd': null,
+          'revision': 4,
+          'reason': 'Clear the cap',
+        }).capVnd,
+        isNull,
+      );
+    });
+
+    test('rejects zero, fractions, strings and extra keys', () {
+      for (final body in [
+        {'spendCapVnd': 0, 'revision': 1, 'reason': 'Zero cap'},
+        {'spendCapVnd': -5, 'revision': 1, 'reason': 'Negative'},
+        {'spendCapVnd': 1500.5, 'revision': 1, 'reason': 'Fraction'},
+        {'spendCapVnd': '150000', 'revision': 1, 'reason': 'String'},
+        {'spendCapVnd': 2000000000, 'revision': 1, 'reason': 'Too large'},
+        {'spendCapVnd': 10, 'revision': 1, 'reason': 'no'},
+        {'spendCapVnd': 10, 'revision': 1, 'reason': 'Extra', 'x': 1},
+      ]) {
+        expect(() => parseAiSpendCapCommand(body), throwsFormatException);
+      }
+    });
   });
 }
