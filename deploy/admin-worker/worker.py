@@ -17,6 +17,7 @@ import ssl
 import db_backup
 import landing_publish
 import ai_budget_alerts
+import billing_budget
 import telegram_alerts
 from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip
 
@@ -442,20 +443,29 @@ def telegram_tick():
         print('Gemini budget alert unavailable; it will be retried', flush=True)
 
 
+def billing_tick():
+    """Real Gemini cost from the Cloud Billing budget's Pub/Sub topic; off without a subscription."""
+    try:
+        billing_budget.tick(call_rpc)
+    except Exception:
+        print('Cloud Billing budget feed unavailable; it will be retried', flush=True)
+
+
 class Schedule:
     """Due times for the loops sharing one process: the ingestion cycle (default 300 s),
     PayOS reconciliation (60 s), the cheap landing-job claim (10 s, so an admin upload or
     Phát hành starts within seconds), the database-backup claim (60 s) and Telegram
-    owner alerts (60 s)."""
+    owner alerts (60 s) and the Cloud Billing budget feed (300 s)."""
 
-    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, telegram_seconds=60, now=0.0):
+    def __init__(self, cycle_seconds, payos_seconds, landing_seconds, backup_seconds=60, telegram_seconds=60, now=0.0,
+                 billing_seconds=300):
         self.periods = {'cycle': cycle_seconds, 'payos': payos_seconds, 'landing': landing_seconds, 'backup': backup_seconds,
-                        'telegram': telegram_seconds}
+                        'telegram': telegram_seconds, 'billing': billing_seconds}
         self.due = {name: now for name in self.periods}
 
     def take(self, now):
         """Names due at `now` (in a stable order); their next due time is scheduled."""
-        ready = [name for name in ('payos', 'landing', 'backup', 'telegram', 'cycle') if now >= self.due[name]]
+        ready = [name for name in ('payos', 'landing', 'backup', 'telegram', 'billing', 'cycle') if now >= self.due[name]]
         for name in ready:
             self.due[name] = now + self.periods[name]
         return ready
@@ -481,6 +491,8 @@ if __name__ == '__main__':
                 backup_tick()
             elif task == 'telegram':
                 telegram_tick()
+            elif task == 'billing':
+                billing_tick()
             else:
                 try:
                     cycle()

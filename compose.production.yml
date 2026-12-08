@@ -178,6 +178,9 @@ services:
       # Off while either is empty.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_OWNER_CHAT_ID: ${TELEGRAM_OWNER_CHAT_ID:-}
+      # Real Gemini cost from a Cloud Billing budget's Pub/Sub subscription (projects/<p>/subscriptions/<s>),
+      # read with GOOGLE_APPLICATION_CREDENTIALS (roles/pubsub.subscriber on it only). Off while empty.
+      GCP_BILLING_SUBSCRIPTION: ${GCP_BILLING_SUBSCRIPTION:-}
     volumes:
       - caddy_logs:/logs:ro
       - admin_worker_state:/state
