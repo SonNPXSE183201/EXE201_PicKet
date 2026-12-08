@@ -103,7 +103,7 @@ function BudgetCard({ usage, revision, mfaVerified, query }: { usage: AdminAiUsa
         {error && <p className="av-error" role="alert">{error}</p>}
         {canEdit ? (
           <AdminDialog key={`${revision}-${query.budgetError ?? ""}`} title="Đặt ngân sách tháng" sheet defaultOpen={!!error}
-            trigger={<><AdminIcon name="note" size={14} />{budget.monthlyUsd === null ? "Đặt ngân sách" : "Đổi ngân sách"}</>} triggerClassName="ap-btn is-secondary is-block">
+            trigger={<><span className="ai-action-icon"><AdminIcon name="budget" size={18} /></span><span className="ai-action-text"><b>{budget.monthlyUsd === null ? "Đặt ngân sách" : "Đổi ngân sách"}</b><small>Cảnh báo khi dùng 80% hoặc dự kiến vượt</small></span></>} triggerClassName="ai-action is-primary is-block">
             <form action={saveAiBudgetAction} className="ai-cost-form" autoComplete="off">
               <input type="hidden" name="revision" value={revision} />
               {error && <p role="alert" className="av-error">{error}</p>}

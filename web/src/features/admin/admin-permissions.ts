@@ -1,6 +1,6 @@
 export const adminSections = {
   finance: { title: 'Tài chính', href: '/admin/finance', icon: 'chart' },
-  revenue: { title: 'Sổ doanh thu', href: '/admin/revenue', icon: 'chart' },
+  revenue: { title: 'Sổ doanh thu', href: '/admin/revenue', icon: 'ledger' },
   payments: { title: 'Giao dịch thanh toán', href: '/admin/payments', icon: 'wallet' },
   permissions: { title: 'Phân quyền', href: '/admin/permissions', icon: 'shield' },
   promotions: { title: 'Ưu đãi', href: '/admin/promotions', icon: 'wallet' },
@@ -41,7 +41,7 @@ export const adminSections = {
     href: "/admin/settings",
     icon: "shield",
   },
-  ai: { title: "AI & chi phí Gemini", href: "/admin/ai", icon: "sparkle" },
+  ai: { title: "AI & chi phí Gemini", href: "/admin/ai", icon: "ai-cost" },
   security: { title: "Bảo mật & MFA", href: "/admin/security", icon: "shield" },
   exports: { title: "Xuất báo cáo", href: "/admin/exports", icon: "receipt" },
 } as const;

@@ -21,7 +21,7 @@ export function AiSettingsForm({ settings, models, disabled, action, error }: {
   const options = aiModelOptions(models, settings.model);
   return (
     <AdminDialog title="Chỉnh sửa khoá & model AI" size="wide" sheet defaultOpen={!!error}
-      trigger={<><AdminIcon name="note" size={14} />Chỉnh sửa</>} triggerLabel="Chỉnh sửa khoá và model AI" triggerClassName="ap-btn is-secondary is-sm av-ai-edit">
+      trigger={<><span className="ai-action-icon"><AdminIcon name="key" size={18} /></span><span className="ai-action-text"><b>Chỉnh sửa</b></span></>} triggerLabel="Chỉnh sửa khoá và model AI" triggerClassName="ai-action av-ai-edit">
       {(close) => (
         <form action={action} className="av-ai-form" autoComplete="off">
           <fieldset disabled={disabled}>
