@@ -86,4 +86,65 @@ reset role;
 do $$begin
  begin update public.ai_provider_settings set monthly_budget_usd=0 where provider='gemini'; raise exception 'zero allowed'; exception when check_violation then null; end;
 end$$;
+-- Google sync rows: service role only; the report and the Telegram status add them up.
+insert into public.ai_usage_external(usage_day,model,requests,failed,input_tokens,output_tokens,note) values
+ ('2026-12-07','gemini-3.5-flash-lite',70,0,84343,23448,'Synced from AI Studio usage'),
+ ('2026-12-07','',22,53,0,0,'Synced from AI Studio usage');
+insert into public.ai_usage_external(usage_day,model,requests,input_tokens,output_tokens,note)
+ values((now() at time zone 'Asia/Ho_Chi_Minh')::date,'gemini-status-check',1,10,5,'Synced row for this month');
+set local role service_role;
+do $$declare r jsonb;begin
+ r:=public.telegram_ai_budget_status();
+ if not exists(select 1 from jsonb_array_elements(r->'models') m where m->>'model'='gemini-status-check' and (m->>'inputTokens')::bigint=10) then raise exception 'status without synced tokens %',r;end if;
+end$$;
+reset role;
+set local role authenticated;
+do $$begin
+ begin perform count(*) from public.ai_usage_external; raise exception 'staff read external'; exception when insufficient_privilege then null; end;
+ begin insert into public.ai_usage_external(usage_day,note) values('2026-12-07','Forged row'); raise exception 'staff insert external'; exception when insufficient_privilege then null; end;
+end$$;
+do $$declare r jsonb; e jsonb;begin
+ r:=public.ai_usage_report('2026-12-06','2026-12-07');
+ if jsonb_array_length(r->'external')<>2 then raise exception 'external %',r->'external';end if;
+ e:=r->'external'->1;
+ if e->>'model'<>'gemini-3.5-flash-lite' or (e->>'requests')::int<>70 or (e->>'inputTokens')::bigint<>84343 then raise exception 'external row %',e;end if;
+ if (r->'external'->0->>'failed')::int<>53 then raise exception 'external failures %',r->'external'->0;end if;
+ if r ? 'spendCapVnd' is not true or r ? 'monthExternal' is not true then raise exception 'new keys %',r;end if;
+ if r->'googleBilling'<>'null'::jsonb then raise exception 'no billing yet %',r->'googleBilling';end if;
+end$$;
+do $$declare v jsonb; rev int;begin
+ rev:=(public.ai_provider_settings_get()->'settings'->>'revision')::int;
+ begin perform public.ai_spend_cap_save(0,rev,'Zero cap'); raise exception 'zero cap'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_spend_cap_save(1500.5,rev,'Fraction cap'); raise exception 'fraction cap'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_spend_cap_save(150000,rev+3,'Stale cap'); raise exception 'stale cap'; exception when sqlstate 'PT409' then null; end;
+ v:=public.ai_spend_cap_save(150000,rev,'Match the AI Studio spend cap');
+ if (v->>'spendCapVnd')::numeric<>150000 or (v->>'revision')::int<>rev+1 then raise exception 'cap saved %',v;end if;
+ if (public.ai_usage_report('2026-12-06','2026-12-07')->>'spendCapVnd')::numeric<>150000 then raise exception 'report cap';end if;
+end$$;
+reset role;
+-- Cloud Billing cost: service role only; the larger month-to-date cost wins.
+set local role authenticated;
+do $$begin
+ begin perform public.ai_google_billing_record('2026-12-01',1,'VND',null); raise exception 'staff billing'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+set local role service_role;
+do $$begin
+ perform public.ai_google_billing_record('2026-12-01',3762,'VND',150000);
+ perform public.ai_google_billing_record('2026-12-01',1200,'VND',150000);
+ begin perform public.ai_google_billing_record('2026-12-01',-1,'VND',null); raise exception 'negative billing'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_google_billing_record('2026-12-01',1,'vnd',null); raise exception 'bad currency'; exception when invalid_parameter_value then null; end;
+end$$;
+reset role;
+set local role authenticated;
+do $$declare b jsonb;begin
+ b:=public.ai_usage_report('2026-12-06','2026-12-07')->'googleBilling';
+ if (b->>'costAmount')::numeric<>3762 or b->>'currency'<>'VND' or b->>'intervalStart'<>'2026-12-01' then raise exception 'billing %',b;end if;
+end$$;
+reset role;
+set local role anon;
+do $$begin
+ begin perform public.ai_spend_cap_save(150000,1,'Anon cap'); raise exception 'anon cap'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
 rollback;
