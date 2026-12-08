@@ -1,5 +1,5 @@
 "use server";
-import { parseAiBudgetForm, parseAiSettingsForm } from "./ai-settings-form";
+import { parseAiBudgetForm, parseAiSettingsForm, parseAiSpendCapForm } from "./ai-settings-form";
 import { redirect } from "next/navigation";
 import { parseForecastSettingsForm } from "./forecast-settings-form";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
@@ -267,6 +267,22 @@ export async function saveAiBudgetAction(form: FormData) {
     const field = error instanceof Error && ["budget", "reason", "revision"].includes(error.message) ? error.message : "1";
     const code = status === 409 ? "stale" : status === 403 ? "forbidden" : status === 400 ? "unchanged" : field;
     outcome = `budgetError=${code}`;
+  }
+  revalidatePath("/admin/ai");
+  redirect(`/admin/ai?${outcome}`);
+}
+
+export async function saveAiSpendCapAction(form: FormData) {
+  const { api, accessToken, mfaVerified } = await requireApiSession("admin");
+  if (!mfaVerified) redirect("/admin/ai?capError=forbidden");
+  let outcome = "capSaved=1";
+  try {
+    await api.saveAiSpendCap(accessToken, parseAiSpendCapForm(form));
+  } catch (error) {
+    const status = (error as { status?: unknown })?.status;
+    const field = error instanceof Error && ["cap", "reason", "revision"].includes(error.message) ? error.message : "1";
+    const code = status === 409 ? "stale" : status === 403 ? "forbidden" : status === 400 ? "unchanged" : field;
+    outcome = `capError=${code}`;
   }
   revalidatePath("/admin/ai");
   redirect(`/admin/ai?${outcome}`);

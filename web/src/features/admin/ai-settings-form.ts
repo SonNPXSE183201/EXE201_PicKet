@@ -62,6 +62,27 @@ export function sanitizeBudgetInput(raw: string) {
   return `${whole}${cleaned[separator]}${fraction}`;
 }
 
+/** Keeps whole VND only: digits, with dots or spaces as thousands separators dropped. */
+export function sanitizeVndInput(raw: string) {
+  return raw.replace(/\D/g, "").replace(/^0+/, "").slice(0, 10);
+}
+
+export function parseAiSpendCapForm(form: { get(name: string): unknown }) {
+  const raw = form.get("spendCapVnd");
+  if (typeof raw !== "string") throw new Error("cap");
+  const amount = raw.replace(/[.\s]/g, "");
+  if (amount !== "" && !/^[1-9]\d{0,9}$/.test(amount)) throw new Error("cap");
+  const spendCapVnd = amount === "" ? null : Number(amount);
+  if (spendCapVnd !== null && spendCapVnd > 1_000_000_000) throw new Error("cap");
+  return { spendCapVnd, ...readRevisionAndReason(form) };
+}
+
+const vndFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+
+export function formatVnd(amount: number) {
+  return `${vndFormat.format(amount)} ₫`;
+}
+
 export function parseAiBudgetForm(form: { get(name: string): unknown }) {
   const raw = form.get("budgetUsd");
   if (typeof raw !== "string") throw new Error("budget");
@@ -82,6 +103,8 @@ export function formatAiUsd(amount: number) {
 
 /** One-line summary of a history snapshot; never shows more than the last four characters. */
 export function aiSettingsSummary(value: Record<string, unknown>) {
+  if (value.spendCapVnd === null) return "Xoá giới hạn chi phí Google";
+  if (typeof value.spendCapVnd === "number") return `Giới hạn Google ${formatVnd(value.spendCapVnd)}/tháng`;
   if (value.budgetUsd === null) return "Không đặt ngân sách";
   if (typeof value.budgetUsd === "number") return `Ngân sách ${formatAiUsd(value.budgetUsd)}/tháng`;
   const model = typeof value.model === "string" ? value.model : "—";

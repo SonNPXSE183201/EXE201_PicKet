@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aiSettingsSummary, formatAiUsd, parseAiBudgetForm, sanitizeBudgetInput } from '../src/features/admin/ai-settings-form.ts';
+import { aiSettingsSummary, formatAiUsd, formatVnd, parseAiBudgetForm, parseAiSpendCapForm, sanitizeBudgetInput, sanitizeVndInput } from '../src/features/admin/ai-settings-form.ts';
 import { canViewAdminSection } from '../src/features/admin/admin-permissions.ts';
 
 function budgetForm(overrides) {
@@ -35,6 +35,22 @@ test('budget field strips letters, signs and extra separators while typing', () 
   for (const [typed, kept] of [['-12', '12'], ['1e3', '13'], ['abc', ''], ['12,345', '12,34'], ['1.2.3', '1.23'], ['12.', '12.'], ['1234567', '123456'], ['+5', '5']]) {
     assert.equal(sanitizeBudgetInput(typed), kept);
   }
+});
+
+test('Google spend cap takes whole VND with thousands dots, and empty clears it', () => {
+  const form = (spendCapVnd) => budgetForm({ budgetUsd: undefined, spendCapVnd });
+  for (const [input, expected] of [['150.000', 150000], ['150000', 150000], ['1 000 000', 1000000], ['', null]]) {
+    assert.deepEqual(parseAiSpendCapForm(form(input)), { spendCapVnd: expected, revision: 3, reason: 'Điều chỉnh ngân sách' });
+  }
+  for (const value of [undefined, '0', '-5', '150,5', 'abc', '1e6', '1.000.000.001', '00150']) {
+    assert.throws(() => parseAiSpendCapForm(form(value)), { message: 'cap' });
+  }
+  for (const [typed, kept] of [['-150.000 đ', '150000'], ['abc', ''], ['007', '7']]) {
+    assert.equal(sanitizeVndInput(typed), kept);
+  }
+  assert.equal(formatVnd(150000), '150.000 ₫');
+  assert.equal(aiSettingsSummary({ spendCapVnd: 150000 }), 'Giới hạn Google 150.000 ₫/tháng');
+  assert.equal(aiSettingsSummary({ spendCapVnd: null }), 'Xoá giới hạn chi phí Google');
 });
 
 test('USD estimates retain small amounts with Vietnamese separators', () => {

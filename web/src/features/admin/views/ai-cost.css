@@ -9,6 +9,7 @@
   align-items: start;
 }
 .ai-cost-row > * { min-width: 0; }
+.ai-cost-side { display: grid; gap: 22px; align-content: start; min-width: 0; }
 .ai-cost-models { overflow-x: auto; }
 .ai-cost-models td:not(:first-child), .ai-cost-models th:not(:first-child) { white-space: nowrap; }
 .ai-model-id {

@@ -54,7 +54,7 @@ export function AiSettingsCard(p: { aiSettings: AiSettingsView; query: Query; mf
             {/* Server-side pages (?ailog=), like the verification card. */}
             {typeof a.historyTotal === "number" && (
               <AdminPager base="/admin/ai" query={p.query} page={a.historyPage ?? 0} total={a.historyTotal}
-                pageSize={a.historyPageSize ?? AI_LOG_PAGE_SIZE} pageParam="ailog" clear={["aiSaved", "aiError", "budgetSaved", "budgetError"]} />
+                pageSize={a.historyPageSize ?? AI_LOG_PAGE_SIZE} pageParam="ailog" clear={["aiSaved", "aiError", "budgetSaved", "budgetError", "capSaved", "capError"]} />
             )}
           </>
         )}
