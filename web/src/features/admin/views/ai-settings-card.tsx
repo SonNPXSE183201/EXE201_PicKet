@@ -3,7 +3,7 @@ import { AiSettingsForm } from "../components/ai-settings-form";
 import { saveAiSettingsAction } from "../payment-actions";
 import { Card, Chip, formatDateTime, formatNumber } from "../ui/paper";
 import { AdminPager } from "../ui/admin-pager";
-import { AI_LOG_PAGE_SIZE, type ViewProps } from "./shared";
+import { AI_LOG_PAGE_SIZE, type AiSettingsView, type Query } from "./shared";
 
 const ERRORS: Record<string, string> = {
   stale: "Cấu hình vừa được người khác thay đổi. Tải lại trang rồi lưu lại.",
@@ -17,9 +17,8 @@ const ERRORS: Record<string, string> = {
 };
 
 /* Gemini key and model for the AI workers (Học tài chính). Rotation applies within a minute. */
-export function AiSettingsCard(p: ViewProps) {
+export function AiSettingsCard(p: { aiSettings: AiSettingsView; query: Query; mfaVerified: boolean }) {
   const a = p.aiSettings;
-  if (!a) return null;
   const s = a.settings;
   const current = a.models?.find((m) => m.id === s.model);
   const error = p.query.aiError ? ERRORS[p.query.aiError] ?? "Chưa lưu được. Kiểm tra khoá, lý do và quyền rồi thử lại." : undefined;
@@ -48,14 +47,14 @@ export function AiSettingsCard(p: ViewProps) {
         </dl>
         {!!a.history.length && (
           <>
-            <h3 className="av-log-title">Lịch sử thay đổi khoá và model</h3>
-            <ol className="av-log" aria-label="Lịch sử thay đổi khoá và model AI">
+            <h3 className="av-log-title">Lịch sử thay đổi cấu hình AI</h3>
+            <ol className="av-log" aria-label="Lịch sử thay đổi cấu hình AI">
               {a.history.map((h, i) => <li key={i}><b>{aiSettingsSummary(h.before ?? {})} → {aiSettingsSummary(h.after ?? {})}</b><small>{formatDateTime(h.createdAt)} · {h.reason}</small></li>)}
             </ol>
             {/* Server-side pages (?ailog=), like the verification card. */}
             {typeof a.historyTotal === "number" && (
-              <AdminPager base="/admin/settings" query={p.query} page={a.historyPage ?? 0} total={a.historyTotal}
-                pageSize={a.historyPageSize ?? AI_LOG_PAGE_SIZE} pageParam="ailog" clear={["aiSaved", "aiError"]} />
+              <AdminPager base="/admin/ai" query={p.query} page={a.historyPage ?? 0} total={a.historyTotal}
+                pageSize={a.historyPageSize ?? AI_LOG_PAGE_SIZE} pageParam="ailog" clear={["aiSaved", "aiError", "budgetSaved", "budgetError"]} />
             )}
           </>
         )}

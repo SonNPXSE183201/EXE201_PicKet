@@ -41,6 +41,7 @@ export const adminSections = {
     href: "/admin/settings",
     icon: "shield",
   },
+  ai: { title: "AI & chi phí Gemini", href: "/admin/ai", icon: "sparkle" },
   security: { title: "Bảo mật & MFA", href: "/admin/security", icon: "shield" },
   exports: { title: "Xuất báo cáo", href: "/admin/exports", icon: "receipt" },
 } as const;
@@ -52,7 +53,7 @@ export function canViewAdminSection(
 ) {
   // This page manages only the signed-in user's MFA, not security admin data.
   if (permissions && section === 'security') return permissions.length > 0;
-  const managed: Partial<Record<AdminSection, string>> = { finance: 'revenue.read', permissions: 'permissions.manage', promotions: 'promotions.manage', announcements: 'announcements.manage' };
+  const managed: Partial<Record<AdminSection, string>> = { ai: 'ai.keys.manage', finance: 'revenue.read', permissions: 'permissions.manage', promotions: 'promotions.manage', announcements: 'announcements.manage' };
   if (permissions) {
     // Sign-up verification channels live on the settings page; that permission alone opens it.
     if (section === 'settings' && permissions.includes(SIGNUP_VERIFICATION_PERMISSION)) return true;

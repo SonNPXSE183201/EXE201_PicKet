@@ -62,8 +62,6 @@ export type ViewProps = {
   forecastSettings?: ForecastSettingsView;
   /** Database backup schedule, retention and recent runs, shown with backup.manage. */
   backups?: BackupsView;
-  /** Gemini key (last four characters) and model, shown with ai.keys.manage. */
-  aiSettings?: AiSettingsView;
   /** The settings page shows only the verification card (no settings.read). */
   verificationOnly?: boolean;
   /** First name for greetings, derived from the staff email. */

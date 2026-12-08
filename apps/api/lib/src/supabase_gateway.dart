@@ -610,6 +610,8 @@ class SupabaseGateway {
       'backup_run_request',
       'ai_provider_settings_get',
       'ai_provider_settings_save',
+      'ai_usage_report',
+      'ai_budget_save',
     }.contains(name)) {
       throw const FormatException('Invalid payment operation.');
     }

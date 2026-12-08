@@ -1,5 +1,5 @@
 "use server";
-import { parseAiSettingsForm } from "./ai-settings-form";
+import { parseAiBudgetForm, parseAiSettingsForm } from "./ai-settings-form";
 import { redirect } from "next/navigation";
 import { parseForecastSettingsForm } from "./forecast-settings-form";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
@@ -253,7 +253,23 @@ export async function saveAiSettingsAction(form: FormData) {
     outcome = status === 409 ? "aiError=stale" : status === 422 ? "aiError=rejected" : status === 503 ? "aiError=unavailable" : status === 403 ? "aiError=forbidden" : `aiError=${field}`;
   }
   revalidatePath("/admin", "layout");
-  redirect(`/admin/settings?${outcome}`);
+  redirect(`/admin/ai?${outcome}`);
+}
+
+export async function saveAiBudgetAction(form: FormData) {
+  const { api, accessToken, mfaVerified } = await requireApiSession("admin");
+  if (!mfaVerified) redirect("/admin/ai?budgetError=forbidden");
+  let outcome = "budgetSaved=1";
+  try {
+    await api.saveAiBudget(accessToken, parseAiBudgetForm(form));
+  } catch (error) {
+    const status = (error as { status?: unknown })?.status;
+    const field = error instanceof Error && ["budget", "reason", "revision"].includes(error.message) ? error.message : "1";
+    const code = status === 409 ? "stale" : status === 403 ? "forbidden" : status === 400 ? "unchanged" : field;
+    outcome = `budgetError=${code}`;
+  }
+  revalidatePath("/admin/ai");
+  redirect(`/admin/ai?${outcome}`);
 }
 
 export async function saveForecastSettingsAction(form: FormData) {

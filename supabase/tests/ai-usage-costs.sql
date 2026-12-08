@@ -1,0 +1,71 @@
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+ ('ec000000-0000-4000-8000-000000000001','cost-owner@example.test',now()),
+ ('ec000000-0000-4000-8000-000000000002','cost-member@example.test',now());
+insert into public.staff_members(user_id,role) values('ec000000-0000-4000-8000-000000000001','owner');
+
+-- Two days in Vietnam time: 2026-12-06 17:30 UTC is already 07/12 00:30 in Vietnam.
+insert into public.receipt_ai_scans(user_id,idempotency_key,status,counts_quota,model,input_tokens,output_tokens,created_at) values
+ ('ec000000-0000-4000-8000-000000000002',gen_random_uuid(),'succeeded',true,'gemini-3.5-flash-lite',1000,200,'2026-12-06 03:00+00'),
+ ('ec000000-0000-4000-8000-000000000002',gen_random_uuid(),'succeeded',true,'gemini-3.5-flash-lite',1500,300,'2026-12-06 17:30+00'),
+ ('ec000000-0000-4000-8000-000000000002',gen_random_uuid(),'failed',false,'gemini-3.5-flash-lite',null,null,'2026-12-07 02:00+00'),
+ ('ec000000-0000-4000-8000-000000000002',gen_random_uuid(),'reserved',true,null,null,null,'2026-12-07 03:00+00');
+insert into public.learning_ai_daily_usage(usage_day,requests) values('2026-12-07',4) on conflict(usage_day) do update set requests=4;
+
+-- Only staff with ai.keys.manage read costs or change the budget.
+set local role anon;
+do $$begin
+ begin perform public.ai_usage_report('2026-12-01','2026-12-07'); raise exception 'anon report'; exception when insufficient_privilege then null; end;
+ begin perform public.ai_budget_save(10,1,'Set a budget'); raise exception 'anon budget'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+select set_config('request.jwt.claim.sub','ec000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+set local role authenticated;
+do $$begin
+ begin perform public.ai_usage_report('2026-12-01','2026-12-07'); raise exception 'member report'; exception when insufficient_privilege then null; end;
+ begin perform public.ai_budget_save(10,1,'Set a budget'); raise exception 'member budget'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+
+select set_config('request.jwt.claim.sub','ec000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+set local role authenticated;
+do $$declare r jsonb; d jsonb;begin
+ r:=public.ai_usage_report('2026-12-06','2026-12-07');
+ if r->'budgetUsd'<>'null'::jsonb then raise exception 'no budget by default %',r;end if;
+ -- 06/12: one scan; 07/12: one scan and one failure. Reserved scans are still in flight.
+ if jsonb_array_length(r->'ocr')<>2 then raise exception 'ocr rows %',r->'ocr';end if;
+ d:=r->'ocr'->0;
+ if d->>'day'<>'2026-12-06' or (d->>'succeeded')::int<>1 or (d->>'inputTokens')::int<>1000 or (d->>'outputTokens')::int<>200 then raise exception 'day one %',d;end if;
+ d:=r->'ocr'->1;
+ if d->>'day'<>'2026-12-07' or (d->>'succeeded')::int<>1 or (d->>'failed')::int<>1 or (d->>'inputTokens')::int<>1500 then raise exception 'day two %',d;end if;
+ if r->'learning'->0->>'day'<>'2026-12-07' or (r->'learning'->0->>'requests')::int<>4 then raise exception 'learning %',r->'learning';end if;
+ if r ? 'month' is not true or r ? 'monthLearning' is not true then raise exception 'month keys %',r;end if;
+ -- Windows are bounded.
+ begin perform public.ai_usage_report('2026-12-07','2026-12-06'); raise exception 'reversed window'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_usage_report('2026-01-01','2026-12-07'); raise exception 'long window'; exception when invalid_parameter_value then null; end;
+ -- Saving needs MFA.
+ begin perform public.ai_budget_save(10,1,'Set a budget'); raise exception 'budget without MFA'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+
+select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+set local role authenticated;
+do $$declare v jsonb; rev int;begin
+ rev:=(public.ai_provider_settings_get()->'settings'->>'revision')::int;
+ begin perform public.ai_budget_save(10,rev,'no'); raise exception 'short reason'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_budget_save(-1,rev,'Negative budget'); raise exception 'negative'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_budget_save(10,rev+5,'Stale revision'); raise exception 'stale'; exception when sqlstate 'PT409' then null; end;
+ v:=public.ai_budget_save(12.345,rev,'Set a monthly budget');
+ if (v->>'budgetUsd')::numeric<>12.35 or (v->>'revision')::int<>rev+1 then raise exception 'saved %',v;end if;
+ if (public.ai_usage_report('2026-12-06','2026-12-07')->>'budgetUsd')::numeric<>12.35 then raise exception 'report budget';end if;
+ begin perform public.ai_budget_save(12.35,rev+1,'Same budget again'); raise exception 'no-op'; exception when invalid_parameter_value then null; end;
+ v:=public.ai_budget_save(null,rev+1,'Turn the warning off');
+ if v->'budgetUsd'<>'null'::jsonb then raise exception 'cleared %',v;end if;
+end$$;
+reset role;
+do $$begin
+ if (select count(*) from public.ai_provider_settings_audit where after_value ? 'budgetUsd')<>2 then raise exception 'audit rows';end if;
+end$$;
+rollback;

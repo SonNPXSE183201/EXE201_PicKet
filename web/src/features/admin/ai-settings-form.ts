@@ -40,15 +40,38 @@ export function parseAiSettingsForm(form: { get(name: string): unknown }): AiSet
   if (!AI_MODEL_PATTERN.test(model)) throw new Error("model");
   const key = String(form.get("key") ?? "").trim();
   if (key && !/^[A-Za-z0-9._-]{30,200}$/.test(key)) throw new Error("key");
+  return { model, ...(key ? { key } : {}), ...readRevisionAndReason(form) };
+}
+
+function readRevisionAndReason(form: { get(name: string): unknown }) {
   const revision = Number(form.get("revision"));
-  if (!Number.isInteger(revision) || revision < 1) throw new Error("revision");
-  const reason = String(form.get("reason") ?? "").trim();
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("revision");
+  const rawReason = form.get("reason");
+  const reason = typeof rawReason === "string" ? rawReason.trim() : "";
   if (reason.length < 5 || reason.length > 500) throw new Error("reason");
-  return { model, ...(key ? { key } : {}), revision, reason };
+  return { revision, reason };
+}
+
+export function parseAiBudgetForm(form: { get(name: string): unknown }) {
+  const raw = form.get("budgetUsd");
+  if (typeof raw !== "string") throw new Error("budget");
+  const amount = raw.trim();
+  const budgetUsd = amount === "" ? null : Number(amount);
+  if (budgetUsd !== null && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amount) || budgetUsd > 100000)) throw new Error("budget");
+  return { budgetUsd, ...readRevisionAndReason(form) };
+}
+
+const costFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
+
+export function formatAiUsd(amount: number) {
+  if (amount > 0 && amount < 0.0001) return "< $0,0001";
+  return `$${costFormat.format(amount)}`;
 }
 
 /** One-line summary of a history snapshot; never shows more than the last four characters. */
 export function aiSettingsSummary(value: Record<string, unknown>) {
+  if (value.budgetUsd === null) return "Không đặt ngân sách";
+  if (typeof value.budgetUsd === "number") return `Ngân sách ${formatAiUsd(value.budgetUsd)}/tháng`;
   const model = typeof value.model === "string" ? value.model : "—";
   const hint = typeof value.keyHint === "string" ? `khoá …${value.keyHint}` : "chưa có khoá";
   return `${model} · ${hint}${value.keyRotated === true ? " (đã xoay)" : ""}`;
