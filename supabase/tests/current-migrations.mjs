@@ -40,6 +40,7 @@ const suites = [
   "database-backups",
   "ai-provider-settings",
   "telegram-revenue-alerts",
+  "ai-usage-costs",
 ];
 
 // Keep the legacy contract checks on their original schema, then validate every

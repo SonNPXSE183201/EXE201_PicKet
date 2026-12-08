@@ -163,7 +163,7 @@ Nguồn: `.artifacts/ocr-research-20261207/BAO-CAO-VA-PHUONG-AN-OCR-20261207.md`
 ¹ ML Kit tính trên 33 ảnh có nhãn, gồm cả 3 ảnh không có tổng.
 
 - Với gói Pro dùng hết 100 lượt/tháng trên Gemini 3.5 Flash-Lite, chi phí ước tính khoảng **4.000 đ/người/tháng**.
-- Chọn giữ model mặc định đang cấu hình là `Gemini 3.5 Flash-Lite` (nhận diện đơn giá tốt hơn 3.1); admin có thể đổi model trong trang **Khoá & model AI**.
+- Chọn giữ model mặc định đang cấu hình là `Gemini 3.5 Flash-Lite` (nhận diện đơn giá tốt hơn 3.1); admin có thể đổi model trong thẻ **Khoá & model AI** (mục **AI & chi phí Gemini**, `/admin/ai`, từ 08/12/2026; mục này cũng hiện chi phí ước tính và ngân sách tháng).
 
 ---
 

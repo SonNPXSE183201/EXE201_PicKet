@@ -1,7 +1,7 @@
 # Triển khai Picket trên một VPS
 
 <!-- current-project-status -->
-**Đổi giới hạn CPU 07/12/2026 (~23:30, không deploy image):** `web` từ `cpus: 0.75` lên `cpus: 2.0` kèm `cpu_shares: 512`; `api` thêm `cpu_shares: 2048` để luôn được ưu tiên CPU khi tranh chấp với web. Áp bằng `docker update` trên `picket-web-1` và `picket-api-1` (không khởi động lại) và chép `compose.production.yml` mới vào `/opt/picket`; bản cũ ở `/opt/picket/compose.production.yml.bak-20261207-pre-web-cpu`. Kiểm tra: `compose config` hợp lệ, `/health` của api trả 200, web `/login` trả 200 trong mạng nội bộ. Thay đổi phải được merge vào `main`; nếu chưa, lần CI deploy kế tiếp sẽ đồng bộ lại compose cũ của `main` (web về 0,75 CPU). Số đo: [LOAD_AWS_EC2_20261207.md](../docs/performance/LOAD_AWS_EC2_20261207.md).
+**Đổi giới hạn CPU 07/12/2026 (~23:30, không deploy image):** `web` từ `cpus: 0.75` lên `cpus: 2.0` kèm `cpu_shares: 512`; `api` thêm `cpu_shares: 2048` để luôn được ưu tiên CPU khi tranh chấp với web. Áp bằng `docker update` trên `picket-web-1` và `picket-api-1` (không khởi động lại) và chép `compose.production.yml` mới vào `/opt/picket`; bản cũ ở `/opt/picket/compose.production.yml.bak-20261207-pre-web-cpu`. Kiểm tra: `compose config` hợp lệ, `/health` của api trả 200, web `/login` trả 200 trong mạng nội bộ. Đã merge vào `main` (PR #49, #50); CI deploy `main-202612071651-68ef23ab` lúc ~23:52 giữ đúng giới hạn (kiểm tra 08/12/2026: web `NanoCpus=2000000000`, `CpuShares=512`; api `3000000000`, `2048`; `/health` 200). Số đo: [LOAD_AWS_EC2_20261207.md](../docs/performance/LOAD_AWS_EC2_20261207.md).
 
 **Deploy 07/12/2026 (`ocr-gemini-202612071957-34ba744b`):** triển khai lúc ~20:08 bằng `deploy/release.sh` (`api`, `web`, `admin-worker`; `DEPLOY_OK`) sau khi áp migration `20261207125644_receipt_ai_scans` qua Supabase MCP (production có 96 migration). Hai container orphan `picket-ocr-worker-1` và `picket-ocr-provider-1` được dừng và gỡ bỏ thủ công sau khi compose mới bỏ PaddleOCR. Smoke test: `POST /v1/ocr/receipt` trả `401` khi không có auth, `GET /v1/ocr/jobs` trả `401`, `/health` trả `200`. `learning-worker` vẫn chạy tag `admin-ai-keys-202612071742-7bc07459`. Bản mobile mới (Gemini tự động) chưa phát hành lên Google Play/landing; mới build QA APK `com.picket.mobile.bugqa` `1.6.0 (9000)`.
 
@@ -62,6 +62,12 @@ openssl rand -hex 32
 Điền giá trị thật vào `deploy/.env.production`. Compose truyền
 `SUPABASE_SECRET_KEY` cho Dart API thực hiện PayOS/PIN/quản trị và các worker
 backend cần quyền server. Chỉ backend nhận secret này. Thiết lập khóa và model Gemini trong trang quản trị AI hoặc dùng hai biến dự phòng `GEMINI_API_KEY`, `GEMINI_MODEL` của API.
+Từ 08/12/2026 admin-worker đọc chi phí Gemini thật từ Cloud Billing: đặt
+`GCP_BILLING_SUBSCRIPTION=projects/picket-510311/subscriptions/gemini-billing-budget-worker`.
+Worker dùng service account trong `/run/secrets/play-reporting.json`; tài khoản này
+phải có quyền `roles/pubsub.subscriber` trên subscription đó (đã cấp cho
+`play-console-mcp@picket-510311.iam.gserviceaccount.com` ngày 08/12/2026). Để trống
+thì worker bỏ qua bước này.
 Không commit file `.env.production`. Nếu VPS đã có file thật, giữ cấu hình đang
 chạy và chỉ bổ sung các biến mới; không ghi đè bằng file local chưa điền đầy đủ.
 

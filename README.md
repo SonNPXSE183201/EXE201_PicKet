@@ -7,10 +7,10 @@ Hiện trạng ngày **07/12/2026**:
 | Thành phần | Trạng thái |
 | --- | --- |
 | Mobile | Source và bản phát hành **1.7.0 / versionCode 44** (07/12/2026) |
-| Google Play | Production: 1.7.0 (44) đã gửi duyệt ngày 07/12/2026 (managed publishing; chờ Google duyệt rồi chủ tài khoản bấm "Phát hành thay đổi"), 1.6.0 (43) vẫn đang phát hành; internal 1.7.0 (44); closed testing (`alpha`) 1.6.0 (43); beta trống |
+| Google Play | Production: 1.7.0 (44) đã được duyệt và đang phát hành (trang Play Store công khai hiện 1.7.0, cập nhật 07/12/2026; kiểm tra 08/12/2026), 100%; internal 1.7.0 (44); closed testing (`alpha`) 1.6.0 (43); beta trống |
 | Landing https://picketfinance.com | Cloudflare Worker `picket-landing` + R2; phục vụ APK 1.7.0 (44) ARM64 (07/12/2026) |
-| Web https://app.picketfinance.com và API https://api.picketfinance.com | VPS, release `ocr-gemini-202612071957-34ba744b` (07/12/2026 ~20:08; `api`, `web`, `admin-worker`; `learning-worker` giữ `admin-ai-keys-202612071742-7bc07459`) |
-| Supabase | Project `qyokoyopodjtvfyunyde`, 96 migration trong source và trên production (đã áp tới `20261207125644_receipt_ai_scans` qua Supabase MCP ngày 07/12/2026) |
+| Web https://app.picketfinance.com và API https://api.picketfinance.com | VPS, release `main-202612071651-68ef23ab` (CI deploy từ `main` ngày 07/12/2026 ~23:52; `api`, `web`, `admin-worker`; web tối đa 2 vCPU, api ưu tiên CPU; `learning-worker` giữ `admin-ai-keys-202612071742-7bc07459`) |
+| Supabase | Project `qyokoyopodjtvfyunyde`, 99 migration trong source, production đã áp đủ 99, mới nhất `20261208152905_ai_usage_google_sync` (Supabase MCP, 08/12/2026) |
 | Sao lưu DB | `admin-worker` sao lưu hằng ngày lúc 03:00 (giờ Việt Nam), mã hoá `age`, giữ trên VPS và R2; đã diễn tập khôi phục ngày 07/12/2026 |
 
 Picket dùng một kiến trúc thống nhất: Next.js cho web, Expo/React Native cho

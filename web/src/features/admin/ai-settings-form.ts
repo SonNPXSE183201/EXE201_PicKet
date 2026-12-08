@@ -40,16 +40,83 @@ export function parseAiSettingsForm(form: { get(name: string): unknown }): AiSet
   if (!AI_MODEL_PATTERN.test(model)) throw new Error("model");
   const key = String(form.get("key") ?? "").trim();
   if (key && !/^[A-Za-z0-9._-]{30,200}$/.test(key)) throw new Error("key");
+  return { model, ...(key ? { key } : {}), ...readRevisionAndReason(form) };
+}
+
+function readRevisionAndReason(form: { get(name: string): unknown }) {
   const revision = Number(form.get("revision"));
-  if (!Number.isInteger(revision) || revision < 1) throw new Error("revision");
-  const reason = String(form.get("reason") ?? "").trim();
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("revision");
+  const rawReason = form.get("reason");
+  const reason = typeof rawReason === "string" ? rawReason.trim() : "";
   if (reason.length < 5 || reason.length > 500) throw new Error("reason");
-  return { model, ...(key ? { key } : {}), revision, reason };
+  return { revision, reason };
+}
+
+/** Keeps only digits and one decimal separator (dot or comma) with at most two decimals. */
+export function sanitizeBudgetInput(raw: string) {
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  const separator = cleaned.search(/[.,]/);
+  if (separator < 0) return cleaned.slice(0, 6);
+  const whole = cleaned.slice(0, separator).slice(0, 6);
+  const fraction = cleaned.slice(separator + 1).replace(/[.,]/g, "").slice(0, 2);
+  return `${whole}${cleaned[separator]}${fraction}`;
+}
+
+/** Keeps whole VND only: digits, with dots or spaces as thousands separators dropped. */
+export function sanitizeVndInput(raw: string) {
+  return raw.replace(/\D/g, "").replace(/^0+/, "").slice(0, 10);
+}
+
+export function parseAiSpendCapForm(form: { get(name: string): unknown }) {
+  const raw = form.get("spendCapVnd");
+  if (typeof raw !== "string") throw new Error("cap");
+  const amount = raw.replace(/[.\s]/g, "");
+  if (amount !== "" && !/^[1-9]\d{0,9}$/.test(amount)) throw new Error("cap");
+  const spendCapVnd = amount === "" ? null : Number(amount);
+  if (spendCapVnd !== null && spendCapVnd > 1_000_000_000) throw new Error("cap");
+  return { spendCapVnd, ...readRevisionAndReason(form) };
+}
+
+const vndFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+
+export function formatVnd(amount: number) {
+  return `${vndFormat.format(amount)} ₫`;
+}
+
+export function parseAiBudgetForm(form: { get(name: string): unknown }) {
+  const raw = form.get("budgetUsd");
+  if (typeof raw !== "string") throw new Error("budget");
+  const amount = raw.trim();
+  // Vietnamese keyboards type a comma; zero, negatives and letters are rejected (empty turns it off).
+  if (amount !== "" && !/^\d{1,6}(?:[.,]\d{1,2})?$/.test(amount)) throw new Error("budget");
+  const budgetUsd = amount === "" ? null : Number(amount.replace(",", "."));
+  if (budgetUsd !== null && (budgetUsd <= 0 || budgetUsd > 100000)) throw new Error("budget");
+  return { budgetUsd, ...readRevisionAndReason(form) };
+}
+
+const costFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
+
+export function formatAiUsd(amount: number) {
+  if (amount > 0 && amount < 0.0001) return "< $0,0001";
+  return `$${costFormat.format(amount)}`;
 }
 
 /** One-line summary of a history snapshot; never shows more than the last four characters. */
 export function aiSettingsSummary(value: Record<string, unknown>) {
+  if (value.spendCapVnd === null) return "Xoá giới hạn chi phí Google";
+  if (typeof value.spendCapVnd === "number") return `Giới hạn Google ${formatVnd(value.spendCapVnd)}/tháng`;
+  if (value.budgetUsd === null) return "Không đặt ngân sách";
+  if (typeof value.budgetUsd === "number") return `Ngân sách ${formatAiUsd(value.budgetUsd)}/tháng`;
   const model = typeof value.model === "string" ? value.model : "—";
   const hint = typeof value.keyHint === "string" ? `khoá …${value.keyHint}` : "chưa có khoá";
   return `${model} · ${hint}${value.keyRotated === true ? " (đã xoay)" : ""}`;
+}
+
+const tokenFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+/** Token counts for cards: 950, 4,7k, 1,2 tr. */
+export function formatTokens(count: number) {
+  if (count >= 1_000_000) return `${tokenFormat.format(count / 1_000_000)} tr`;
+  if (count >= 1_000) return `${tokenFormat.format(count / 1_000)}k`;
+  return tokenFormat.format(count);
 }

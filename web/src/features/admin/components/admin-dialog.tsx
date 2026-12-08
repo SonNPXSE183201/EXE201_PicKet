@@ -32,6 +32,10 @@ export function AdminDialog({ title, trigger, children, triggerClassName = "ap-b
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
+    const previousPadding = document.body.style.paddingRight;
+    // Hiding the page scrollbar would widen the layout by its width; pad the body instead.
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    if (scrollbar > 0) document.body.style.paddingRight = `${parseFloat(getComputedStyle(document.body).paddingRight) + scrollbar}px`;
     document.body.style.overflow = "hidden";
     const manageDialogKeys = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
@@ -48,6 +52,7 @@ export function AdminDialog({ title, trigger, children, triggerClassName = "ap-b
     return () => {
       document.removeEventListener("keydown", manageDialogKeys);
       document.body.style.overflow = previousOverflow;
+      document.body.style.paddingRight = previousPadding;
     };
   }, [open, setOpen]);
 

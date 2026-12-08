@@ -41,14 +41,15 @@ export function Chip({ tone = "neutral", children, icon }: { tone?: ChipTone; ch
   return <span className={cx("ap-chip", tone !== "neutral" && `is-${tone}`)}>{icon && <AdminIcon name={icon} size={12} />}{children}</span>;
 }
 
-export function Kpi({ icon, tone = "cream", label, value, note, chip, href, hero = false }: {
-  icon?: string; tone?: Tone; label: ReactNode; value: ReactNode; note?: ReactNode; chip?: ReactNode; href?: string; hero?: boolean;
+export function Kpi({ icon, tone = "cream", label, value, note, chip, href, hero = false, children }: {
+  icon?: string; tone?: Tone; label: ReactNode; value: ReactNode; note?: ReactNode; chip?: ReactNode; href?: string; hero?: boolean; children?: ReactNode;
 }) {
   return (
     <article className="ap-card is-receipt ap-kpi">
       <div className="ap-kpi-head">{icon && <Tile icon={icon} tone={tone} />}<span>{label}</span>{chip}</div>
       <p className={cx("ap-kpi-value", hero && "is-hero")}>{value}</p>
       {note && <p className="ap-kpi-note">{note}</p>}
+      {children}
       {href && <Link className="ap-kpi-link" href={href} aria-label={typeof label === "string" ? `Mở ${label}` : "Mở chi tiết"} />}
     </article>
   );
