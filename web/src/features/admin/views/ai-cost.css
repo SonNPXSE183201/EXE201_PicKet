@@ -1,65 +1,97 @@
-.ai-cost, .ai-cost-kpis, .ai-cost-settings, .ai-cost-form {
+/* AI & chi phí Gemini: same building blocks as Tài chính (am-kpis, fin-toolbar, receipt cards). */
+.ai-kpis .ap-kpi .ap-progress { margin-top: 10px; }
+
+/* Models (wider) next to the budget card on desktop; stacked below 1100 px. */
+.ai-cost-row {
   display: grid;
-  min-width: 0;
-  gap: 16px;
-}
-.ai-cost {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-}
-.ai-cost-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.ai-cost-head h2, .ai-cost-foot p { margin: 0; }
-.ai-cost-head .fin-tabs a {
-  display: grid;
-  place-items: center;
-  min-height: 40px;
-}
-.ai-cost-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ai-cost-settings {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 24px;
   align-items: start;
 }
-.ai-cost-settings .ap-card-head, .ai-cost-settings .ap-pagination { flex-wrap: wrap; }
-.ai-cost-settings .ap-btn, .ai-cost-form .ap-btn { min-height: 40px; }
-.ai-cost-scroll { overflow-x: auto; }
-.ai-cost-plot {
-  height: 150px;
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--ap-line);
-}
-.ai-cost-day { flex: 1; display: flex; align-items: end; justify-content: center; }
-.ai-cost-day span {
-  width: 100%;
-  max-width: 42px;
-  background: var(--ap-mauve);
-  border-radius: 4px 4px 0 0;
-}
-.ai-cost-axis {
-  display: flex;
-  justify-content: space-between;
-  padding-top: 6px;
-}
-.ai-cost-axis, .ai-cost-foot, .ai-cost-form small {
-  color: var(--ap-muted);
-  font-size: 13px;
-}
-.ai-cost-foot a { color: var(--ap-mauve); text-decoration: underline; }
-@media (max-width: 1024px) {
-  .ai-cost-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ai-cost-settings { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 720px) {
-  .ai-cost-plot, .ai-cost-axis { min-width: max(100%, calc(var(--days) * 18px)); }
-}
-@media (max-width: 480px) {
-  .ai-cost-head { align-items: flex-start; flex-direction: column; }
-  .ai-cost-kpis { grid-template-columns: minmax(0, 1fr); }
-}
+.ai-cost-row > * { min-width: 0; }
+.ai-cost-models { overflow-x: auto; }
 .ai-cost-models td:not(:first-child), .ai-cost-models th:not(:first-child) { white-space: nowrap; }
+.ai-model-id {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ai-budget { display: grid; gap: 14px; }
+.ai-budget-value {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.ai-budget-value small {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ap-muted);
+}
+.ai-budget .ap-btn, .ai-cost-form .ap-btn { min-height: 44px; }
+.ai-cost-form { display: grid; gap: 14px; }
+
+@media (max-width: 1100px) {
+  .ai-cost-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 640px) {
+  .fin-toolbar .ap-btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Chart tooltip: date, the day's cost as the headline, then a 2-column stat grid. */
+.rlc-tip.aic-tip {
+  gap: 10px;
+  min-width: 230px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(20, 12, 28, .28);
+}
+.aic-tip > strong {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+}
+.aic-tip-cost {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--ap-line);
+}
+.aic-tip-cost b {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ap-mauve);
+}
+.aic-tip-cost small { font-size: 11px; color: var(--ap-muted); white-space: nowrap; }
+.aic-tip-empty { margin: 0; font-size: 12px; color: var(--ap-muted); }
+.aic-tip-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.aic-tip-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ap-mauve) 8%, transparent);
+}
+.aic-tip-stats > div.is-wide { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+.aic-tip-stats dt {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+  white-space: nowrap;
+}
+.aic-tip-stats dd { margin: 0; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.aic-tip-stats > div.is-bad dd { color: var(--ap-coral, #e5484d); }

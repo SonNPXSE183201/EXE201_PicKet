@@ -1,18 +1,22 @@
 import { ApiError, type AdminAiUsage } from "@picket/api-client";
 import { requireApiSession } from "@/core/auth/require-api-session";
 import { SubmitButton } from "@/core/ui/submit-button";
-import { AI_PRICING_URL, formatAiUsd } from "../ai-settings-form";
+import { AI_PRICING_URL, formatAiUsd, formatTokens } from "../ai-settings-form";
 import { saveAiBudgetAction } from "../payment-actions";
-import { Banner, Button, Card, Field, Kpi, Progress, Table, formatNumber } from "../ui/paper";
+import { AdminIcon } from "../ui/admin-icon";
+import { AdminPager } from "../ui/admin-pager";
+import { Banner, Card, Chip, Field, Kpi, Progress, Table, formatNumber } from "../ui/paper";
 import { AiSettingsCard } from "../views/ai-settings-card";
 import { AI_LOG_PAGE_SIZE, type Query } from "../views/shared";
 import { AdminDialog } from "./admin-dialog";
+import { AiCostChart } from "./ai-cost-chart";
 import { ForbiddenState } from "./admin-module";
 import { SlidingTabs } from "./sliding-tabs";
+import "./modules.css";
 import "../views/ai-cost.css";
 
-const periods = [7, 30, 90].map(days => ({ key: String(days), label: `${days} ngày`, href: `/admin/ai?days=${days}` }));
-const compact = new Intl.NumberFormat("vi-VN", { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 });
+const PERIODS = [7, 30, 90] as const;
+const MODEL_PAGE_SIZE = 5;
 const percent = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const budgetErrors: Record<string, string> = {
   stale: "Cấu hình vừa thay đổi. Kiểm tra ngân sách mới nhất rồi lưu lại.",
@@ -26,81 +30,94 @@ const budgetErrors: Record<string, string> = {
 function BudgetAlert({ budget, month }: AdminAiUsage) {
   if (budget.monthlyUsd === null) return null;
   const used = budget.usedPercent ?? 0;
-  const projectedOver = month.projectedUsd > budget.monthlyUsd;
-  if (used >= 100) return <Banner tone="danger" title="Chi phí đã chạm ngưỡng ngân sách" text={`Đã dùng ${percent.format(used)}% ngân sách tháng.`} />;
-  if (projectedOver) return <Banner title="Dự kiến vượt ngân sách" text={`Ước tính cuối tháng ${formatAiUsd(month.projectedUsd)}, ngân sách ${formatAiUsd(budget.monthlyUsd)}.`} />;
-  if (used >= 80) return <Banner title="Sắp hết ngân sách tháng" text={`Đã dùng ${percent.format(used)}% ngân sách tháng.`} />;
+  if (used >= 100) return <Banner tone="danger" icon="alert" title="Chi phí đã chạm ngưỡng ngân sách" text={`Đã dùng ${percent.format(used)}% ngân sách tháng (${formatAiUsd(month.costUsd)} / ${formatAiUsd(budget.monthlyUsd)}).`} />;
+  if (month.projectedUsd > budget.monthlyUsd) return <Banner icon="alert" title="Dự kiến vượt ngân sách" text={`Ước tính cuối tháng ${formatAiUsd(month.projectedUsd)}, ngân sách ${formatAiUsd(budget.monthlyUsd)}.`} />;
+  if (used >= 80) return <Banner icon="alert" title="Sắp hết ngân sách tháng" text={`Đã dùng ${percent.format(used)}% ngân sách tháng.`} />;
   return null;
 }
 
-function UsageCards({ usage }: { usage: AdminAiUsage }) {
-  const { budget, month, period, days, daily, models } = usage;
-  const peak = Math.max(0, ...daily.map(day => day.costUsd));
-  return <>
-    <BudgetAlert {...usage} />
-    <div className="ai-cost-kpis">
-      <Kpi icon="cash" label="Chi phí tháng này" value={formatAiUsd(month.costUsd)}
-        note={budget.monthlyUsd !== null && `Ngân sách ${formatAiUsd(budget.monthlyUsd)}`}>
-        {budget.monthlyUsd !== null && <Progress value={Math.min(100, budget.usedPercent ?? 0)} max={100} />}
+function Kpis({ usage }: { usage: AdminAiUsage }) {
+  const { budget, month, period, days } = usage;
+  return (
+    <section className="am-kpis ai-kpis" aria-label={`Chi phí Gemini ${days} ngày`}>
+      <Kpi icon="cash" tone="mint" label="Chi phí tháng này" value={formatAiUsd(month.costUsd)}
+        note={budget.monthlyUsd === null ? "Chưa đặt ngân sách" : `${percent.format(budget.usedPercent ?? 0)}% ngân sách ${formatAiUsd(budget.monthlyUsd)}`}>
+        {budget.monthlyUsd !== null && <Progress value={Math.min(100, budget.usedPercent ?? 0)} max={100}
+          color={(budget.usedPercent ?? 0) >= 100 ? "var(--ap-coral, #e5484d)" : undefined} />}
       </Kpi>
-      <Kpi icon="calendar" label="Dự kiến cuối tháng" value={formatAiUsd(month.projectedUsd)} />
-      <Kpi icon="chart" label={`Chi phí ${days} ngày`} value={formatAiUsd(period.costUsd)}
-        note={period.avgCostPerScanUsd === null ? "Chưa có chi phí trung bình mỗi lượt quét" : `Trung bình ${formatAiUsd(period.avgCostPerScanUsd)}/lượt quét`} />
-      <Kpi icon="receipt" label="Lượt quét OCR" value={formatNumber(period.scans)} note={`${formatNumber(period.failed)} thất bại`} />
-      <Kpi icon="bolt" label="Token vào / ra" value={`${compact.format(period.inputTokens)} / ${compact.format(period.outputTokens)}`} />
-      <Kpi icon="sparkle" label="Học tài chính" value={`${formatNumber(period.learningRequests)} lượt`} note="Chưa ghi token, mỗi lượt vài trăm token" />
-    </div>
-    <Card title="Chi phí theo ngày" note={daily.length ? `Cao nhất ${formatAiUsd(peak)}/ngày` : "Chưa có dữ liệu trong kỳ này."}>
-      {daily.length > 0 && <div className="ai-cost-scroll" tabIndex={0} role="region" aria-label="Chi phí từng ngày" style={{ "--days": daily.length } as React.CSSProperties}>
-        <div className="ai-cost-plot">
-          {daily.map(day => {
-            const detail = `${day.day} · ${formatAiUsd(day.costUsd)} · ${formatNumber(day.scans)} lượt quét · ${formatNumber(day.inputTokens)} token vào / ${formatNumber(day.outputTokens)} token ra`;
-            return <div key={day.day} className="ai-cost-day" title={detail} role="img" aria-label={detail}>
-              <span style={{ height: `${peak ? 100 * day.costUsd / peak : 0}%` }} />
-            </div>;
-          })}
-        </div>
-        <div className="ai-cost-axis"><span>{daily[0].day}</span><span>{daily[daily.length - 1].day}</span></div>
-      </div>}
-    </Card>
-    <Card title="Theo model">
-      <div className="ai-cost-models"><Table rows={models} rowKey={row => row.model} caption="Chi phí và số lượt quét theo model Gemini" columns={[
-        { key: "model", label: "Model" },
-        { key: "scans", label: "Lượt quét", align: "right", render: row => formatNumber(row.scans) },
-        { key: "inputTokens", label: "Token vào", align: "right", render: row => formatNumber(row.inputTokens) },
-        { key: "outputTokens", label: "Token ra", align: "right", render: row => formatNumber(row.outputTokens) },
-        { key: "prices", label: "Giá vào / ra mỗi 1M token", align: "right", render: row =>
-          [row.inputPerMillion, row.outputPerMillion].map(price => typeof price === "number" ? formatAiUsd(price) : "—").join(" / ") },
-        { key: "costUsd", label: "Chi phí", align: "right", render: row =>
-          usage.unpricedModels?.includes(row.model) || !usage.pricesAvailable ? "Chưa có giá" : formatAiUsd(row.costUsd) },
-      ]} /></div>
-    </Card>
-  </>;
+      <Kpi icon="calendar" tone="lilac" label="Dự kiến cuối tháng" value={formatAiUsd(month.projectedUsd)} note="Theo tốc độ từ đầu tháng" />
+      <Kpi icon="chart" tone="blue" label={`Chi phí ${days} ngày`} value={formatAiUsd(period.costUsd)}
+        note={period.avgCostPerScanUsd === null ? "Chưa có lượt quét" : `${formatAiUsd(period.avgCostPerScanUsd)} mỗi lượt quét`} />
+      <Kpi icon="receipt" tone="cream" label="Lượt gọi Gemini" value={formatNumber(period.scans)}
+        note={`${formatNumber(period.failed)} lỗi · ${formatNumber(period.learningRequests)} lượt Học tài chính`} />
+      <Kpi icon="bolt" tone="coral" label="Token vào / ra" value={`${formatTokens(period.inputTokens)} / ${formatTokens(period.outputTokens)}`}
+        note={`${days} ngày, chỉ tính OCR hoá đơn`} />
+    </section>
+  );
 }
 
-function BudgetCard({ budget, revision, mfaVerified, query }: {
-  budget: AdminAiUsage["budget"]; revision?: number; mfaVerified: boolean; query: Query;
-}) {
-  const error = query.budgetError && (budgetErrors[query.budgetError] ?? "Chưa lưu được ngân sách. Vui lòng thử lại.");
-  const trigger = "Đặt ngân sách";
-  return <Card title="Ngân sách tháng" actions={mfaVerified && revision !== undefined
-    ? <AdminDialog key={`${revision}-${query.budgetError ?? ""}`} title={trigger} trigger={trigger} sheet defaultOpen={!!error}>
-        <form action={saveAiBudgetAction} className="ai-cost-form">
-          <input type="hidden" name="revision" value={revision} />
-          {error && <p role="alert" className="av-error">{error}</p>}
-          <Field label="Ngân sách (USD)"><input name="budgetUsd" type="number" min="0" max="100000" step="0.01"
-            defaultValue={budget.monthlyUsd ?? ""} aria-describedby="ai-budget-hint" /></Field>
-          <small id="ai-budget-hint">Để trống để tắt cảnh báo ngân sách.</small>
-          <Field label="Lý do thay đổi"><textarea name="reason" minLength={5} maxLength={500} required /></Field>
-          <SubmitButton className="ap-btn">Lưu ngân sách</SubmitButton>
-        </form>
-      </AdminDialog>
-    : <Button disabled variant="secondary">{trigger}</Button>}>
-    <strong>{budget.monthlyUsd === null ? "Chưa đặt" : `${formatAiUsd(budget.monthlyUsd)}/tháng`}</strong>
-    {budget.usedPercent !== null && <p>Đã dùng {percent.format(budget.usedPercent)}% ngân sách.</p>}
-    {query.budgetSaved === "1" && <p className="av-ok" role="status">Đã lưu ngân sách tháng.</p>}
-    {error && <p className="av-error" role="alert">{error}</p>}
-  </Card>;
+function ModelsCard({ usage, query }: { usage: AdminAiUsage; query: Query }) {
+  const total = usage.models.length;
+  const pages = Math.max(1, Math.ceil(total / MODEL_PAGE_SIZE));
+  const page = Math.min(/^\d{1,4}$/.test(query.modelPage ?? "") ? Number(query.modelPage) : 0, pages - 1);
+  const rows = usage.models.slice(page * MODEL_PAGE_SIZE, (page + 1) * MODEL_PAGE_SIZE);
+  const priced = (model: string) => usage.pricesAvailable && !usage.unpricedModels?.includes(model);
+  return (
+    <Card receipt eyebrow="Tổng hợp" title="Theo model" note={`${usage.days} ngày gần nhất`}>
+      {total ? <>
+        <div className="ai-cost-models">
+          <Table rows={rows} rowKey={(row) => row.model} caption="Chi phí và lượt quét theo model Gemini" columns={[
+            { key: "model", label: "Model", render: (row) => <code className="ai-model-id">{row.model}</code> },
+            { key: "scans", label: "Lượt quét", align: "right", render: (row) => formatNumber(row.scans) },
+            { key: "tokens", label: "Token vào / ra", align: "right", render: (row) => `${formatTokens(row.inputTokens)} / ${formatTokens(row.outputTokens)}` },
+            { key: "prices", label: "Giá / 1M token", align: "right", render: (row) =>
+              typeof row.inputPerMillion === "number" && typeof row.outputPerMillion === "number"
+                ? `${formatAiUsd(row.inputPerMillion)} / ${formatAiUsd(row.outputPerMillion)}` : "—" },
+            { key: "costUsd", label: "Chi phí", align: "right", render: (row) => priced(row.model) ? <b>{formatAiUsd(row.costUsd)}</b> : "Chưa có giá" },
+          ]} />
+        </div>
+        <AdminPager base="/admin/ai" query={query} page={page} total={total} pageSize={MODEL_PAGE_SIZE} pageParam="modelPage" clear={["budgetSaved", "budgetError", "aiSaved", "aiError"]} />
+      </> : <p className="ap-card-note">Chưa có lượt quét nào trong {usage.days} ngày gần nhất.</p>}
+    </Card>
+  );
+}
+
+function BudgetCard({ usage, revision, mfaVerified, query }: { usage: AdminAiUsage; revision?: number; mfaVerified: boolean; query: Query }) {
+  const { budget, month } = usage;
+  const error = query.budgetError ? budgetErrors[query.budgetError] ?? "Chưa lưu được ngân sách. Vui lòng thử lại." : undefined;
+  const used = budget.usedPercent ?? 0;
+  const tone = budget.monthlyUsd === null ? "outline" : used >= 100 ? "danger" : used >= 80 || month.projectedUsd > budget.monthlyUsd ? "warning" : "success";
+  const status = budget.monthlyUsd === null ? "Chưa đặt" : used >= 100 ? "Đã vượt" : month.projectedUsd > budget.monthlyUsd ? "Dự kiến vượt" : used >= 80 ? "Sắp hết" : "Trong ngân sách";
+  const canEdit = mfaVerified && revision !== undefined;
+  return (
+    <Card receipt eyebrow="Cảnh báo chi phí" title="Ngân sách tháng" actions={<Chip tone={tone}>{status}</Chip>}>
+      <div className="ai-budget">
+        <p className="ai-budget-value">{budget.monthlyUsd === null ? "—" : formatAiUsd(budget.monthlyUsd)}<small>/ tháng</small></p>
+        {budget.monthlyUsd !== null && <Progress value={Math.min(100, used)} max={100} color={used >= 100 ? "var(--ap-coral, #e5484d)" : undefined} />}
+        <dl className="am-dl">
+          <div><dt>Đã dùng tháng này</dt><dd>{formatAiUsd(month.costUsd)}{budget.monthlyUsd !== null && ` · ${percent.format(used)}%`}</dd></div>
+          <div><dt>Dự kiến cuối tháng</dt><dd>{formatAiUsd(month.projectedUsd)}</dd></div>
+          {budget.monthlyUsd !== null && <div><dt>Còn lại</dt><dd>{formatAiUsd(Math.max(0, budget.monthlyUsd - month.costUsd))}</dd></div>}
+        </dl>
+        {query.budgetSaved === "1" && <p className="av-ok" role="status">Đã lưu ngân sách tháng.</p>}
+        {error && <p className="av-error" role="alert">{error}</p>}
+        {canEdit ? (
+          <AdminDialog key={`${revision}-${query.budgetError ?? ""}`} title="Đặt ngân sách tháng" sheet defaultOpen={!!error}
+            trigger={<><AdminIcon name="note" size={14} />{budget.monthlyUsd === null ? "Đặt ngân sách" : "Đổi ngân sách"}</>} triggerClassName="ap-btn is-secondary is-block">
+            <form action={saveAiBudgetAction} className="ai-cost-form" autoComplete="off">
+              <input type="hidden" name="revision" value={revision} />
+              {error && <p role="alert" className="av-error">{error}</p>}
+              <Field label="Ngân sách (USD / tháng)"><input name="budgetUsd" type="number" min="0" max="100000" step="0.01" inputMode="decimal"
+                defaultValue={budget.monthlyUsd ?? ""} placeholder="Để trống để tắt cảnh báo" /></Field>
+              <Field label="Lý do thay đổi"><input name="reason" minLength={5} maxLength={500} required placeholder="Ví dụ: giới hạn chi phí OCR tháng 12" /></Field>
+              <p className="ap-card-note">Chỉ dùng để cảnh báo trên trang này, không chặn lệnh gọi Gemini. Cảnh báo khi dùng 80% hoặc dự kiến vượt.</p>
+              <SubmitButton className="ap-btn is-block">Lưu ngân sách</SubmitButton>
+            </form>
+          </AdminDialog>
+        ) : <p className="ap-card-note">{mfaVerified ? "Chưa tải được phiên bản cấu hình." : "Xác minh MFA để đặt ngân sách."}</p>}
+      </div>
+    </Card>
+  );
 }
 
 function forbidden(result: PromiseSettledResult<unknown>) {
@@ -118,21 +135,40 @@ export async function AiAdmin({ query }: { query: Query }) {
   if (forbidden(usageResult) && forbidden(settingsResult)) return <ForbiddenState title="AI & chi phí Gemini" />;
   const usage = usageResult.status === "fulfilled" ? usageResult.value : undefined;
   const settings = settingsResult.status === "fulfilled" ? settingsResult.value : undefined;
-  return <div className="ai-cost">
-    <header className="ai-cost-head"><h2>Chi phí sử dụng Gemini</h2>
-      <SlidingTabs tabs={periods} activeKey={String(days)} label="Kỳ thống kê chi phí" />
-    </header>
-    {usage ? <UsageCards usage={usage} /> : <Banner tone="danger" title="Chưa tải được dữ liệu chi phí" text="Tải lại trang để xem chi phí và ngân sách." />}
-    <div className="ai-cost-settings">
-      {usage && <BudgetCard budget={usage.budget} revision={settings?.settings.revision} mfaVerified={mfaVerified} query={query} />}
+  const pricingUrl = usage?.pricingUrl || AI_PRICING_URL;
+
+  return (
+    <>
+      <p className="ap-card-note am-lead">
+        Chi phí Gemini <strong>ước tính</strong> theo USD (ngày giờ Việt Nam) = token PicKet ghi lại × bảng giá Google hiện tại. Hoá đơn thật xem ở
+        {" "}<a className="am-link" href="https://aistudio.google.com/usage" target="_blank" rel="noreferrer">Google AI Studio</a> hoặc
+        {" "}<a className="am-link" href="https://console.cloud.google.com/billing" target="_blank" rel="noreferrer">Cloud Billing</a>.
+      </p>
+
+      <div className="ap-filter fin-toolbar">
+        <SlidingTabs label="Kỳ thống kê chi phí" activeKey={String(days)}
+          tabs={PERIODS.map((d) => ({ key: String(d), label: `${d} ngày`, href: `/admin/ai?days=${d}` }))} />
+        <a className="ap-btn is-secondary" href={pricingUrl} target="_blank" rel="noreferrer"><AdminIcon name="arrow-up-right" size={16} />Bảng giá Google</a>
+      </div>
+
+      {usage ? <>
+        <BudgetAlert {...usage} />
+        <Kpis usage={usage} />
+        {usage.pricesAvailable === false && <Banner icon="alert" title="Tạm thời chưa lấy được bảng giá Google" text="Token vẫn được đếm; chi phí sẽ hiện lại khi lấy được giá." />}
+        {!!usage.unpricedModels?.length && <Banner icon="alert" title={`Model chưa có giá: ${usage.unpricedModels.join(", ")}`} text="Token của các model này không được cộng vào chi phí." />}
+        <Card receipt eyebrow={`Từng ngày · ${days} ngày gần nhất`} title="Biểu đồ chi phí">
+          {usage.daily.some((d) => d.costUsd > 0 || d.scans > 0)
+            ? <AiCostChart daily={usage.daily} />
+            : <p className="ap-card-note">Chưa có lượt gọi Gemini trong khoảng thời gian này.</p>}
+        </Card>
+        <div className="ai-cost-row">
+          <ModelsCard usage={usage} query={query} />
+          <BudgetCard usage={usage} revision={settings?.settings.revision} mfaVerified={mfaVerified} query={query} />
+        </div>
+      </> : <Banner tone="danger" icon="alert" title="Chưa tải được dữ liệu chi phí" text="Tải lại trang để xem chi phí và ngân sách. Cấu hình khoá bên dưới vẫn dùng được." />}
+
       {settings ? <AiSettingsCard aiSettings={settings} query={query} mfaVerified={mfaVerified} />
-        : <Banner tone="danger" title="Chưa tải được cấu hình Gemini" text="Tải lại trang để xem khoá, model và lịch sử thay đổi." />}
-    </div>
-    <footer className="ai-cost-foot">
-      <p>Ước tính = token PicKet ghi lại × <a href={usage?.pricingUrl || AI_PRICING_URL} target="_blank" rel="noreferrer">bảng giá Google hiện tại</a> (USD).
-        {" "}Hoá đơn thật: <a href="https://aistudio.google.com/usage" target="_blank" rel="noreferrer">Google AI Studio</a> / <a href="https://console.cloud.google.com/billing" target="_blank" rel="noreferrer">Cloud Billing</a>.</p>
-      {usage?.pricesAvailable === false && <p>Tạm thời chưa lấy được bảng giá Google.</p>}
-      {!!usage?.unpricedModels?.length && <p>Các model chưa có giá: {usage.unpricedModels.join(", ")}.</p>}
-    </footer>
-  </div>;
+        : <Banner tone="danger" icon="alert" title="Chưa tải được cấu hình Gemini" text="Tải lại trang để xem khoá, model và lịch sử thay đổi." />}
+    </>
+  );
 }

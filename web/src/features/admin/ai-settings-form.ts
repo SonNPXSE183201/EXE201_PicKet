@@ -76,3 +76,12 @@ export function aiSettingsSummary(value: Record<string, unknown>) {
   const hint = typeof value.keyHint === "string" ? `khoá …${value.keyHint}` : "chưa có khoá";
   return `${model} · ${hint}${value.keyRotated === true ? " (đã xoay)" : ""}`;
 }
+
+const tokenFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+/** Token counts for cards: 950, 4,7k, 1,2 tr. */
+export function formatTokens(count: number) {
+  if (count >= 1_000_000) return `${tokenFormat.format(count / 1_000_000)} tr`;
+  if (count >= 1_000) return `${tokenFormat.format(count / 1_000)}k`;
+  return tokenFormat.format(count);
+}
