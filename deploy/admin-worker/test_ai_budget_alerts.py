@@ -93,11 +93,20 @@ class TickTests(unittest.TestCase):
         self.run_tick(status(budget=None, input_tokens=10**9), dt.datetime(2026, 12, 8, tzinfo=UTC))
         self.assertEqual(self.sent, [])
 
+    def test_50_percent_is_a_lighter_heads_up(self):
+        # 5.5 USD of 10: 1M input (0.30) + 2.08M output (5.20).
+        self.run_tick(status(input_tokens=1_000_000, output_tokens=2_080_000), dt.datetime(2026, 12, 10, tzinfo=UTC))
+        self.assertEqual(len(self.sent), 1)
+        self.assertTrue(self.sent[0].startswith('📊'))
+        self.assertIn('55% ngân sách tháng 12/2026', self.sent[0])
+        self.assertEqual(json.loads(self.path.read_text())['sent'], [50])
+
     def test_80_percent_is_sent_once_then_100_percent_once(self):
         now = dt.datetime(2026, 12, 10, 3, tzinfo=UTC)
         # 8.5 USD of a 10 USD budget: 1M input (0.30) + 3.28M output (8.20).
         self.run_tick(status(input_tokens=1_000_000, output_tokens=3_280_000), now)
         self.assertEqual(len(self.sent), 1)
+        self.assertTrue(self.sent[0].startswith('⚠️'))
         self.assertIn('85% ngân sách tháng 12/2026', self.sent[0])
         self.assertIn('$8,5</b> / $10', self.sent[0])
         self.assertIn('Dự kiến cuối tháng: $26,35', self.sent[0])
@@ -114,7 +123,7 @@ class TickTests(unittest.TestCase):
         self.run_tick(status(input_tokens=1_000_000, output_tokens=5_000_000), dt.datetime(2026, 12, 10, tzinfo=UTC))
         self.assertEqual(len(self.sent), 1)
         self.assertIn('vượt ngân sách', self.sent[0])
-        self.assertEqual(json.loads(self.path.read_text())['sent'], [80, 100])
+        self.assertEqual(json.loads(self.path.read_text())['sent'], [50, 80, 100])
 
     def test_checks_at_most_every_ten_minutes(self):
         now = dt.datetime(2026, 12, 10, tzinfo=UTC)

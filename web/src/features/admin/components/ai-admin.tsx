@@ -104,13 +104,13 @@ function BudgetCard({ usage, revision, mfaVerified, query }: { usage: AdminAiUsa
         {error && <p className="av-error" role="alert">{error}</p>}
         {canEdit ? (
           <AdminDialog key={`${revision}-${query.budgetError ?? ""}`} title="Đặt ngân sách tháng" sheet defaultOpen={!!error}
-            trigger={<><span className="ai-action-icon"><AdminIcon name="budget" size={18} /></span><span className="ai-action-text"><b>{budget.monthlyUsd === null ? "Đặt ngân sách" : "Đổi ngân sách"}</b><small>Cảnh báo khi dùng 80% hoặc dự kiến vượt</small></span></>} triggerClassName="ai-action is-primary is-block">
+            trigger={<><span className="ai-action-icon"><AdminIcon name="budget" size={18} /></span><span className="ai-action-text"><b>{budget.monthlyUsd === null ? "Đặt ngân sách" : "Đổi ngân sách"}</b><small>Báo Telegram ở 50%, 80%, 100%</small></span></>} triggerClassName="ai-action is-primary is-block">
             <form action={saveAiBudgetAction} className="ai-cost-form" autoComplete="off">
               <input type="hidden" name="revision" value={revision} />
               {error && <p role="alert" className="av-error">{error}</p>}
               <Field label="Ngân sách (USD / tháng)"><BudgetInput defaultValue={budget.monthlyUsd} /></Field>
               <Field label="Lý do thay đổi"><input name="reason" minLength={5} maxLength={500} required placeholder="Ví dụ: giới hạn chi phí OCR tháng 12" /></Field>
-              <p className="ap-card-note" id="ai-budget-hint">Chỉ để cảnh báo, không chặn lệnh gọi Gemini. Trang này cảnh báo khi dùng 80% hoặc dự kiến vượt; bot Telegram của chủ dự án nhắn khi chạm 80% và 100% (mỗi mức một lần trong tháng).</p>
+              <p className="ap-card-note" id="ai-budget-hint">Chỉ để cảnh báo, không chặn lệnh gọi Gemini. Trang này cảnh báo khi dùng 80% hoặc dự kiến vượt; bot Telegram của chủ dự án nhắn khi chạm 50%, 80% và 100% (mỗi mức một lần trong tháng).</p>
               <SubmitButton className="ap-btn is-block">Lưu ngân sách</SubmitButton>
             </form>
           </AdminDialog>

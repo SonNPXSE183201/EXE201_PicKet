@@ -17,7 +17,7 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Domain web | https://app.picketfinance.com |
 | Domain Dart API | https://api.picketfinance.com |
 | Supabase | Project `qyokoyopodjtvfyunyde`; 98 migration trong source; production đã áp 97 qua Supabase MCP (mới nhất `20261208135508_ai_usage_costs` cho mục admin **AI & chi phí Gemini**, 08/12/2026). `20261208160000_ai_budget_telegram` (ngân sách phải lớn hơn 0, RPC báo ngân sách Gemini cho bot Telegram) chưa áp. API/web/worker của các mục này cần deploy qua `main`. |
-| Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; từ 08/12/2026 (chờ deploy) thêm tin khi chi phí Gemini ước tính của tháng chạm 80% và 100% ngân sách đặt trong admin; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
+| Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; từ 08/12/2026 (chờ deploy) thêm tin khi chi phí Gemini ước tính của tháng chạm 50%, 80% và 100% ngân sách đặt trong admin; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
 | Sao lưu DB | `admin-worker` chạy `pg_dump` hằng ngày 03:00 giờ Việt Nam, mã hoá `age`, giữ 7 bản trên VPS và 30 bản trên R2 `picket-db-backups`. Bản đầu 07/12/2026 (127 bảng) đã giải mã và khôi phục thử vào Postgres trống; số dòng khớp production. |
 
 Thiết kế duy nhất: [PICKET-DESIGN.md](../PICKET-DESIGN.md). Danh sách việc còn mở: [BACKLOG](BACKLOG.md). [Readback Google Play, landing, APKPure artifact và web](migration/STORE_RELEASE_READBACK_20261101.md). Không dùng số liệu phiên bản trong báo cáo cũ làm hiện trạng. Bản máy ảo không thay thế nghiệm thu điện thoại ARM64 hoặc Play Billing.

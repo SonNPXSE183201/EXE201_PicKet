@@ -1,6 +1,6 @@
 -- Gemini budget alerts on Telegram (08/12/2026). admin-worker reads the current Vietnam month's
 -- recorded tokens per model and the monthly budget, prices them with Google's price list and
--- messages the owner at 80% and 100% of the budget. Service role only; no user data leaves.
+-- messages the owner at 50%, 80% and 100% of the budget. Service role only; no user data leaves.
 -- A budget must now be positive: 0 used to be accepted and meant nothing useful.
 
 update public.ai_provider_settings set monthly_budget_usd = null where monthly_budget_usd <= 0;

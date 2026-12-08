@@ -1,5 +1,5 @@
 """Telegram alert for the owner when the estimated Gemini cost of the current Vietnam month
-reaches 80% and then 100% of the monthly budget set in the admin portal (AI & chi phí Gemini).
+reaches 50%, 80% and then 100% of the monthly budget set in the admin portal (AI & chi phí Gemini).
 
 The cost is the same estimate as the admin tab: tokens PicKet recorded (service-role RPC
 telegram_ai_budget_status) times Google's current paid price list. The price parser mirrors
@@ -21,7 +21,7 @@ VIETNAM = dt.timezone(dt.timedelta(hours=7))
 PRICING_URL = 'https://ai.google.dev/gemini-api/docs/pricing'
 CHECK_SECONDS = 600
 PRICE_CACHE_SECONDS = 6 * 3600
-THRESHOLDS = (80, 100)
+THRESHOLDS = (50, 80, 100)
 
 _PRICED_MODEL = re.compile(r'\*\[`(gemini-[a-z0-9.-]+)`\]\(/docs/models/')
 _USD = re.compile(r'\$([0-9]+(?:\.[0-9]+)?)')
@@ -114,8 +114,11 @@ def usd(amount):
 def format_alert(level, cost, budget, projected, scans, month_start, unpriced):
     month = dt.date.fromisoformat(month_start)
     percent = cost / budget * 100
-    title = (f"🚨 <b>Chi phí Gemini đã vượt ngân sách tháng {month.month}/{month.year}</b>" if level >= 100
-             else f"⚠️ <b>Chi phí Gemini đã dùng {percent:.0f}% ngân sách tháng {month.month}/{month.year}</b>")
+    period = f"tháng {month.month}/{month.year}"
+    if level >= 100:
+        title = f"🚨 <b>Chi phí Gemini đã vượt ngân sách {period}</b>"
+    else:
+        title = f"{'⚠️' if level >= 80 else '📊'} <b>Chi phí Gemini đã dùng {percent:.0f}% ngân sách {period}</b>"
     lines = [title,
              f"Đã dùng: <b>{usd(cost)}</b> / {usd(budget)} ({percent:.0f}%)",
              f"Dự kiến cuối tháng: {usd(projected)}",

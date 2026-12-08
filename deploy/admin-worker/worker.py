@@ -430,7 +430,7 @@ def backup_tick():
 
 
 def telegram_tick():
-    """Owner alerts for new revenue rows, the 08:00 daily report and the Gemini budget (80% / 100%);
+    """Owner alerts for new revenue rows, the 08:00 daily report and the Gemini budget (50% / 80% / 100%);
     off without a bot token."""
     try:
         telegram_alerts.tick(call_rpc, STATE.with_name('telegram.json'))
