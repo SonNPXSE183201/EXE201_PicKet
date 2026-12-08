@@ -219,6 +219,7 @@ bằng trình duyệt đã đăng nhập.
 | 12 | `git archive -o` không tạo file ở thư mục hiện tại | `git -C <repo>` đổi thư mục làm việc nên `-o` tương đối ghi vào repo | Dùng đường dẫn tuyệt đối cho `-o`, hoặc `cd` vào repo |
 | 13 | `source archive not found: src.tar.gz` ngay khi chạy `release.sh` | Tham số archive là đường dẫn tương đối, script không chạy trong `/tmp` | Truyền đường dẫn tuyệt đối `/tmp/src-…tar.gz` |
 | 14 | Thẻ admin mới không hiện, API log `400` với `durationMs: 0` | `SupabaseGateway.paymentRpc` chỉ chuyển các hàm trong allowlist; route mới quên thêm tên hàm | Thêm tên RPC vào allowlist trong `apps/api/lib/src/supabase_gateway.dart` và test gateway thật, không chỉ gateway giả |
+| 15 | Workflow **Deploy production** fail ở bước `Upload source and deploy` sau khi build xong 3 image, production giữ nguyên bản cũ (08/12/2026, `main-202612081616-18ae1e53`) | `/opt/picket/deploy/admin-worker` thuộc `root` do lần deploy tay 07/12 chạy bằng `sudo`; workflow chạy bằng `ubuntu` nên rsync code worker mới bị `Permission denied` | `sudo chown -R ubuntu:ubuntu /opt/picket/deploy/admin-worker` rồi chạy lại workflow; deploy tay không chạy `release.sh` bằng `sudo` |
 
 Hàm `set_var` (chạy trong phiên `sudo -s` trên VPS; ký tự nhập không hiện, giá trị
 không vào lịch sử shell):
