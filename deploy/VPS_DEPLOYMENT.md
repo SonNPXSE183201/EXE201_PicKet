@@ -62,6 +62,12 @@ openssl rand -hex 32
 Điền giá trị thật vào `deploy/.env.production`. Compose truyền
 `SUPABASE_SECRET_KEY` cho Dart API thực hiện PayOS/PIN/quản trị và các worker
 backend cần quyền server. Chỉ backend nhận secret này. Thiết lập khóa và model Gemini trong trang quản trị AI hoặc dùng hai biến dự phòng `GEMINI_API_KEY`, `GEMINI_MODEL` của API.
+Từ 08/12/2026 admin-worker đọc chi phí Gemini thật từ Cloud Billing: đặt
+`GCP_BILLING_SUBSCRIPTION=projects/picket-510311/subscriptions/gemini-billing-budget-worker`.
+Worker dùng service account trong `/run/secrets/play-reporting.json`; tài khoản này
+phải có quyền `roles/pubsub.subscriber` trên subscription đó (đã cấp cho
+`play-console-mcp@picket-510311.iam.gserviceaccount.com` ngày 08/12/2026). Để trống
+thì worker bỏ qua bước này.
 Không commit file `.env.production`. Nếu VPS đã có file thật, giữ cấu hình đang
 chạy và chỉ bổ sung các biến mới; không ghi đè bằng file local chưa điền đầy đủ.
 
