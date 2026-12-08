@@ -71,7 +71,7 @@ do $$begin
  if (select count(*) from public.ai_provider_settings_audit where after_value ? 'budgetUsd')<>2 then raise exception 'audit rows';end if;
 end$$;
 
--- Telegram budget status: service role only, this month's tokens per model.
+-- Telegram budget status: service role only; VND cap and Google's cost for this Pacific month.
 set local role authenticated;
 do $$begin
  begin perform public.telegram_ai_budget_status(); raise exception 'staff status'; exception when insufficient_privilege then null; end;
@@ -80,7 +80,8 @@ reset role;
 set local role service_role;
 do $$declare r jsonb;begin
  r:=public.telegram_ai_budget_status();
- if r ? 'budgetUsd' is not true or r ? 'monthStart' is not true or jsonb_typeof(r->'models')<>'array' then raise exception 'status %',r;end if;
+ if r->>'monthStart'<>date_trunc('month', now() at time zone 'America/Los_Angeles')::date::text
+   or r ? 'capVnd' is not true or r->'billing'<>'null'::jsonb then raise exception 'status %',r;end if;
 end$$;
 reset role;
 do $$begin
@@ -92,12 +93,6 @@ insert into public.ai_usage_external(usage_day,model,requests,failed,input_token
  ('2026-12-07','',22,53,0,0,'Synced from AI Studio usage');
 insert into public.ai_usage_external(usage_day,model,requests,input_tokens,output_tokens,note)
  values((now() at time zone 'Asia/Ho_Chi_Minh')::date,'gemini-status-check',1,10,5,'Synced row for this month');
-set local role service_role;
-do $$declare r jsonb;begin
- r:=public.telegram_ai_budget_status();
- if not exists(select 1 from jsonb_array_elements(r->'models') m where m->>'model'='gemini-status-check' and (m->>'inputTokens')::bigint=10) then raise exception 'status without synced tokens %',r;end if;
-end$$;
-reset role;
 set local role authenticated;
 do $$begin
  begin perform count(*) from public.ai_usage_external; raise exception 'staff read external'; exception when insufficient_privilege then null; end;
@@ -140,6 +135,18 @@ set local role authenticated;
 do $$declare b jsonb;begin
  b:=public.ai_usage_report('2026-12-06','2026-12-07')->'googleBilling';
  if (b->>'costAmount')::numeric<>3762 or b->>'currency'<>'VND' or b->>'intervalStart'<>'2026-12-01' then raise exception 'billing %',b;end if;
+end$$;
+reset role;
+delete from public.ai_google_billing where interval_start = date_trunc('month', now() at time zone 'America/Los_Angeles')::date;
+set local role service_role;
+do $$declare r jsonb; m date := date_trunc('month', now() at time zone 'America/Los_Angeles')::date;begin
+ perform public.ai_google_billing_record((m - interval '1 month')::date,9999,'VND',150000);
+ r:=public.telegram_ai_budget_status();
+ if r->'billing'<>'null'::jsonb then raise exception 'last month counted %',r;end if;
+ perform public.ai_google_billing_record(m,76000,'VND',150000);
+ r:=public.telegram_ai_budget_status();
+ if (r->>'capVnd')::numeric<>150000 or (r->'billing'->>'costAmount')::numeric<>76000
+   or r->'billing'->>'currency'<>'VND' then raise exception 'status with billing %',r;end if;
 end$$;
 reset role;
 set local role anon;
