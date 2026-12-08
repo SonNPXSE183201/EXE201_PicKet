@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aiSettingsSummary, formatAiUsd, parseAiBudgetForm } from '../src/features/admin/ai-settings-form.ts';
+import { aiSettingsSummary, formatAiUsd, parseAiBudgetForm, sanitizeBudgetInput } from '../src/features/admin/ai-settings-form.ts';
 import { canViewAdminSection } from '../src/features/admin/admin-permissions.ts';
 
 function budgetForm(overrides) {
@@ -11,8 +11,8 @@ function budgetForm(overrides) {
   return form;
 }
 
-test('budget accepts cents and boundary values, and an empty amount clears it', () => {
-  for (const [input, expected] of [['12.35', 12.35], ['0', 0], ['100000', 100000], ['', null]]) {
+test('budget accepts cents, a decimal comma and the upper bound, and an empty amount clears it', () => {
+  for (const [input, expected] of [['12.35', 12.35], ['12,5', 12.5], ['0.01', 0.01], ['100000', 100000], ['', null]]) {
     assert.deepEqual(parseAiBudgetForm(budgetForm({ budgetUsd: input })), {
       budgetUsd: expected, revision: 3, reason: 'Điều chỉnh ngân sách',
     });
@@ -21,13 +21,19 @@ test('budget accepts cents and boundary values, and an empty amount clears it', 
 
 test('budget rejects missing or invalid fields before saving', () => {
   for (const [field, values, code] of [
-    ['budgetUsd', [undefined, '-1', '100000.01', '0.001', 'Infinity', 'abc', '0x10'], 'budget'],
+    ['budgetUsd', [undefined, '-1', '-0', '0', '0.00', '0,0', '100000.01', '0.001', '12,345', '1e3', 'Infinity', 'abc', '10abc', '0x10', '1.2.3'], 'budget'],
     ['reason', [undefined, '    ', 'abcd', 'a'.repeat(501)], 'reason'],
     ['revision', [undefined, '0', '1.5', '-1', 'Infinity'], 'revision'],
   ]) {
     for (const value of values) {
       assert.throws(() => parseAiBudgetForm(budgetForm({ [field]: value })), { message: code });
     }
+  }
+});
+
+test('budget field strips letters, signs and extra separators while typing', () => {
+  for (const [typed, kept] of [['-12', '12'], ['1e3', '13'], ['abc', ''], ['12,345', '12,34'], ['1.2.3', '1.23'], ['12.', '12.'], ['1234567', '123456'], ['+5', '5']]) {
+    assert.equal(sanitizeBudgetInput(typed), kept);
   }
 });
 

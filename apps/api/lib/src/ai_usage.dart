@@ -44,7 +44,8 @@ AiBudgetCommand parseAiBudgetCommand(Object? input) {
     throw const FormatException('Invalid AI budget.');
   }
   final raw = input['budgetUsd'];
-  if (raw != null && (raw is! num || raw < 0 || raw > 100000 || raw.isNaN)) {
+  if (raw != null &&
+      (raw is! num || raw.isNaN || (raw * 100).round() <= 0 || raw > 100000)) {
     throw const FormatException('Invalid AI budget.');
   }
   final reason = (input['reason'] as String).trim();

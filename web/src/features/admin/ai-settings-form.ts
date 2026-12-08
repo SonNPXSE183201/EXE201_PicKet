@@ -52,12 +52,24 @@ function readRevisionAndReason(form: { get(name: string): unknown }) {
   return { revision, reason };
 }
 
+/** Keeps only digits and one decimal separator (dot or comma) with at most two decimals. */
+export function sanitizeBudgetInput(raw: string) {
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  const separator = cleaned.search(/[.,]/);
+  if (separator < 0) return cleaned.slice(0, 6);
+  const whole = cleaned.slice(0, separator).slice(0, 6);
+  const fraction = cleaned.slice(separator + 1).replace(/[.,]/g, "").slice(0, 2);
+  return `${whole}${cleaned[separator]}${fraction}`;
+}
+
 export function parseAiBudgetForm(form: { get(name: string): unknown }) {
   const raw = form.get("budgetUsd");
   if (typeof raw !== "string") throw new Error("budget");
   const amount = raw.trim();
-  const budgetUsd = amount === "" ? null : Number(amount);
-  if (budgetUsd !== null && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amount) || budgetUsd > 100000)) throw new Error("budget");
+  // Vietnamese keyboards type a comma; zero, negatives and letters are rejected (empty turns it off).
+  if (amount !== "" && !/^\d{1,6}(?:[.,]\d{1,2})?$/.test(amount)) throw new Error("budget");
+  const budgetUsd = amount === "" ? null : Number(amount.replace(",", "."));
+  if (budgetUsd !== null && (budgetUsd <= 0 || budgetUsd > 100000)) throw new Error("budget");
   return { budgetUsd, ...readRevisionAndReason(form) };
 }
 

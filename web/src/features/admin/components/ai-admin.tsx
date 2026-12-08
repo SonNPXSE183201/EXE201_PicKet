@@ -10,6 +10,7 @@ import { AiSettingsCard } from "../views/ai-settings-card";
 import { AI_LOG_PAGE_SIZE, type Query } from "../views/shared";
 import { AdminDialog } from "./admin-dialog";
 import { AiCostChart } from "./ai-cost-chart";
+import { BudgetInput } from "./budget-input";
 import { ForbiddenState } from "./admin-module";
 import { SlidingTabs } from "./sliding-tabs";
 import "./modules.css";
@@ -22,7 +23,7 @@ const budgetErrors: Record<string, string> = {
   stale: "Cấu hình vừa thay đổi. Kiểm tra ngân sách mới nhất rồi lưu lại.",
   forbidden: "Cần quyền quản lý AI và phiên đã xác thực MFA để đặt ngân sách.",
   unchanged: "Ngân sách vừa nhập giống mức hiện tại.",
-  budget: "Nhập ngân sách từ 0 đến 100.000 USD với tối đa hai chữ số thập phân.",
+  budget: "Ngân sách phải là số lớn hơn 0 và tối đa 100.000 USD, nhiều nhất hai chữ số thập phân.",
   reason: "Lý do cần 5–500 ký tự.",
   revision: "Phiên bản cấu hình không hợp lệ. Tải lại trang rồi thử lại.",
 };
@@ -107,10 +108,9 @@ function BudgetCard({ usage, revision, mfaVerified, query }: { usage: AdminAiUsa
             <form action={saveAiBudgetAction} className="ai-cost-form" autoComplete="off">
               <input type="hidden" name="revision" value={revision} />
               {error && <p role="alert" className="av-error">{error}</p>}
-              <Field label="Ngân sách (USD / tháng)"><input name="budgetUsd" type="number" min="0" max="100000" step="0.01" inputMode="decimal"
-                defaultValue={budget.monthlyUsd ?? ""} placeholder="Để trống để tắt cảnh báo" /></Field>
+              <Field label="Ngân sách (USD / tháng)"><BudgetInput defaultValue={budget.monthlyUsd} /></Field>
               <Field label="Lý do thay đổi"><input name="reason" minLength={5} maxLength={500} required placeholder="Ví dụ: giới hạn chi phí OCR tháng 12" /></Field>
-              <p className="ap-card-note">Chỉ dùng để cảnh báo trên trang này, không chặn lệnh gọi Gemini. Cảnh báo khi dùng 80% hoặc dự kiến vượt.</p>
+              <p className="ap-card-note" id="ai-budget-hint">Chỉ để cảnh báo, không chặn lệnh gọi Gemini. Trang này cảnh báo khi dùng 80% hoặc dự kiến vượt; bot Telegram của chủ dự án nhắn khi chạm 80% và 100% (mỗi mức một lần trong tháng).</p>
               <SubmitButton className="ap-btn is-block">Lưu ngân sách</SubmitButton>
             </form>
           </AdminDialog>

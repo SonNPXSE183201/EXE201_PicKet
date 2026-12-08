@@ -40,6 +40,9 @@ void main() {
     test('rejects bad input', () {
       for (final input in [
         {'budgetUsd': -1, 'revision': 1, 'reason': 'Negative'},
+        {'budgetUsd': 0, 'revision': 1, 'reason': 'Zero budget'},
+        {'budgetUsd': 0.004, 'revision': 1, 'reason': 'Rounds to zero'},
+        {'budgetUsd': double.nan, 'revision': 1, 'reason': 'Not a number'},
         {'budgetUsd': 200000, 'revision': 1, 'reason': 'Too large'},
         {'budgetUsd': '5', 'revision': 1, 'reason': 'String budget'},
         {'budgetUsd': 5, 'revision': 1, 'reason': 'no'},
