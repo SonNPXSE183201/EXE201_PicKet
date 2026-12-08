@@ -16,6 +16,7 @@ import socket
 import ssl
 import db_backup
 import landing_publish
+import ai_budget_alerts
 import telegram_alerts
 from metrics import apk_log_metric, parse_play_installs, parse_sales_orders, parse_sales_zip
 
@@ -429,11 +430,16 @@ def backup_tick():
 
 
 def telegram_tick():
-    """Owner alerts for new revenue rows and the 08:00 daily report; off without a bot token."""
+    """Owner alerts for new revenue rows, the 08:00 daily report and the Gemini budget (80% / 100%);
+    off without a bot token."""
     try:
         telegram_alerts.tick(call_rpc, STATE.with_name('telegram.json'))
     except Exception:
         print('Telegram alerts unavailable; undelivered rows will be retried', flush=True)
+    try:
+        ai_budget_alerts.tick(call_rpc, STATE.with_name('ai-budget.json'))
+    except Exception:
+        print('Gemini budget alert unavailable; it will be retried', flush=True)
 
 
 class Schedule:

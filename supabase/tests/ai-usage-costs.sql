@@ -56,6 +56,8 @@ do $$declare v jsonb; rev int;begin
  rev:=(public.ai_provider_settings_get()->'settings'->>'revision')::int;
  begin perform public.ai_budget_save(10,rev,'no'); raise exception 'short reason'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_budget_save(-1,rev,'Negative budget'); raise exception 'negative'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_budget_save(0,rev,'Zero budget'); raise exception 'zero'; exception when invalid_parameter_value then null; end;
+ begin perform public.ai_budget_save(0.004,rev,'Rounds to zero'); raise exception 'rounds to zero'; exception when invalid_parameter_value then null; end;
  begin perform public.ai_budget_save(10,rev+5,'Stale revision'); raise exception 'stale'; exception when sqlstate 'PT409' then null; end;
  v:=public.ai_budget_save(12.345,rev,'Set a monthly budget');
  if (v->>'budgetUsd')::numeric<>12.35 or (v->>'revision')::int<>rev+1 then raise exception 'saved %',v;end if;
@@ -67,5 +69,21 @@ end$$;
 reset role;
 do $$begin
  if (select count(*) from public.ai_provider_settings_audit where after_value ? 'budgetUsd')<>2 then raise exception 'audit rows';end if;
+end$$;
+
+-- Telegram budget status: service role only, this month's tokens per model.
+set local role authenticated;
+do $$begin
+ begin perform public.telegram_ai_budget_status(); raise exception 'staff status'; exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+set local role service_role;
+do $$declare r jsonb;begin
+ r:=public.telegram_ai_budget_status();
+ if r ? 'budgetUsd' is not true or r ? 'monthStart' is not true or jsonb_typeof(r->'models')<>'array' then raise exception 'status %',r;end if;
+end$$;
+reset role;
+do $$begin
+ begin update public.ai_provider_settings set monthly_budget_usd=0 where provider='gemini'; raise exception 'zero allowed'; exception when check_violation then null; end;
 end$$;
 rollback;

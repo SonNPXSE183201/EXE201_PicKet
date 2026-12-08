@@ -1,9 +1,10 @@
-# Báo Telegram cho chủ: gói mới và doanh thu ngày
+# Báo Telegram cho chủ: gói mới, doanh thu ngày và ngân sách Gemini
 
 `admin-worker` gửi tin Telegram cho chủ dự án:
 
 - **Mỗi giao dịch mới** trong sổ doanh thu `revenue_ledger`: gói mua qua PayOS, gói mua và gia hạn qua Google Play (kể cả gia hạn báo qua RTDN), hoàn tiền và bồi hoàn. Tin ghi gói (Plus/Pro, số tháng), kênh, mã đơn PayOS, số tiền và giờ Việt Nam. Giao dịch Google Play ghi "ước tính" vì giá lấy từ bảng giá, Google chốt số thật trong báo cáo tháng. Giao dịch thử (tài khoản test Play) có nhãn riêng.
 - **Báo cáo ngày** sau 08:00 giờ Việt Nam cho ngày hôm trước: thực thu (trừ hoàn tiền), so với hôm trước, số gói theo Plus/Pro, tách PayOS và Google Play, luỹ kế tháng. Giao dịch thử và dòng đã huỷ (`reversed`) không tính; dòng ngoại tệ chưa quy đổi VND được đếm riêng.
+- **Ngân sách Gemini** (08/12/2026, cần migration `20261208160000_ai_budget_telegram` và worker mới): khi chi phí Gemini ước tính của tháng (giờ Việt Nam) chạm **80%** ngân sách đặt trong admin (**AI & chi phí Gemini › Ngân sách tháng**), bot gửi một tin ghi số đã dùng / ngân sách, phần trăm, dự kiến cuối tháng và số lượt quét hoá đơn; chạm **100%** gửi thêm một tin "đã vượt". Mỗi mức gửi một lần trong tháng; đổi ngân sách hoặc sang tháng mới thì tính lại từ đầu. Nhảy thẳng qua 100% chỉ gửi một tin. Không đặt ngân sách thì không gửi.
 
 Tin **không** chứa id hay email người dùng, chỉ mã đơn PayOS để tra trong trang quản trị.
 
@@ -11,6 +12,7 @@ Tin **không** chứa id hay email người dùng, chỉ mã đơn PayOS để t
 
 - Luồng thanh toán không đổi. Worker đọc sổ doanh thu qua hai RPC chỉ service role gọi được (migration `20261207110236_telegram_revenue_alerts`): `telegram_revenue_feed(p_after, p_limit)` trả các dòng sau con trỏ id, `telegram_daily_revenue(p_day)` trả tổng một ngày theo `Asia/Ho_Chi_Minh`.
 - Worker kiểm tra mỗi 60 giây (`TELEGRAM_POLL_INTERVAL`). Con trỏ và ngày đã báo cáo lưu trong `/state/telegram.json` (volume `admin_worker_state`). Lần chạy đầu chỉ đặt con trỏ ở dòng mới nhất, không gửi lại giao dịch cũ. Gửi lỗi thì con trỏ dừng ở tin cuối đã gửi được và lần sau gửi tiếp, không bỏ sót, không lặp.
+- Ngân sách Gemini: worker kiểm tra mỗi 10 phút qua RPC `telegram_ai_budget_status()` (chỉ service role), lấy token theo model của tháng, nhân với bảng giá Google (trang `ai.google.dev/gemini-api/docs/pricing`, lưu đệm 6 giờ; cùng cách tính với trang admin, code `deploy/admin-worker/ai_budget_alerts.py` mô phỏng parser của API Dart). Không tải được bảng giá thì không báo và thử lại lần sau. Trạng thái các mức đã gửi lưu trong `/state/ai-budget.json`. Đây là ước tính; hoá đơn thật xem trong Google Cloud Billing.
 - Log worker không in token: lỗi gọi Telegram chỉ ghi "Telegram alerts unavailable".
 - Thiếu `TELEGRAM_BOT_TOKEN` hoặc `TELEGRAM_OWNER_CHAT_ID` thì tính năng tắt.
 
