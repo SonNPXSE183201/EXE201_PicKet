@@ -1,0 +1,146 @@
+/* AI & chi phí Gemini: same building blocks as Tài chính (am-kpis, fin-toolbar, receipt cards). */
+.ai-kpis .ap-kpi .ap-progress { margin-top: 10px; }
+
+/* Models (wider) next to the budget card on desktop; stacked below 1100 px. */
+.ai-cost-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.ai-cost-row > * { min-width: 0; }
+.ai-cost-side { display: grid; gap: 22px; align-content: start; min-width: 0; }
+.ai-cost-models { overflow-x: auto; }
+.ai-cost-models td:not(:first-child), .ai-cost-models th:not(:first-child) { white-space: nowrap; }
+.ai-model-id {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ai-budget { display: grid; gap: 14px; }
+.ai-budget-value {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.ai-budget-value small {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ap-muted);
+}
+.ai-budget .ap-btn, .ai-cost-form .ap-btn { min-height: 44px; }
+.ai-cost-form { display: grid; gap: 14px; }
+
+@media (max-width: 1100px) {
+  .ai-cost-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 640px) {
+  .fin-toolbar .ap-btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Chart tooltip: date, the day's cost as the headline, then a 2-column stat grid. */
+.rlc-tip.aic-tip {
+  gap: 10px;
+  min-width: 230px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(20, 12, 28, .28);
+}
+.aic-tip > strong {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+}
+.aic-tip-cost {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--ap-line);
+}
+.aic-tip-cost b {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ap-mauve);
+}
+.aic-tip-cost small { font-size: 11px; color: var(--ap-muted); white-space: nowrap; }
+.aic-tip-empty { margin: 0; font-size: 12px; color: var(--ap-muted); }
+.aic-tip-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.aic-tip-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ap-mauve) 8%, transparent);
+}
+.aic-tip-stats > div.is-wide { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+.aic-tip-stats dt {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+  white-space: nowrap;
+}
+.aic-tip-stats dd { margin: 0; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.aic-tip-stats > div.is-bad dd { color: var(--ap-coral, #e5484d); }
+
+/* Action buttons (Đặt ngân sách, Chỉnh sửa khoá & model): icon in a round badge + label.
+   Filled areas use --ap-mauve-fill so white text stays readable in the dark theme. */
+.ai-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 5px 16px 5px 5px;
+  border: 1px solid color-mix(in srgb, var(--ap-mauve) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ap-mauve) 10%, var(--ap-card));
+  color: var(--ap-mauve);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.ai-action:hover {
+  border-color: var(--ap-mauve);
+  background: color-mix(in srgb, var(--ap-mauve) 18%, var(--ap-card));
+}
+.ai-action:active { transform: translateY(1px); }
+.ai-action:focus-visible { outline: 2px solid var(--ap-mauve); outline-offset: 2px; }
+.ai-action-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ap-mauve-fill, var(--ap-mauve));
+  color: #fff;
+}
+.ai-action-text { display: grid; gap: 1px; min-width: 0; }
+.ai-action-text b { font-size: 13px; font-weight: 800; line-height: 1.2; }
+.ai-action-text small { font-size: 11px; font-weight: 600; line-height: 1.3; opacity: .82; }
+
+.ai-action.is-primary {
+  border-color: transparent;
+  background: var(--ap-mauve-fill, var(--ap-mauve));
+  color: #fff;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ap-mauve) 28%, transparent);
+}
+.ai-action.is-primary:hover { background: var(--ap-mauve-fill-hover, var(--ap-mauve-hover, var(--ap-mauve))); }
+.ai-action.is-primary .ai-action-icon { background: rgba(255, 255, 255, .2); }
+.ai-action.is-block { display: flex; width: 100%; min-height: 54px; padding: 7px 18px 7px 7px; }
+.ai-action.is-block .ai-action-icon { width: 40px; height: 40px; }

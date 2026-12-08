@@ -19,13 +19,13 @@ const groups: { title: string; sections: AdminSection[] }[] = [
   { title: "Tăng trưởng", sections: ["acquisition", "engagement", "ocr"] },
   { title: "Vận hành", sections: ["health", "incidents", "releases", "announcements"] },
   { title: "Nội dung", sections: ["content", "partners", "promotions"] },
-  { title: "Hệ thống", sections: ["integrations", "audit", "staff", "permissions", "settings", "exports"] },
+  { title: "Hệ thống", sections: ["integrations", "audit", "staff", "permissions", "settings", "ai", "exports"] },
 ];
 export const sectionIcons: Record<AdminSection, string> = {
-  overview: "home", finance: "chart", users: "users", tickets: "mail", billing: "wallet", revenue: "chart", payments: "receipt",
+  overview: "home", finance: "chart", users: "users", tickets: "mail", billing: "wallet", revenue: "ledger", payments: "receipt",
   acquisition: "chart", engagement: "calendar", ocr: "receipt", health: "shield", incidents: "alert", releases: "grid",
   announcements: "bell", content: "note", partners: "heart", promotions: "sparkle", integrations: "bolt", audit: "list",
-  staff: "lock", permissions: "shield", settings: "filter", exports: "download", security: "shield",
+  staff: "lock", permissions: "shield", settings: "filter", ai: "ai-cost", exports: "download", security: "shield",
 };
 const navigationTitles: Partial<Record<AdminSection, string>> = { billing: "Doanh số theo ngày", acquisition: "Truy cập và lượt tải" };
 const ranges = ["7", "30", "90"] as const;
