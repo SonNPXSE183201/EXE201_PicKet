@@ -16,7 +16,7 @@ Cập nhật **07/12/2026, Asia/Saigon**. Đây là nguồn trạng thái chung 
 | Domain landing | https://picketfinance.com |
 | Domain web | https://app.picketfinance.com |
 | Domain Dart API | https://api.picketfinance.com |
-| Supabase | Project `qyokoyopodjtvfyunyde`; 97 migration trong source; production đã áp 96 qua Supabase MCP (mới nhất `20261207125644_receipt_ai_scans`, 07/12/2026). `20261208090000_ai_usage_costs` (mục admin **AI & chi phí Gemini**, 08/12/2026) chưa áp lên production. |
+| Supabase | Project `qyokoyopodjtvfyunyde`; 97 migration trong source và đã áp trên production qua Supabase MCP (mới nhất `20261208135508_ai_usage_costs` cho mục admin **AI & chi phí Gemini**, 08/12/2026; API/web của mục này cần deploy qua `main`). |
 | Báo Telegram | Bot `@PicKet_Revenue_Bot` (07/12/2026): tin cho mỗi giao dịch mới PayOS/Google Play và báo cáo doanh thu 08:00 giờ Việt Nam; xem [TELEGRAM_ALERTS](TELEGRAM_ALERTS.md). |
 | Sao lưu DB | `admin-worker` chạy `pg_dump` hằng ngày 03:00 giờ Việt Nam, mã hoá `age`, giữ 7 bản trên VPS và 30 bản trên R2 `picket-db-backups`. Bản đầu 07/12/2026 (127 bảng) đã giải mã và khôi phục thử vào Postgres trống; số dòng khớp production. |
 

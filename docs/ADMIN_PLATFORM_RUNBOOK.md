@@ -46,7 +46,7 @@ Thêm 07/12/2026 (migration `20261207091246_ai_provider_settings.sql`). Từ 08/
 
 ### Chi phí Gemini (08/12/2026)
 
-Migration `20261208090000_ai_usage_costs.sql`, route `GET/POST /v1/admin/ai-usage`. Phần đầu mục **AI & chi phí Gemini**:
+Migration `20261208135508_ai_usage_costs.sql` (đã áp production 08/12/2026 qua Supabase MCP), route `GET/POST /v1/admin/ai-usage`. Phần đầu mục **AI & chi phí Gemini**:
 
 - Chọn kỳ 7 / 30 / 90 ngày (theo ngày Việt Nam). Các ô số liệu: chi phí tháng này (kèm thanh tiến độ so với ngân sách), dự kiến cuối tháng (chi phí từ đầu tháng chia số ngày đã qua, nhân số ngày của tháng), chi phí trong kỳ và trung bình mỗi lượt quét, lượt quét OCR và số lần thất bại, token vào / ra, lượt Học tài chính.
 - Biểu đồ chi phí theo ngày (rê chuột xem lượt quét và token) và bảng theo model (lượt quét, token, giá vào / ra mỗi 1M token, chi phí).

@@ -10,7 +10,7 @@ Hiện trạng ngày **07/12/2026**:
 | Google Play | Production: 1.7.0 (44) đã được duyệt và đang phát hành (trang Play Store công khai hiện 1.7.0, cập nhật 07/12/2026; kiểm tra 08/12/2026), 100%; internal 1.7.0 (44); closed testing (`alpha`) 1.6.0 (43); beta trống |
 | Landing https://picketfinance.com | Cloudflare Worker `picket-landing` + R2; phục vụ APK 1.7.0 (44) ARM64 (07/12/2026) |
 | Web https://app.picketfinance.com và API https://api.picketfinance.com | VPS, release `main-202612071651-68ef23ab` (CI deploy từ `main` ngày 07/12/2026 ~23:52; `api`, `web`, `admin-worker`; web tối đa 2 vCPU, api ưu tiên CPU; `learning-worker` giữ `admin-ai-keys-202612071742-7bc07459`) |
-| Supabase | Project `qyokoyopodjtvfyunyde`, 97 migration trong source; production có 96 (đã áp tới `20261207125644_receipt_ai_scans` qua Supabase MCP ngày 07/12/2026). `20261208090000_ai_usage_costs` (mục admin AI & chi phí Gemini) chưa áp |
+| Supabase | Project `qyokoyopodjtvfyunyde`, 97 migration trong source và trên production (đã áp tới `20261208135508_ai_usage_costs` qua Supabase MCP ngày 08/12/2026) |
 | Sao lưu DB | `admin-worker` sao lưu hằng ngày lúc 03:00 (giờ Việt Nam), mã hoá `age`, giữ trên VPS và R2; đã diễn tập khôi phục ngày 07/12/2026 |
 
 Picket dùng một kiến trúc thống nhất: Next.js cho web, Expo/React Native cho
